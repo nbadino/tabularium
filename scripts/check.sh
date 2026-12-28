@@ -28,7 +28,7 @@ if [[ "$DOCS" -eq 1 ]]; then
   elif [[ -x "$ROOT/backend/.venv/bin/mkdocs" ]]; then
     MKDOCS="$ROOT/backend/.venv/bin/mkdocs"
   else
-    echo 'mkdocs not found: install with `pip install "mkdocs<2" "mkdocs-material==9.*"`' >&2
+    echo 'mkdocs not found: install with: pip install "mkdocs<2" "mkdocs-material==9.*"' >&2
     exit 2
   fi
   step "docs build"
@@ -59,6 +59,22 @@ fi
 
 step "frontend lint & format (biome)"
 (cd "$ROOT/frontend" && npm run --silent lint && npm run --silent format:check)
+
+if command -v shellcheck >/dev/null 2>&1; then
+  SHELLCHECK="$(command -v shellcheck)"
+elif [[ -x "$ROOT/backend/.venv/bin/shellcheck" ]]; then
+  SHELLCHECK="$ROOT/backend/.venv/bin/shellcheck"
+else
+  echo 'shellcheck not found: install system shellcheck or run "pip install shellcheck-py" (or "scripts/setup_backend.sh")' >&2
+  exit 2
+fi
+
+step "shell scripts (bash -n & shellcheck)"
+(
+  cd "$ROOT"
+  git ls-files -z '*.sh' | xargs -0 -n 1 bash -n
+  git ls-files -z '*.sh' | xargs -0 "$SHELLCHECK"
+)
 
 if [[ "$FAST" -eq 1 ]]; then
   printf '\nfast check: OK\n'

@@ -81,13 +81,11 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-      - name: Check POSIX launchers
+      - name: Check shell scripts (bash -n & shellcheck)
         working-directory: .
         run: |
-          bash -n scripts/setup_backend.sh scripts/setup_frontend.sh \
-            scripts/build_frontend.sh scripts/run.sh \
-            scripts/run_backend.sh scripts/run_frontend.sh \
-            scripts/test_backend.sh
+          git ls-files -z '*.sh' | xargs -0 -n 1 bash -n
+          git ls-files -z '*.sh' | xargs -0 shellcheck
       - name: No tracked build artefacts
         working-directory: .
         run: |
@@ -140,10 +138,30 @@ jobs:
         if: failure()
         run: docker logs tabularium-ci || true
 
-  e2e:
+  e2e-suite:
+    name: e2e-suite (${{ matrix.suite }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [backend, frontend]
+    needs: [frontend]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: smoke
+            label: Smoke E2E (SPA + deep-link)
+            command: scripts/e2e_smoke.sh
+          - suite: workflow
+            label: Workflow E2E (archive → annotation → dataset → training)
+            command: python3 scripts/e2e_workflow.py
+          - suite: model-provider
+            label: Model provider E2E (catalog + destination selection)
+            command: python3 scripts/e2e_model_provider.py
+          - suite: navigation
+            label: Navigation E2E (primary SPA routes)
+            command: python3 scripts/e2e_navigation.py
+          - suite: responsive
+            label: Responsive E2E (viewport overflow audit)
+            command: python3 scripts/e2e_responsive.py
     env:
       TABULARIUM_E2E_URL: http://127.0.0.1:8787
     steps:
@@ -179,35 +197,16 @@ jobs:
       - name: Start the backend (auth off)
         working-directory: backend
         run: |
-          TABULARIUM_AUTH=off TABULARIUM_ROOT="$RUNNER_TEMP/tabularium-e2e" \
+          TABULARIUM_AUTH=off TABULARIUM_ROOT="$RUNNER_TEMP/tabularium-e2e-${{ matrix.suite }}" \
             nohup python -m uvicorn app.main:app \
-            --host 127.0.0.1 --port 8787 > "$RUNNER_TEMP/tabularium-server.log" 2>&1 &
+            --host 127.0.0.1 --port 8787 > "$RUNNER_TEMP/tabularium-server-${{ matrix.suite }}.log" 2>&1 &
           for _ in {1..60}; do
             curl -fsS "$TABULARIUM_E2E_URL/api/health" >/dev/null 2>&1 && break
             sleep 0.5
           done
           curl -fsS "$TABULARIUM_E2E_URL/api/health"
-      - name: Smoke E2E (SPA + deep-link)
-        run: scripts/e2e_smoke.sh
-        env:
-          TABULARIUM_CHROMIUM: ${{ steps.chrome.outputs.chrome-path }}
-      - name: Workflow E2E (archive → annotation → dataset → training)
-        run: python3 scripts/e2e_workflow.py
-        env:
-          TABULARIUM_CHROMIUM: ${{ steps.chrome.outputs.chrome-path }}
-          TABULARIUM_CHROMEDRIVER: ${{ steps.chrome.outputs.chromedriver-path }}
-      - name: Model provider E2E (catalog + destination selection)
-        run: python3 scripts/e2e_model_provider.py
-        env:
-          TABULARIUM_CHROMIUM: ${{ steps.chrome.outputs.chrome-path }}
-          TABULARIUM_CHROMEDRIVER: ${{ steps.chrome.outputs.chromedriver-path }}
-      - name: Navigation E2E (primary SPA routes)
-        run: python3 scripts/e2e_navigation.py
-        env:
-          TABULARIUM_CHROMIUM: ${{ steps.chrome.outputs.chrome-path }}
-          TABULARIUM_CHROMEDRIVER: ${{ steps.chrome.outputs.chromedriver-path }}
-      - name: Responsive E2E (viewport overflow audit)
-        run: python3 scripts/e2e_responsive.py
+      - name: ${{ matrix.label }}
+        run: ${{ matrix.command }}
         env:
           TABULARIUM_CHROMIUM: ${{ steps.chrome.outputs.chrome-path }}
           TABULARIUM_CHROMEDRIVER: ${{ steps.chrome.outputs.chromedriver-path }}
@@ -215,6 +214,23 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-server-log
-          path: ${{ runner.temp }}/tabularium-server.log
+          name: e2e-server-log-${{ matrix.suite }}
+          path: ${{ runner.temp }}/tabularium-server-${{ matrix.suite }}.log
           if-no-files-found: ignore
+
+  # Aggregate gate so branch protection rules requiring a single `e2e` check
+  # continue to resolve after all matrix legs finish.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [e2e-suite]
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Verify all E2E suites succeeded
+        env:
+          E2E_SUITE_RESULT: ${{ needs.e2e-suite.result }}
+        run: |
+          if [ "$E2E_SUITE_RESULT" != "success" ]; then
+            echo "::error::One or more E2E suites did not succeed (result: $E2E_SUITE_RESULT)."
+            exit 1
+          fi

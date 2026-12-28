@@ -6,37 +6,14 @@ the whole interaction; only the health check is done outside the browser.
 
 from __future__ import annotations
 
-import os
-import shutil
-import tempfile
-from pathlib import Path
-
 import requests
+from _e2e_browser import chrome_session, get_base_url
 from selenium import webdriver
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
-BASE = os.environ.get("TABULARIUM_E2E_URL", "http://127.0.0.1:8787").rstrip("/")
-
-
-def _options(profile: Path) -> Options:
-    options = Options()
-    binary = os.environ.get("TABULARIUM_CHROMIUM", "")
-    if binary:
-        options.binary_location = binary
-    for flag in (
-        "--headless=new",
-        "--no-sandbox",
-        "--disable-dev-shm-usage",
-        "--disable-gpu",
-        "--no-first-run",
-        f"--user-data-dir={profile}",
-    ):
-        options.add_argument(flag)
-    return options
+BASE = get_base_url()
 
 
 def _first_visible(driver: webdriver.Chrome, xpath: str):
@@ -67,13 +44,8 @@ def main() -> int:
     assert model_entry is not None, f"{target_model} missing from /api/models"
     model_local_runnable = bool((model_entry.get("local") or {}).get("runnable"))
 
-    root = Path(tempfile.mkdtemp(prefix="tabularium-model-provider-e2e-"))
-    driver = webdriver.Chrome(
-        service=Service(os.environ.get("TABULARIUM_CHROMEDRIVER") or None),
-        options=_options(root / "profile"),
-    )
-    wait = WebDriverWait(driver, 20)
-    try:
+    with chrome_session("tabularium-model-provider-e2e-") as (driver, _root):
+        wait = WebDriverWait(driver, 20)
         driver.set_window_size(1440, 1000)
         driver.get(f"{BASE}/models")
         wait.until(EC.presence_of_element_located((By.TAG_NAME, "h1")))
@@ -189,11 +161,6 @@ def main() -> int:
             f"e2e model provider OK: {compute['platform']}/{compute['arch']} -> {', '.join(checked)}"
         )
         return 0
-    finally:
-        try:
-            driver.quit()
-        finally:
-            shutil.rmtree(root, ignore_errors=True)
 
 
 if __name__ == "__main__":
