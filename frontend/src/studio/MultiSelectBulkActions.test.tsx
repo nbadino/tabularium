@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
-import React from 'react'
+import type React from 'react'
+import { useImperativeHandle } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { LiveAnnouncer } from '../app/LiveAnnouncer'
@@ -91,17 +92,17 @@ let capturedBlockLayerProps: {
 } = {}
 
 vi.mock('react-konva', () => ({
-  Stage: React.forwardRef(({ children }: { children?: React.ReactNode }, ref) => {
-    React.useImperativeHandle(ref, () => ({
+  Stage: ({ children, ref }: { children?: React.ReactNode; ref?: React.Ref<unknown> }) => {
+    useImperativeHandle(ref, () => ({
       findOne: (selector: string) => mockNodes.get(selector.replace(/^#/, '')) ?? null,
       container: () => ({ style: { cursor: '' } }),
       getPointerPosition: () => null,
     }))
     return <div data-testid="konva-stage">{children}</div>
-  }),
-  Layer: React.forwardRef(({ children }: { children?: React.ReactNode }, _ref) => (
+  },
+  Layer: ({ children }: { children?: React.ReactNode; ref?: React.Ref<unknown> }) => (
     <div>{children}</div>
-  )),
+  ),
   Image: () => null,
   Rect: () => null,
   Line: () => null,
