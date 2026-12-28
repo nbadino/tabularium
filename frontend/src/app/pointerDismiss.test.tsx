@@ -9,7 +9,15 @@ import DisplayControlsPopover from '../studio/components/DisplayControlsPopover'
 import TaggedTextEditor from '../studio/components/TaggedTextEditor'
 import { DISPLAY_DEFAULTS } from '../studio/useDisplaySettings'
 import { CommandPalette } from './CommandPalette'
-import { InfoTip, Menu, Modal, Select, useBackdropDismiss, useOutsidePointerDismiss } from './ui'
+import {
+  InfoTip,
+  Menu,
+  Modal,
+  Popover,
+  Select,
+  useBackdropDismiss,
+  useOutsidePointerDismiss,
+} from './ui'
 
 vi.mock('../lib/api', () => ({
   apiGet: vi.fn(async () => ({ items: [] })),
@@ -406,5 +414,37 @@ describe('Overlay and popover pointer cancellation (WCAG 2.2 SC 2.5.2)', () => {
     // Full outside click dismisses
     primaryClick(outside)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('stacked layers', () => {
+  it('keeps the popover open when the click that closes a modal above it is released', () => {
+    const onPopoverClose = vi.fn()
+    function Host() {
+      const [modal, setModal] = useState(true)
+      const ref = useRef<HTMLDivElement>(null)
+      return (
+        <div ref={ref}>
+          <Popover ariaLabel="Options" onClose={onPopoverClose} outsideClickRef={ref}>
+            <button type="button">Option</button>
+          </Popover>
+          {modal && (
+            <Modal title="Above" onClose={() => setModal(false)}>
+              <button type="button" onClick={() => setModal(false)}>
+                Done
+              </button>
+            </Modal>
+          )}
+        </div>
+      )
+    }
+    render(<Host />)
+
+    primaryClick(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('dialog', { name: 'Above' })).toBeNull()
+    expect(onPopoverClose).not.toHaveBeenCalled()
+
+    primaryClick(document.body)
+    expect(onPopoverClose).toHaveBeenCalledTimes(1)
   })
 })

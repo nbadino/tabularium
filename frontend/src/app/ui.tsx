@@ -287,11 +287,15 @@ export function useOutsidePointerDismiss(
   refs: ReadonlyArray<RefObject<Node | null> | undefined>,
   onDismiss: () => void,
   active = true,
+  /** Checked at pointer-down: a layer covered by another one at that moment does not dismiss. */
+  canDismiss?: () => boolean,
 ) {
   const refsRef = useRef(refs)
   refsRef.current = refs
   const onDismissRef = useRef(onDismiss)
   onDismissRef.current = onDismiss
+  const canDismissRef = useRef(canDismiss)
+  canDismissRef.current = canDismiss
 
   useEffect(() => {
     if (!active) return
@@ -305,7 +309,7 @@ export function useOutsidePointerDismiss(
         downOutside = false
         return
       }
-      downOutside = !isInside(e.target)
+      downOutside = !isInside(e.target) && (canDismissRef.current?.() ?? true)
     }
     const onPointerUp = (e: PointerEvent) => {
       if (isInside(e.target)) downOutside = false
@@ -1367,46 +1371,106 @@ function getDialogFocusables(root: HTMLElement): HTMLElement[] {
   ).filter(isFocusableVisible)
 }
 
+function focusDialogInitial(root: HTMLElement, initialFocusRef?: RefObject<HTMLElement | null>) {
+  // Focus the explicit initial ref, `[data-autofocus]`, or the first interactive body control
+  // (skipping the header close button when content controls exist), falling back to the dialog
+  // container itself when it is programmatically focusable (`tabIndex={-1}`).
+  const items = getDialogFocusables(root)
+  const initial =
+    initialFocusRef?.current ??
+    root.querySelector<HTMLElement>('[data-autofocus]') ??
+    items.find((el) => !el.hasAttribute('data-modal-close')) ??
+    items[0] ??
+    (root.hasAttribute('tabindex') ? root : undefined)
+  initial?.focus()
+}
+
+export type ModalLayerMode = 'modal' | 'popover'
+
+export interface UseModalLayerOptions {
+  active?: boolean
+  /** `'modal'` traps Tab and marks sibling nodes `inert`; `'popover'` dismisses on outside click without trapping or inerting. */
+  mode?: ModalLayerMode
+  portalRef?: RefObject<HTMLElement | null>
+  dialogRef: RefObject<HTMLElement | null>
+  /** Optional container whose descendants do not count as outside clicks (e.g. trigger + popover wrapper). */
+  outsideClickRef?: RefObject<HTMLElement | null>
+  onClose: () => void
+  closeOnEscape?: boolean
+  closeOnOutsideClick?: boolean
+  trapFocus?: boolean
+  inertBackground?: boolean
+  /** Move focus into the dialog on open. Defaults to `true`. */
+  moveFocusOnOpen?: boolean
+  initialFocusRef?: RefObject<HTMLElement | null>
+  /** Fallback element to focus on close when the original trigger was removed from the DOM or was `document.body`. */
+  fallbackFocusRef?: RefObject<HTMLElement | null>
+}
+
 /**
- * Shared dialog focus/Escape/inert controller used by `Modal` and `CommandPalette`.
+ * Shared dialog and popover focus/Escape/inert controller used by `Modal`, `Drawer`, `Popover`,
+ * and `CommandPalette`.
  *
- * Keeps a top-of-stack registry so only the active dialog handles document-level Escape and Tab
- * trapping (even after a click on the backdrop), marks all sibling nodes of `document.body`
+ * Keeps a top-of-stack registry so only the topmost active layer handles document-level Escape,
+ * Tab trapping (when `trapFocus` is enabled), and outside-click dismissal (when
+ * `closeOnOutsideClick` is enabled). In modal mode, marks all sibling nodes of `document.body`
  * outside the active portal as `inert` with ref-counting for stacked dialogs, and restores
- * `inert` before returning focus to the trigger element on close.
+ * `inert` before returning focus to the trigger element (or `fallbackFocusRef`) on close.
  */
 export function useModalLayer({
   active = true,
+  mode = 'modal',
   portalRef,
   dialogRef,
+  outsideClickRef,
   onClose,
   closeOnEscape = true,
+  closeOnOutsideClick,
+  trapFocus,
+  inertBackground,
+  moveFocusOnOpen = true,
   initialFocusRef,
-}: {
-  active?: boolean
-  portalRef: RefObject<HTMLElement | null>
-  dialogRef: RefObject<HTMLElement | null>
-  onClose: () => void
-  closeOnEscape?: boolean
-  initialFocusRef?: RefObject<HTMLElement | null>
-}) {
+  fallbackFocusRef,
+}: UseModalLayerOptions) {
+  const isModal = mode === 'modal'
+  const shouldTrapFocus = trapFocus ?? isModal
+  const shouldInertBackground = inertBackground ?? isModal
+  const shouldCloseOnOutsideClick = closeOnOutsideClick ?? !isModal
+
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   const closeOnEscapeRef = useRef(closeOnEscape)
   closeOnEscapeRef.current = closeOnEscape
+  const moveFocusOnOpenRef = useRef(moveFocusOnOpen)
+  moveFocusOnOpenRef.current = moveFocusOnOpen
+  const prevMoveFocusRef = useRef(moveFocusOnOpen)
+  const entryRef = useRef<ModalStackEntry | null>(null)
+  const closedByOutsideClickRef = useRef(false)
+
+  useOutsidePointerDismiss(
+    [dialogRef, outsideClickRef],
+    () => {
+      closedByOutsideClickRef.current = true
+      closeRef.current()
+    },
+    active && shouldCloseOnOutsideClick,
+    () => entryRef.current !== null && modalStack[modalStack.length - 1] === entryRef.current,
+  )
 
   useEffect(() => {
     if (!active) return
     const root = dialogRef.current
-    const portal = portalRef.current
+    const portal = portalRef?.current ?? null
     if (!root) return
 
     const returnTo = document.activeElement as HTMLElement | null
+    closedByOutsideClickRef.current = false
     const entry: ModalStackEntry = { dialog: root }
     modalStack.push(entry)
+    entryRef.current = entry
 
     const inerted: HTMLElement[] = []
-    if (portal && portal.parentElement === document.body) {
+    if (shouldInertBackground && portal && portal.parentElement === document.body) {
       for (const child of Array.from(document.body.children)) {
         if (child instanceof HTMLElement && child !== portal) {
           retainInert(child)
@@ -1415,15 +1479,9 @@ export function useModalLayer({
       }
     }
 
-    // Focus the explicit initial ref, `[data-autofocus]`, or the first interactive body control
-    // (skipping the header close button when content controls exist).
-    const items = getDialogFocusables(root)
-    const initial =
-      initialFocusRef?.current ??
-      root.querySelector<HTMLElement>('[data-autofocus]') ??
-      items.find((el) => !el.hasAttribute('data-modal-close')) ??
-      items[0]
-    initial?.focus()
+    if (moveFocusOnOpenRef.current) {
+      focusDialogInitial(root, initialFocusRef)
+    }
 
     const onKey = (e: KeyboardEvent) => {
       if (modalStack[modalStack.length - 1] !== entry) return
@@ -1437,7 +1495,7 @@ export function useModalLayer({
         closeRef.current()
         return
       }
-      if (e.key !== 'Tab') return
+      if (!shouldTrapFocus || e.key !== 'Tab') return
       const focusables = getDialogFocusables(root)
       if (focusables.length === 0) {
         e.preventDefault()
@@ -1467,9 +1525,35 @@ export function useModalLayer({
       if (idx !== -1) modalStack.splice(idx, 1)
       // Restore `inert` before focusing the trigger so browsers allow focus inside the subtree.
       for (const el of inerted) releaseInert(el)
-      if (returnTo && returnTo.isConnected) returnTo.focus?.()
+      if (!closedByOutsideClickRef.current) {
+        if (returnTo && returnTo !== document.body && returnTo.isConnected) {
+          returnTo.focus?.()
+        } else if (fallbackFocusRef?.current && fallbackFocusRef.current.isConnected) {
+          fallbackFocusRef.current.focus?.()
+        } else if (returnTo && returnTo.isConnected) {
+          returnTo.focus?.()
+        }
+      }
     }
-  }, [active, dialogRef, portalRef, initialFocusRef])
+  }, [
+    active,
+    dialogRef,
+    portalRef,
+    outsideClickRef,
+    initialFocusRef,
+    fallbackFocusRef,
+    shouldTrapFocus,
+    shouldInertBackground,
+    shouldCloseOnOutsideClick,
+  ])
+
+  useEffect(() => {
+    const wasMoving = prevMoveFocusRef.current
+    prevMoveFocusRef.current = moveFocusOnOpen
+    if (active && moveFocusOnOpen && !wasMoving && dialogRef.current) {
+      focusDialogInitial(dialogRef.current, initialFocusRef)
+    }
+  }, [active, moveFocusOnOpen, dialogRef, initialFocusRef])
 }
 
 /**
@@ -1584,6 +1668,204 @@ export function Modal({
       </div>
     </div>,
     document.body,
+  )
+}
+
+/* ----------------------------------------------------------------- Drawer -- */
+
+/**
+ * Shared slide-over modal drawer built on `useModalLayer`: renders a `document.body` portal with
+ * `role="dialog"`, `aria-modal="true"`, accessible labeling, `inert` background siblings, Tab
+ * containment, stacked Escape handling, and trigger focus restoration on close.
+ */
+export function Drawer({
+  title,
+  ariaLabel,
+  onClose,
+  closeOnBackdrop = false,
+  showBackdrop = closeOnBackdrop,
+  closeOnEscape = true,
+  closeDisabled = false,
+  closeLabel,
+  closeButtonContent,
+  closeButtonClassName,
+  headerAux,
+  headerSub,
+  headerClassName,
+  titleClassName,
+  panelClassName,
+  zIndexClassName = 'z-40',
+  initialFocusRef,
+  fallbackFocusRef,
+  footer,
+  testId,
+  children,
+}: {
+  title: string
+  ariaLabel?: string
+  onClose: () => void
+  closeOnBackdrop?: boolean
+  showBackdrop?: boolean
+  closeOnEscape?: boolean
+  closeDisabled?: boolean
+  closeLabel?: string
+  closeButtonContent?: ReactNode
+  closeButtonClassName?: string
+  headerAux?: ReactNode
+  headerSub?: ReactNode
+  headerClassName?: string
+  titleClassName?: string
+  panelClassName?: string
+  zIndexClassName?: string
+  initialFocusRef?: RefObject<HTMLElement | null>
+  fallbackFocusRef?: RefObject<HTMLElement | null>
+  footer?: ReactNode
+  testId?: string
+  children: ReactNode
+}) {
+  const portalRef = useRef<HTMLDivElement>(null)
+  const dialogRef = useRef<HTMLElement>(null)
+  const titleId = useId()
+  const { t } = useI18n()
+  const resolvedCloseLabel = closeLabel ?? t('common.close')
+
+  useModalLayer({
+    mode: 'modal',
+    portalRef,
+    dialogRef,
+    onClose,
+    closeOnEscape,
+    initialFocusRef,
+    fallbackFocusRef,
+  })
+
+  return createPortal(
+    <div
+      ref={portalRef}
+      className={`fixed inset-0 ${zIndexClassName} flex justify-end ${
+        showBackdrop ? '' : 'pointer-events-none'
+      }`}
+    >
+      {showBackdrop && (
+        <div
+          className="fixed inset-0 bg-black/15"
+          aria-hidden="true"
+          onMouseDown={() => {
+            if (closeOnBackdrop && !closeDisabled) onClose()
+          }}
+        />
+      )}
+      <aside
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabel ? undefined : titleId}
+        data-testid={testId}
+        tabIndex={-1}
+        className={`pointer-events-auto relative z-10 flex h-full flex-col bg-[color:var(--color-sheet)] outline-none ${
+          panelClassName ??
+          'w-full max-w-[480px] border-l border-[color:var(--color-rule)] shadow-xl'
+        }`}
+      >
+        <header
+          className={
+            headerClassName ?? 'shrink-0 border-b border-[color:var(--color-rule)] px-4 py-2.5'
+          }
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-2.5">
+              <h2
+                id={titleId}
+                className={
+                  titleClassName ??
+                  'text-[14px] font-semibold tracking-[-0.01em] text-[color:var(--color-ink)]'
+                }
+              >
+                {title}
+              </h2>
+              {headerAux}
+            </div>
+            <button
+              type="button"
+              data-modal-close="true"
+              disabled={closeDisabled}
+              onClick={onClose}
+              aria-label={resolvedCloseLabel}
+              title={closeOnEscape ? `${resolvedCloseLabel} (Esc)` : resolvedCloseLabel}
+              className={closeButtonClassName ?? 'btn btn-sm shrink-0'}
+            >
+              {closeButtonContent ?? <IconClose size={12} />}
+            </button>
+          </div>
+          {headerSub}
+        </header>
+        {children}
+        {footer}
+      </aside>
+    </div>,
+    document.body,
+  )
+}
+
+/* ---------------------------------------------------------------- Popover -- */
+
+/**
+ * Shared anchored non-modal popover built on `useModalLayer`: registers in `modalStack` for
+ * stacked Escape dismissal, closes on outside clicks without `inert` or Tab trapping, optionally
+ * moves initial focus inside, and restores focus to the saved trigger (or `fallbackFocusRef`) on
+ * keyboard/programmatic close.
+ */
+export function Popover({
+  ariaLabel,
+  ariaLabelledBy,
+  onClose,
+  outsideClickRef,
+  closeOnEscape = true,
+  closeOnOutsideClick = true,
+  moveFocusOnOpen = true,
+  initialFocusRef,
+  fallbackFocusRef,
+  className,
+  children,
+}: {
+  ariaLabel?: string
+  ariaLabelledBy?: string
+  onClose: () => void
+  /** Container whose descendants do not count as outside clicks (e.g. wrapper holding trigger + popover). */
+  outsideClickRef?: RefObject<HTMLElement | null>
+  closeOnEscape?: boolean
+  closeOnOutsideClick?: boolean
+  moveFocusOnOpen?: boolean
+  initialFocusRef?: RefObject<HTMLElement | null>
+  fallbackFocusRef?: RefObject<HTMLElement | null>
+  className?: string
+  children: ReactNode
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+
+  useModalLayer({
+    mode: 'popover',
+    dialogRef,
+    outsideClickRef,
+    onClose,
+    closeOnEscape,
+    closeOnOutsideClick,
+    moveFocusOnOpen,
+    initialFocusRef,
+    fallbackFocusRef,
+  })
+
+  return (
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      className={className}
+    >
+      {children}
+    </div>
   )
 }
 

@@ -7,7 +7,7 @@
  * colored category underlines underneath.
  */
 import { type FocusEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useOutsidePointerDismiss } from '../../app/ui'
+import { Popover } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { buildHighlightedSegments, TAG_TYPES } from '../../lib/standoff'
 import type { BlockTag, BlockTagType } from '../../lib/types'
@@ -83,6 +83,7 @@ export default function TaggedTextEditor({
 
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null)
   const [editingTagId, setEditingTagId] = useState<number | null>(null)
+  const [openSource, setOpenSource] = useState<'selection' | 'chip' | null>(null)
   const [tagType, setTagType] = useState<BlockTagType>('abbreviation')
   const [attrValue, setAttrValue] = useState('')
   const [busy, setBusy] = useState(false)
@@ -100,22 +101,9 @@ export default function TaggedTextEditor({
   const closePopover = () => {
     setSelection(null)
     setEditingTagId(null)
+    setOpenSource(null)
     setAttrValue('')
   }
-
-  const dismissActive = Boolean(selection || editingTagId != null)
-  useOutsidePointerDismiss([rootRef], closePopover, dismissActive)
-
-  useEffect(() => {
-    if (!dismissActive) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closePopover()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [dismissActive])
 
   const syncScroll = useCallback(() => {
     const textarea = textareaRef.current
@@ -146,6 +134,7 @@ export default function TaggedTextEditor({
     const end = textareaRef.current.selectionEnd ?? 0
     if (end > start && value.slice(start, end).trim().length > 0) {
       setEditingTagId(null)
+      setOpenSource('selection')
       setSelection({ start, end })
       const matching = tags.find((tg) => tg.start_offset === start && tg.end_offset === end)
       if (matching) {
@@ -158,10 +147,12 @@ export default function TaggedTextEditor({
       }
     } else if (editingTagId == null) {
       setSelection(null)
+      setOpenSource(null)
     }
   }
 
   const openEditTag = (tag: BlockTag) => {
+    setOpenSource('chip')
     setSelection({ start: tag.start_offset, end: tag.end_offset })
     setEditingTagId(tag.id)
     setTagType(tag.tag_type)
@@ -209,9 +200,12 @@ export default function TaggedTextEditor({
   return (
     <div ref={rootRef} className="relative min-w-0">
       {popoverOpen && (
-        <div
-          role="dialog"
-          aria-label={t('tags.popoverAria')}
+        <Popover
+          ariaLabel={t('tags.popoverAria')}
+          onClose={closePopover}
+          outsideClickRef={rootRef}
+          fallbackFocusRef={textareaRef}
+          moveFocusOnOpen={openSource === 'chip'}
           className="absolute bottom-full left-0 z-30 mb-1.5 w-[min(330px,100%)] rounded-lg border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] p-2.5 shadow-md"
         >
           <div className="mb-2 flex flex-wrap gap-1">
@@ -284,6 +278,7 @@ export default function TaggedTextEditor({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDelete(editingTagId)}
+                aria-label={t('tags.remove')}
                 className="btn btn-sm shrink-0"
                 title={t('tags.remove')}
               >
@@ -291,7 +286,7 @@ export default function TaggedTextEditor({
               </button>
             )}
           </div>
-        </div>
+        </Popover>
       )}
 
       <div className="relative rounded-sm border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] focus-within:border-[color:var(--color-sig)]">
@@ -334,7 +329,10 @@ export default function TaggedTextEditor({
           onChange={(e) => onChange(e.target.value)}
           onFocus={onFocus}
           onSelect={handleSelect}
-          onKeyUp={handleSelect}
+          onKeyUp={(e) => {
+            if (e.key === 'Escape') return
+            handleSelect()
+          }}
           onMouseUp={handleSelect}
           onScroll={syncScroll}
           rows={computedRows}

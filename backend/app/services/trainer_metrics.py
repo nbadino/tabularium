@@ -119,7 +119,7 @@ def parse_metrics_line(line: str) -> dict | None:
     return out
 
 
-def _log_tail(log_file: Path, n: int = 30) -> str:
+def _log_tail(log_file: Path) -> str:
     if not log_file.exists():
         return ""
     try:

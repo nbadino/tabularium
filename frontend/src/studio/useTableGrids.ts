@@ -146,5 +146,19 @@ export function useTableGrids({
       clearTimeout(timers.current[serverId])
       timers.current[serverId] = setTimeout(() => void readAgain(serverId), REDETECT_AFTER_MS)
     },
+    /** Translating multiple blocks together; every moved table schedules grid re-detection. */
+    moveBoxes: (ids: string[], dx: number, dy: number, bounds?: { w: number; h: number }) => {
+      const moved = ann.translateBlocks(ids, dx, dy, bounds)
+      if (!moved) return null
+      const movedSet = new Set(moved.movedIds)
+      for (const block of ann.blocks) {
+        if (!movedSet.has(block.id) || block.label !== 'Table' || !block.serverId) continue
+        const serverId = block.serverId
+        setRedetect({ serverId, state: 'busy' })
+        clearTimeout(timers.current[serverId])
+        timers.current[serverId] = setTimeout(() => void readAgain(serverId), REDETECT_AFTER_MS)
+      }
+      return moved
+    },
   }
 }
