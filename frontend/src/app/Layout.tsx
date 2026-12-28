@@ -124,7 +124,7 @@ function AccountMenu() {
 }
 
 /** The user guide (mkdocs site_url): the interface explains itself, the guide goes deeper. */
-const HELP_URL = 'https://nbadino.github.io/tabularium/'
+const HELP_URL = 'https://tabularium-ocr.org/'
 
 const MODEL_PATHS = ['/models', '/playground']
 function sectionOf(path: string): string {

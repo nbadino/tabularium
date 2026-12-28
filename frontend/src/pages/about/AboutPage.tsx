@@ -135,7 +135,7 @@ export default function AboutPage() {
               <LogoMark size={18} />
               {version ? t('about.license', { version }) : t('about.licenseOnly')}
             </span>
-            <a href="https://nbadino.github.io/tabularium/" target="_blank" rel="noreferrer">
+            <a href="https://tabularium-ocr.org/" target="_blank" rel="noreferrer">
               {t('about.docs')}
             </a>
             <a href={REPO} target="_blank" rel="noreferrer">

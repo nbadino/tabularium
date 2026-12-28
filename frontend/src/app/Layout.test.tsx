@@ -74,7 +74,7 @@ describe('Layout', () => {
     renderAt('/projects')
     expect(screen.getByRole('link', { name: 'Aiuto' })).toHaveAttribute(
       'href',
-      'https://nbadino.github.io/tabularium/',
+      'https://tabularium-ocr.org/',
     )
   })
 

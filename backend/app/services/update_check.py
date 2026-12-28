@@ -19,7 +19,7 @@ import urllib.request
 from .. import config
 
 RELEASES_URL = "https://api.github.com/repos/nbadino/tabularium/releases/latest"
-UPGRADE_GUIDE_URL = "https://nbadino.github.io/tabularium/guide/upgrading/"
+UPGRADE_GUIDE_URL = "https://tabularium-ocr.org/guide/upgrading/"
 _TTL_OK = 6 * 3600.0  # a release a day at most: four checks a day are plenty
 _TTL_FAIL = 30 * 60.0  # retry sooner after a failure, without hammering
 _TIMEOUT = 5.0

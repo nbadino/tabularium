@@ -11,4 +11,4 @@
 - Parsing pipeline (coordinates/prompts/OTSL): `parsing/core_runner.py`, `parsing/parse.py`
 - Models: https://huggingface.co/zenosai/MonkeyOCRv2-B-Parsing · `-S-Parsing`
 - Paper: https://arxiv.org/abs/2607.11562
-- Tabularium documentation: https://nbadino.github.io/tabularium/
+- Tabularium documentation: https://tabularium-ocr.org/

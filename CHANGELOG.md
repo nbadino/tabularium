@@ -6,6 +6,9 @@ Notable changes to Tabularium. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The documentation lives at <https://tabularium-ocr.org/>; the old GitHub Pages address redirects there.
+
 ### Removed
 - **Unlimited-OCR v1 is gone, replaced by Unlimited-OCR-2.** The `unlimited-ocr` model
   (`baidu/Unlimited-OCR`) no longer appears in the model library, and its serving and training

@@ -59,7 +59,7 @@ tabularium = "app.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/nbadino/tabularium"
-Documentation = "https://nbadino.github.io/tabularium/"
+Documentation = "https://tabularium-ocr.org/"
 Changelog = "https://github.com/nbadino/tabularium/blob/main/CHANGELOG.md"
 Issues = "https://github.com/nbadino/tabularium/issues"
 
