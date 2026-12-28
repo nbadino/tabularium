@@ -7,6 +7,7 @@
  * colored category underlines underneath.
  */
 import { type FocusEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { useOutsidePointerDismiss } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { buildHighlightedSegments, TAG_TYPES } from '../../lib/standoff'
 import type { BlockTag, BlockTagType } from '../../lib/types'
@@ -99,23 +100,19 @@ export default function TaggedTextEditor({
     setAttrValue('')
   }
 
+  const dismissActive = Boolean(selection || editingTagId != null)
+  useOutsidePointerDismiss([rootRef], closePopover, dismissActive)
+
   useEffect(() => {
-    if (!selection && editingTagId == null) return
-    const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        closePopover()
-      }
-    }
+    if (!dismissActive) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closePopover()
     }
-    document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
     return () => {
-      document.removeEventListener('mousedown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [selection, editingTagId])
+  }, [dismissActive])
 
   const syncScroll = () => {
     if (textareaRef.current && backdropRef.current) {

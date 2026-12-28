@@ -1,6 +1,7 @@
 /** Anchored popover for scan brightness/contrast/invert and block overlay visibility/opacity. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { IconSliders } from '../../app/icons'
+import { useOutsidePointerDismiss } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import {
   BRIGHTNESS_MAX,
@@ -73,23 +74,18 @@ export default function DisplayControlsPopover({
 
   const modified = isDisplayModified(settings, showOverlayControls)
 
+  useOutsidePointerDismiss([rootRef], () => setOpen(false), open)
+
   useEffect(() => {
     if (!open) return
-    const onDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false)
-      }
-    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation()
         setOpen(false)
       }
     }
-    document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
-      document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
   }, [open])
