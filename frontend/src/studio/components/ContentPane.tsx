@@ -14,7 +14,8 @@
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { IconDown, IconKeyboard, IconMerge, IconTrash, IconUp } from '../../app/icons'
+import { IconCheck, IconDown, IconKeyboard, IconMerge, IconTrash, IconUp } from '../../app/icons'
+import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { Menu, Modal, Module, Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
@@ -280,6 +281,8 @@ interface RowShellProps {
   confirmed: boolean
   onConfirmed: (v: boolean) => void
   onDelete?: () => void
+  /** Triggered on keyboard Delete from the row's order button (may delete all selected blocks). */
+  onDeleteKey?: () => void
   deleteTitle: string
   selected: boolean
   onSelect?: (opts?: { toggle?: boolean; range?: boolean }) => void
@@ -327,6 +330,7 @@ function RowShell({
   confirmed,
   onConfirmed,
   onDelete,
+  onDeleteKey,
   deleteTitle,
   selected,
   onSelect,
@@ -367,7 +371,7 @@ function RowShell({
         }
         if (e.key === 'Delete') {
           e.preventDefault()
-          onDelete?.()
+          ;(onDeleteKey ?? onDelete)?.()
           return
         }
         if ((e.key === ' ' || e.key === 'Enter') && (e.ctrlKey || e.metaKey || e.shiftKey)) {
@@ -603,8 +607,11 @@ interface ContentPaneProps {
   onMergeBlocks?: () => void
   onContent: (id: string, content: string) => void
   onLabel: (id: string, label: string) => void
+  onBulkLabel?: (ids: string[], label: string) => void
   onConfirmed: (id: string, confirmed: boolean) => void
+  onBulkConfirmed?: (ids: string[], confirmed: boolean) => void
   onDelete: (id: string) => void
+  onDeleteBlocks?: (ids: string[]) => void
   onSaveTable: (serverId: number, grid: TableGrid) => Promise<string>
   pageId?: number | null
   pageTitle?: string
@@ -706,8 +713,11 @@ export default function ContentPane({
   onMergeBlocks,
   onContent,
   onLabel,
+  onBulkLabel,
   onConfirmed,
+  onBulkConfirmed,
   onDelete,
+  onDeleteBlocks,
   onSaveTable,
   pageId,
   pageTitle,
@@ -747,6 +757,7 @@ export default function ContentPane({
   onDeleteComment,
 }: ContentPaneProps) {
   const { t, tn } = useI18n()
+  const announce = useLiveAnnounce()
   const display = useDisplaySettings()
   const activeFontSize = fontSize ?? display.settings.fontSize
   const setFontSize = (next: number) => {
@@ -855,6 +866,21 @@ export default function ContentPane({
   const effectiveSelectedIds =
     selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
   const selectedSet = new Set(effectiveSelectedIds)
+  const selectedBlocks = sortedBlocks.filter((b) => selectedSet.has(b.id))
+  const isMultiSelect = selectedBlocks.length >= 2
+  const bulkSelectedIds = selectedBlocks.map((b) => b.id)
+  const bulkUniqueLabels = new Set(selectedBlocks.map((b) => b.label))
+  const bulkSharedLabel = bulkUniqueLabels.size === 1 ? selectedBlocks[0].label : ''
+  const bulkAllConfirmed = isMultiSelect && selectedBlocks.every((b) => b.confirmed)
+  const bulkClassOptions = [
+    ...(bulkSharedLabel
+      ? []
+      : [{ value: '', label: t('annotate.bulkClassMixed'), disabled: true }]),
+    ...labels.map((l) => ({
+      value: l.name,
+      label: labelName(l.name),
+    })),
+  ]
 
   // Follows the selection made on the canvas: the corresponding row comes into view.
   useEffect(() => {
@@ -878,18 +904,6 @@ export default function ContentPane({
           >
             {tn('content.blocksCount', total)}
           </span>
-          {onMergeBlocks && effectiveSelectedIds.length >= 2 && (
-            <button
-              type="button"
-              onClick={onMergeBlocks}
-              disabled={!canMerge}
-              title={selectionHasTable ? t('annotate.mergeNoTable') : t('annotate.merge')}
-              className="btn btn-sm"
-            >
-              <IconMerge size={12} />
-              <span>{t('annotate.mergeCount', { n: effectiveSelectedIds.length })}</span>
-            </button>
-          )}
           <div
             role="group"
             aria-label={t('display.fontSizeAria')}
@@ -989,6 +1003,99 @@ export default function ContentPane({
         </>
       }
     >
+      {isMultiSelect && (
+        <div
+          role="toolbar"
+          aria-label={t('annotate.bulkActions')}
+          data-testid="content-bulk-bar"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-1.5"
+        >
+          <span className="mono text-[11px] font-medium text-[color:var(--color-ink-2)]">
+            {t('annotate.bulkActions')} ·{' '}
+            {t('annotate.selectedCount', { n: selectedBlocks.length })}
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {labels.length > 0 && (
+              <Select
+                value={bulkSharedLabel}
+                onChange={(nextLabel) => {
+                  if (!nextLabel) return
+                  if (onBulkLabel) {
+                    onBulkLabel(bulkSelectedIds, nextLabel)
+                  } else {
+                    for (const id of bulkSelectedIds) onLabel(id, nextLabel)
+                  }
+                  announce(
+                    t('canvas.announceBlocksLabelChanged', {
+                      label: labelName(nextLabel),
+                      n: bulkSelectedIds.length,
+                    }),
+                  )
+                }}
+                ariaLabel={t('annotate.bulkClassAria')}
+                title={t('annotate.bulkClassAria')}
+                className="fld !h-7 !w-auto !py-0 text-[12px]"
+                options={bulkClassOptions}
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const nextConfirmed = !bulkAllConfirmed
+                if (onBulkConfirmed) {
+                  onBulkConfirmed(bulkSelectedIds, nextConfirmed)
+                } else {
+                  for (const id of bulkSelectedIds) onConfirmed(id, nextConfirmed)
+                }
+                announce(
+                  t(
+                    nextConfirmed
+                      ? 'canvas.announceBlocksConfirmed'
+                      : 'canvas.announceBlocksUnconfirmed',
+                    { n: bulkSelectedIds.length },
+                  ),
+                )
+              }}
+              aria-pressed={bulkAllConfirmed}
+              className="btn btn-sm"
+            >
+              <IconCheck size={12} />
+              <span>
+                {bulkAllConfirmed ? t('annotate.bulkUnconfirm') : t('annotate.bulkConfirm')}
+              </span>
+            </button>
+            {onMergeBlocks && (
+              <button
+                type="button"
+                onClick={() => {
+                  onMergeBlocks()
+                  announce(t('canvas.announceBlocksMerged', { n: bulkSelectedIds.length }))
+                }}
+                disabled={!canMerge}
+                title={selectionHasTable ? t('annotate.mergeNoTable') : t('annotate.merge')}
+                className="btn btn-sm"
+              >
+                <IconMerge size={12} />
+                <span>{t('annotate.mergeCount', { n: bulkSelectedIds.length })}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (onDeleteBlocks) onDeleteBlocks(bulkSelectedIds)
+                else for (const id of bulkSelectedIds) onDelete(id)
+              }}
+              aria-label={t('annotate.bulkDeleteAria', { n: bulkSelectedIds.length })}
+              title={t('annotate.bulkDeleteAria', { n: bulkSelectedIds.length })}
+              className="btn btn-sm text-[color:var(--color-sig-text)]"
+            >
+              <IconTrash size={12} />
+              <span>{t('common.delete')}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {consensus?.summary}
 
       {rulesInlineOpen && projectId != null && (
@@ -1127,6 +1234,14 @@ export default function ContentPane({
                   confirmed={block.confirmed}
                   onConfirmed={(v) => onConfirmed(block.id, v)}
                   onDelete={() => onDelete(block.id)}
+                  onDeleteKey={() => {
+                    if (selected && isMultiSelect) {
+                      if (onDeleteBlocks) onDeleteBlocks(bulkSelectedIds)
+                      else for (const id of bulkSelectedIds) onDelete(id)
+                    } else {
+                      onDelete(block.id)
+                    }
+                  }}
                   deleteTitle={t('inspector.deleteBlock')}
                   selected={selected}
                   onSelect={(opts) => {
