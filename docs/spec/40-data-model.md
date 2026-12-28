@@ -14,7 +14,11 @@
   compute profile / model settings, and the split ratio is a request parameter (see §7).
   `owner_id` = who created the project (see permissions below).
 - `pages(id, project_id, rel_path, abs_path, width, height, issue_date, issue_no, page_no,
-  page_type, status, meta_json, content_sha256, file_size, consensus_cleared_through, deleted_at, deleted_by)`.
+  page_type, status, meta_json, content_sha256, file_size, consensus_cleared_through, deleted_at, deleted_by, sort_order)`.
+  `sort_order` (v37, nullable integer, indexed by `idx_pages_project_sort`) stores manual 1-based
+  page order per project, backfilled from `(rel_path, COALESCE(pdf_page, -1), id)` and assigned
+  `MAX(sort_order) + 1` on ingest. All page listings, search, consensus, and export queries sort by
+  `COALESCE(sort_order, 2147483647), rel_path, pdf_page, id`.
   `deleted_at`/`deleted_by` (v33, on both `projects` and `pages`) implement a 14-day soft-delete
   recycle bin (`services/trash.py`): `idx_pages_unique` is a partial unique index
   (`WHERE deleted_at IS NULL`) so re-importing a trashed path does not collide while the original
@@ -137,7 +141,7 @@
   database last ran from; when it differs from `config.ROOT_DIR`, paths under the old root are
   rewritten after a `pre-relocation` backup. Paths outside the root (server folders) are left
   alone, and so are paths inside `jobs.command_json`.
-  Current `SCHEMA_VERSION`: **36**. Upgrade tests in `tests/test_db_migrations.py`. The historical
+  Current `SCHEMA_VERSION`: **37**. Upgrade tests in `tests/test_db_migrations.py`. The historical
   test suite runs with `TABULARIUM_AUTH=off`; `test_auth.py` turns it `on` with a fixture.
 
 ---

@@ -255,7 +255,7 @@ def run_page_states(run_id: int) -> list[dict[str, Any]]:
         rows = conn.execute(
             "SELECT o.page_id, p.rel_path, o.model_key, o.state, o.error, o.ended_at "
             "FROM consensus_outputs o JOIN pages p ON p.id = o.page_id "
-            "WHERE o.run_id=? ORDER BY p.rel_path, o.page_id, o.id",
+            "WHERE o.run_id=? ORDER BY COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, o.page_id, o.id",
             (run_id,),
         ).fetchall()
     return [dict(row) for row in rows]

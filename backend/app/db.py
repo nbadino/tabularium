@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "36"
+SCHEMA_VERSION = "37"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -837,6 +837,28 @@ _MIGRATIONS: list[tuple[str, str]] = [
             ON blocks(page_id, confirmed, prefill_source);
     """,
     ),
+    # Manual page ordering per project: deterministic backfill from (rel_path, pdf_page, id)
+    # and composite index for ordered page listing.
+    (
+        "37",
+        """
+        ALTER TABLE pages ADD COLUMN sort_order INTEGER;
+        WITH ranked AS (
+            SELECT id,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY project_id
+                       ORDER BY rel_path, COALESCE(pdf_page, -1), id
+                   ) AS rn
+            FROM pages
+            WHERE deleted_at IS NULL
+        )
+        UPDATE pages
+        SET sort_order = (SELECT rn FROM ranked WHERE ranked.id = pages.id)
+        WHERE deleted_at IS NULL AND sort_order IS NULL;
+        CREATE INDEX IF NOT EXISTS idx_pages_project_sort
+            ON pages(project_id, sort_order, rel_path, pdf_page, id);
+    """,
+    ),
 ]
 
 
@@ -909,6 +931,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
             "29",
             "33",
             "34",
+            "37",
         }:
             _execute_additive_migration(conn, ddl)
             conn.execute("UPDATE meta SET value=? WHERE key='schema_version'", (version,))

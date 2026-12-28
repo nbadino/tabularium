@@ -24,7 +24,8 @@ def pages_with_blocks(project_id: int) -> dict[int, dict[str, Any]]:
     page_data: dict[int, dict[str, Any]] = {}
     with connect() as conn:
         pages = conn.execute(
-            "SELECT * FROM pages WHERE project_id=? AND deleted_at IS NULL AND status != 'missing' ORDER BY id",
+            "SELECT * FROM pages WHERE project_id=? AND deleted_at IS NULL AND status != 'missing' "
+            "ORDER BY COALESCE(sort_order, 2147483647), rel_path, pdf_page, id",
             (project_id,),
         ).fetchall()
         for page in pages:

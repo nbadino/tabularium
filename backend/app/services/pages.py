@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 from collections import OrderedDict
@@ -860,3 +861,83 @@ def _gold_pages(conn, project_id: int) -> set[int]:
         return {int(value) for value in settings.get("study_protocol", {}).get("gold_pages", [])}
     except (TypeError, ValueError, KeyError):
         return set()
+
+
+_UPLOAD_PREFIX_RE = re.compile(r"^\d{6}_")
+_NATURAL_CHUNK_RE = re.compile(r"(\d+)")
+
+
+def _clean_rel_path(rel_path: str) -> str:
+    idx = rel_path.rfind("/")
+    if idx == -1:
+        return _UPLOAD_PREFIX_RE.sub("", rel_path)
+    return f"{rel_path[: idx + 1]}{_UPLOAD_PREFIX_RE.sub('', rel_path[idx + 1 :])}"
+
+
+def _natural_filename_key(row: dict) -> tuple:
+    clean = _clean_rel_path(str(row.get("rel_path") or ""))
+    chunks = [
+        (0, int(part)) if part.isdigit() else (1, part.casefold())
+        for part in _NATURAL_CHUNK_RE.split(clean)
+        if part
+    ]
+    pdf_page = row.get("pdf_page")
+    return (chunks, -1 if pdf_page is None else int(pdf_page), int(row["id"]))
+
+
+def reorder_pages(
+    project_id: int,
+    *,
+    page_ids: list[int],
+    target_position: int | None = None,
+    before_page_id: int | None = None,
+    after_page_id: int | None = None,
+    reset_to_filename: bool = False,
+) -> dict:
+    """Atomically reorder a project's active pages and persist 1-based `sort_order`."""
+    if reset_to_filename:
+        items = pagestore.reorder_in_transaction(
+            project_id,
+            lambda rows: [int(r["id"]) for r in sorted(rows, key=_natural_filename_key)],
+        )
+        return {"items": items, "updated": len(items)}
+
+    targets_provided = sum(v is not None for v in (target_position, before_page_id, after_page_id))
+    if not page_ids or targets_provided != 1:
+        raise AppError(400, "page_reorder_invalid")
+
+    requested_ids = list(dict.fromkeys(int(pid) for pid in page_ids))
+    moving_set = set(requested_ids)
+
+    def _compute(rows: list[dict]) -> list[int]:
+        ordered_ids = [int(r["id"]) for r in rows]
+        active_set = set(ordered_ids)
+        if any(pid not in active_set for pid in requested_ids):
+            raise AppError(404, "pages_not_in_project")
+
+        moving = [pid for pid in ordered_ids if pid in moving_set]
+        remaining = [pid for pid in ordered_ids if pid not in moving_set]
+
+        if target_position is not None:
+            idx = max(0, min(target_position - 1, len(remaining)))
+            return remaining[:idx] + moving + remaining[idx:]
+
+        if before_page_id is not None:
+            ref = int(before_page_id)
+            if ref not in active_set:
+                raise AppError(404, "page_not_in_project", params={"id": ref})
+            if ref in moving_set:
+                return ordered_ids
+            idx = remaining.index(ref)
+            return remaining[:idx] + moving + remaining[idx:]
+
+        ref = int(after_page_id)  # type: ignore[arg-type]
+        if ref not in active_set:
+            raise AppError(404, "page_not_in_project", params={"id": ref})
+        if ref in moving_set:
+            return ordered_ids
+        idx = remaining.index(ref) + 1
+        return remaining[:idx] + moving + remaining[idx:]
+
+    items = pagestore.reorder_in_transaction(project_id, _compute)
+    return {"items": items, "updated": len(items)}

@@ -97,7 +97,7 @@ def find(
             "SELECT b.id AS block_id, b.page_id, b.label, b.points, b.content, b.confirmed, "
             "b.prefill_source, (SELECT grid_json FROM tables WHERE block_id = b.id) AS grid_json, "
             f"p.rel_path, p.pdf_page, p.page_no, p.status, p.width, p.height {_FROM} "
-            "ORDER BY p.rel_path, p.pdf_page, p.id, b.order_idx, b.id LIMIT ? OFFSET ?",
+            "ORDER BY COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, p.id, b.order_idx, b.id LIMIT ? OFFSET ?",
             (expression, project_id, limit, offset),
         ).fetchall()
     items = []
@@ -145,7 +145,7 @@ def candidates_for_replace(
         "FROM blocks b JOIN pages p ON p.id = b.page_id "
         "LEFT JOIN tables t ON t.block_id = b.id "
         f"WHERE {' AND '.join(clauses)} "
-        "ORDER BY p.rel_path, p.pdf_page, p.id, b.order_idx, b.id"
+        "ORDER BY COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, p.id, b.order_idx, b.id"
     )
     if conn is not None:
         rows = conn.execute(sql, params).fetchall()

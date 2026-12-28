@@ -19,7 +19,16 @@ from ..adapters import annotations as annotationstore
 from ..adapters import pages as pagestore
 from ..db import connect  # noqa: F401  (approvals, reviews, deskew: P7.1)
 from ..errors import AppError, raise_mapped_error
-from ..schemas import PageList, PageOut, PageSums, PageUpdate, ProjectSumsOut, ReviewQueueOut
+from ..schemas import (
+    PageList,
+    PageOut,
+    PageReorderIn,
+    PageReorderOut,
+    PageSums,
+    PageUpdate,
+    ProjectSumsOut,
+    ReviewQueueOut,
+)
 from ..services import auth as authsvc
 from ..services import collections as collectionsvc
 from ..services import images, review_queue, table_checks
@@ -335,7 +344,26 @@ def update_page(
             status=row["status"],
             created_at=row["created_at"],
             annotation_revision=row["annotation_revision"],
+            collection_id=row["collection_id"],
+            sort_order=row["sort_order"],
         )
+
+
+@router.post("/api/projects/{project_id}/pages/reorder", response_model=PageReorderOut)
+def reorder_pages(
+    project_id: int,
+    payload: PageReorderIn,
+    _user: ResourceWrite,
+) -> dict:
+    """Atomically reorder project pages by target position, reference page, or filename order."""
+    return pagesvc.reorder_pages(
+        project_id,
+        page_ids=payload.page_ids,
+        target_position=payload.target_position,
+        before_page_id=payload.before_page_id,
+        after_page_id=payload.after_page_id,
+        reset_to_filename=payload.reset_to_filename,
+    )
 
 
 # Computing "page ready" is shared domain logic: it lives in

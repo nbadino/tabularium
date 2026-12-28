@@ -471,3 +471,57 @@ def test_db_at_35_gets_blocks_covering_index():
             )
         ]
         assert cols == ["page_id", "confirmed", "prefill_source"]
+
+
+def test_db_at_36_gets_sort_order_and_backfills_per_project():
+    """Migration 37 adds pages.sort_order, backfills active pages per project, and adds index."""
+    with _fresh_conn() as conn:
+        db.init_db()
+        conn.execute("DROP INDEX IF EXISTS idx_pages_project_sort")
+        conn.execute("ALTER TABLE pages DROP COLUMN sort_order")
+        conn.execute("UPDATE meta SET value='36' WHERE key='schema_version'")
+        conn.execute("INSERT INTO projects (name, root_dir) VALUES ('p1', '/tmp/p1')")
+        conn.execute("INSERT INTO projects (name, root_dir) VALUES ('p2', '/tmp/p2')")
+        # Project 1: out-of-order inserts + a trashed row (should remain NULL)
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path) VALUES (1, 'b.png', '/tmp/p1/b.png')"
+        )
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path) VALUES (1, 'a.png', '/tmp/p1/a.png')"
+        )
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path, deleted_at) "
+            "VALUES (1, 'c.png', '/tmp/p1/c.png', '2026-01-01T00:00:00+00:00')"
+        )
+        # Project 2: PDF pages
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path, source_kind, pdf_page) "
+            "VALUES (2, 'doc.pdf', '/tmp/p2/doc.pdf', 'pdf', 1)"
+        )
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path, source_kind, pdf_page) "
+            "VALUES (2, 'doc.pdf', '/tmp/p2/doc.pdf', 'pdf', 0)"
+        )
+        conn.commit()
+
+    db.init_db()
+
+    with db.connect() as conn:
+        assert _version(conn) == db.SCHEMA_VERSION
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(pages)")}
+        assert "sort_order" in cols
+        indexes = {r["name"] for r in conn.execute("PRAGMA index_list(pages)")}
+        assert "idx_pages_project_sort" in indexes
+
+        p1 = conn.execute(
+            "SELECT rel_path, sort_order, deleted_at FROM pages WHERE project_id=1 ORDER BY id"
+        ).fetchall()
+        by_path = {r["rel_path"]: r["sort_order"] for r in p1}
+        assert by_path["a.png"] == 1
+        assert by_path["b.png"] == 2
+        assert by_path["c.png"] is None
+
+        p2 = conn.execute(
+            "SELECT pdf_page, sort_order FROM pages WHERE project_id=2 ORDER BY pdf_page"
+        ).fetchall()
+        assert [(r["pdf_page"], r["sort_order"]) for r in p2] == [(0, 1), (1, 2)]

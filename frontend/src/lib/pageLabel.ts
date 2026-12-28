@@ -60,3 +60,26 @@ export function sortPagesByName<T extends Pick<PageItem, 'rel_path' | 'pdf_page'
     )
     .map(({ page }) => page)
 }
+
+/**
+ * Sort pages by persistent `sort_order` when present, falling back to natural
+ * filename order (`comparePagesByName`) for ties or unranked rows.
+ */
+export function sortPagesByOrder<
+  T extends Pick<PageItem, 'rel_path' | 'pdf_page' | 'id' | 'sort_order'>,
+>(pages: T[]): T[] {
+  return pages
+    .map((page) => ({
+      page,
+      order: page.sort_order ?? Number.MAX_SAFE_INTEGER,
+      name: cleanRelPath(page.rel_path),
+    }))
+    .sort(
+      (a, b) =>
+        a.order - b.order ||
+        compareNames(a.name, b.name) ||
+        (a.page.pdf_page ?? -1) - (b.page.pdf_page ?? -1) ||
+        a.page.id - b.page.id,
+    )
+    .map(({ page }) => page)
+}

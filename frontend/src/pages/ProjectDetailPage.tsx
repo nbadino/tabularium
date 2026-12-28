@@ -17,6 +17,8 @@ import IngestionActivityBar from '../app/IngestionActivityBar'
 import { IconCheck, IconEnv, IconScan, IconTrash, IconUsers } from '../app/icons'
 import { useInference } from '../app/inference'
 import { useLiveAnnounce } from '../app/LiveAnnouncer'
+import MovePositionDialog from '../app/MovePositionDialog'
+import type { PageReorderRequest } from '../app/PageWall'
 import { PAGES_MIME, PageWall } from '../app/PageWall'
 import { takeUpload } from '../app/pendingUpload'
 import { accessLabel, projectAccess } from '../app/projectAccess'
@@ -44,7 +46,7 @@ import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
 import { defaultEngine } from '../lib/defaultEngine'
 import { API_BASE } from '../lib/endpoints'
 import { describeError } from '../lib/errors'
-import { cleanRelPath, pageLabel, sortPagesByName } from '../lib/pageLabel'
+import { cleanRelPath, pageLabel, sortPagesByOrder } from '../lib/pageLabel'
 import { lastPageId, mergeNewPages } from '../lib/pageList'
 import { primaryAction } from '../lib/primaryAction'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
@@ -53,6 +55,7 @@ import type {
   BulkWorkReport,
   CollectionItem,
   PageItem,
+  PageReorderResponse,
   PrefillEngines,
   Project,
   RecognitionRun,
@@ -212,6 +215,8 @@ export default function ProjectDetailPage() {
   const [dialogBusy, setDialogBusy] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
   const [moveNotice, setMoveNotice] = useState<string | null>(null)
+  const [movePosIds, setMovePosIds] = useState<number[] | null>(null)
+  const [reorderBusy, setReorderBusy] = useState(false)
   const setParam = (key: string, value: string | null, legacyKey?: string) => {
     const next = new URLSearchParams(params)
     if (legacyKey) next.delete(legacyKey)
@@ -1067,16 +1072,21 @@ export default function ProjectDetailPage() {
   }, [workMembers, pages])
   const showWorkUi =
     auth.enabled || pages.some((p) => Boolean(p.work?.assignee_id || p.work?.reviewer_id))
+  const orderedPages = useMemo(() => sortPagesByOrder(pages), [pages])
+  const positionById = useMemo(
+    () => new Map(orderedPages.map((page, index) => [page.id, index + 1])),
+    [orderedPages],
+  )
   const scopedPages = useMemo(() => {
-    const inCollection = pages.filter((page) => matchesCollection(page, collectionFilter))
+    const inCollection = orderedPages.filter((page) => matchesCollection(page, collectionFilter))
     const byAssignee =
       assigneeFilter === '__unassigned'
         ? inCollection.filter((page) => !page.work?.assignee_id)
         : assigneeFilter
           ? inCollection.filter((page) => String(page.work?.assignee_id ?? '') === assigneeFilter)
           : inCollection
-    return sortPagesByName(byAssignee)
-  }, [pages, collectionFilter, assigneeFilter])
+    return byAssignee
+  }, [orderedPages, collectionFilter, assigneeFilter])
   const filteredPages = useMemo(() => {
     const query = pageQuery.trim().toLocaleLowerCase()
     return query
@@ -1111,6 +1121,79 @@ export default function ProjectDetailPage() {
       await refreshCollections()
     } catch (e) {
       setError(e)
+    }
+  }
+
+  const applyServerOrder = (res: PageReorderResponse) => {
+    const orderMap = new Map(res.items.map((item) => [item.id, item.sort_order]))
+    setPages((cur) =>
+      sortPagesByOrder(
+        cur.map((page) =>
+          orderMap.has(page.id) ? { ...page, sort_order: orderMap.get(page.id) } : page,
+        ),
+      ),
+    )
+  }
+
+  const reorderPages = async (
+    req: PageReorderRequest | { pageIds: number[]; targetPosition: number },
+  ) => {
+    if (!req.pageIds.length || reorderBusy) return
+    setReorderBusy(true)
+    setError(null)
+    try {
+      const payload =
+        'targetPosition' in req
+          ? { page_ids: req.pageIds, target_position: req.targetPosition }
+          : {
+              page_ids: req.pageIds,
+              before_page_id: req.beforePageId,
+              after_page_id: req.afterPageId,
+            }
+      const res = await apiPost<PageReorderResponse>(
+        `/projects/${projectId}/pages/reorder`,
+        payload,
+      )
+      if (res?.items?.length) {
+        applyServerOrder(res)
+      } else {
+        await refreshPages()
+      }
+      setSelected(new Set())
+      setMovePosIds(null)
+      const notice =
+        'targetPosition' in req
+          ? tn('reorder.moved', req.pageIds.length, { position: req.targetPosition })
+          : tn('reorder.reordered', req.pageIds.length)
+      setMoveNotice(notice)
+      announce(notice)
+    } catch (e) {
+      setError(e)
+    } finally {
+      setReorderBusy(false)
+    }
+  }
+
+  const resetPageOrder = async () => {
+    if (reorderBusy) return
+    setReorderBusy(true)
+    setError(null)
+    try {
+      const res = await apiPost<PageReorderResponse>(`/projects/${projectId}/pages/reorder`, {
+        reset_to_filename: true,
+      })
+      if (res?.items?.length) {
+        applyServerOrder(res)
+      } else {
+        await refreshPages()
+      }
+      const notice = t('reorder.resetDone')
+      setMoveNotice(notice)
+      announce(notice)
+    } catch (e) {
+      setError(e)
+    } finally {
+      setReorderBusy(false)
     }
   }
 
@@ -1511,6 +1594,16 @@ export default function ProjectDetailPage() {
               <IconEnv size={13} />
               {t('project.advanced')}
             </Link>
+            {canEdit && pages.length > 1 && (
+              <button
+                type="button"
+                disabled={reorderBusy}
+                onClick={() => void resetPageOrder()}
+                className="menu-item"
+              >
+                {t('reorder.resetToFilename')}
+              </button>
+            )}
             {canManage && (
               <>
                 <hr className="menu-sep" />
@@ -2041,6 +2134,14 @@ export default function ProjectDetailPage() {
                     + {tn('collections.createWithSelection', selected.size)}
                   </button>
                 </Menu>
+                <button
+                  type="button"
+                  className="btn btn-sm border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]"
+                  disabled={reorderBusy || pages.length < 2}
+                  onClick={() => setMovePosIds([...selected])}
+                >
+                  {t('reorder.moveToPosition')}
+                </button>
                 {coverCandidate &&
                   coverCollection &&
                   coverCollection.cover_page_id !== coverCandidate.id && (
@@ -2239,6 +2340,9 @@ export default function ProjectDetailPage() {
                 pages={filteredPages}
                 loading={false}
                 hideSearch
+                positionById={positionById}
+                filtered={Boolean(pageQuery.trim() || assigneeFilter)}
+                onReorder={canEdit ? (req) => void reorderPages(req) : undefined}
                 selection={
                   canEdit
                     ? {
@@ -2285,6 +2389,7 @@ export default function ProjectDetailPage() {
                               aria-label={t('project.selectAll')}
                             />
                           </Th>
+                          <Th className={`${th} w-10`}>{t('reorder.colPosition')}</Th>
                           <Th className={`${th} w-12`}>{t('project.colPage')}</Th>
                           <Th className={th}>{t('project.colFile')}</Th>
                           <Th className={`${th} hidden w-32 xl:table-cell`}>
@@ -2328,6 +2433,11 @@ export default function ProjectDetailPage() {
                                   }}
                                   aria-label={t('project.selectPage', { path: label })}
                                 />
+                              </td>
+                              <td
+                                className={`${td} mono text-[11px] tabular-nums text-[color:var(--color-ink-2)]`}
+                              >
+                                #{positionById.get(p.id) ?? ''}
                               </td>
                               <td className={td}>
                                 <Link
@@ -2467,6 +2577,17 @@ export default function ProjectDetailPage() {
                                       {statusLabel(p.status)}
                                     </Badge>
                                   )}
+                                  {canEdit && pages.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setMovePosIds([p.id])}
+                                      className="btn btn-sm whitespace-nowrap"
+                                      aria-label={t('reorder.moveToPositionFor', { page: label })}
+                                      title={t('reorder.moveToPosition')}
+                                    >
+                                      {t('reorder.moveToPosition')}
+                                    </button>
+                                  )}
                                   {canEdit && (
                                     <button
                                       type="button"
@@ -2540,6 +2661,19 @@ export default function ProjectDetailPage() {
             void apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(setError)
           }}
           onClose={() => setShareOpen(false)}
+        />
+      )}
+
+      {movePosIds && movePosIds.length > 0 && (
+        <MovePositionDialog
+          count={movePosIds.length}
+          totalPages={pages.length}
+          currentPosition={
+            movePosIds.length === 1 ? (positionById.get(movePosIds[0]) ?? null) : null
+          }
+          busy={reorderBusy}
+          onSubmit={(targetPosition) => void reorderPages({ pageIds: movePosIds, targetPosition })}
+          onClose={() => setMovePosIds(null)}
         />
       )}
 
