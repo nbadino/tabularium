@@ -43,6 +43,7 @@ from ..schemas import (
     TableGrid,
     TableGridOut,
     TableSaveOut,
+    TableStructureRepair,
 )
 from ..services import audit as auditsvc
 from ..services import auth as authsvc
@@ -210,6 +211,8 @@ def get_block(block_id: int, _auth: ResourceRead) -> BlockOut:
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
         page = writer.page(block["page_id"])
+        if page is None:
+            raise AppError(404, "page_not_found")
         return blockssvc.block_out_with_children(writer, block).model_copy(
             update={
                 "project_id": page["project_id"],
@@ -320,6 +323,8 @@ def create_block_tag(
             payload={"tag_id": tag_id, "tag_type": payload.tag_type},
         )
         row = writer.tag(tag_id)
+        if row is None:
+            raise AppError(404, "tag_not_found")
         page_id = int(block["page_id"])
     _notify_live(page_id, int(revision), "block_tag", user)
     return blockssvc.tag_out(row, annotation_revision=int(revision))
@@ -369,6 +374,8 @@ def update_block_tag(
             payload={"tag_id": tag_id},
         )
         row = writer.tag(tag_id)
+        if row is None:
+            raise AppError(404, "tag_not_found")
         page_id = int(block["page_id"])
     _notify_live(page_id, int(revision), "block_tag", user)
     return blockssvc.tag_out(row, annotation_revision=int(revision))
@@ -440,6 +447,8 @@ def create_block_comment(
             payload={"comment_id": comment_id},
         )
         row = writer.comment(comment_id)
+        if row is None:
+            raise AppError(404, "comment_not_found")
         page_id = int(block["page_id"])
     _notify_live(page_id, int(revision), "block_comment", user)
     return blockssvc.comment_out(row, annotation_revision=int(revision))
@@ -482,6 +491,8 @@ def update_block_comment(
             payload={"comment_id": comment_id, "resolved": updates.get("resolved")},
         )
         row = writer.comment(comment_id)
+        if row is None:
+            raise AppError(404, "comment_not_found")
         page_id = int(block["page_id"])
     _notify_live(page_id, int(revision), "block_comment", user)
     return blockssvc.comment_out(row, annotation_revision=int(revision))
@@ -800,7 +811,7 @@ def block_table_detect(
     cells = table_detect.empty_cells(rows, cols)
     ocr_stats: dict | None = None
     prefill_source: str | None = None
-    structure_repairs: list[dict] = []
+    structure_repairs: list[TableStructureRepair] = []
 
     if payload.fill == "ocr":
         engine = ocrmod.OcrEngine()
@@ -845,8 +856,13 @@ def block_table_detect(
             )
         except RuntimeError as exc:
             raise_mapped_error(400, "block_cell_fill_failed", exc, logger=logger)
-        grid_dict = table_guard_svc.apply(grid_dict, table_guard_svc.resolve(project_settings))
-        structure_repairs = list(grid_dict.get("structure_repairs") or [])
+        guarded = table_guard_svc.apply(grid_dict, table_guard_svc.resolve(project_settings))
+        if guarded is not None:
+            grid_dict = guarded
+        structure_repairs = [
+            TableStructureRepair.model_validate(item)
+            for item in (grid_dict.get("structure_repairs") or [])
+        ]
         if grid_dict["rows"]:
             rows, cols = grid_dict["rows"], grid_dict["cols"]
             cells = grid_dict["cells"]
@@ -978,7 +994,7 @@ def block_table_cell_recognize(
         if crop.width < 2 or crop.height < 2:
             raise AppError(422, "cell_too_small")
         scale = target_h / crop.height
-        crop = crop.resize((max(8, int(crop.width * scale)), target_h), Image.LANCZOS)
+        crop = crop.resize((max(8, int(crop.width * scale)), target_h), Image.Resampling.LANCZOS)
         text, score = engine.recognize_line(crop)
     except HTTPException:
         raise

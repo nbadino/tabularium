@@ -87,3 +87,68 @@ line-length = 100
 select = ["E", "W", "F", "I"]
 # Line length on code is enforced by `ruff format`; E501 flags unbreakable comments, prompts, and URLs.
 ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+show_error_codes = true
+warn_unused_ignores = true
+
+# Ratcheted baseline: modules with pre-existing type debt are listed here so all clean and
+# newly fixed modules fail CI on any type error. Burn down by fixing a module and removing it.
+[[tool.mypy.overrides]]
+module = [
+    "app.adapters.collections",
+    "app.adapters.runs",
+    "app.api.cloud",
+    "app.api.collections",
+    "app.api.live",
+    "app.api.playground",
+    "app.api.projects",
+    "app.api.users",
+    "app.domain.consensus",
+    "app.domain.otsl",
+    "app.domain.table_series",
+    "app.main",
+    "app.schemas",
+    "app.services.auth",
+    "app.services.cloud_manager",
+    "app.services.consensus",
+    "app.services.consensus_decisions",
+    "app.services.content_identity",
+    "app.services.evaluate",
+    "app.services.gold_eval",
+    "app.services.images",
+    "app.services.inference",
+    "app.services.local_runtime",
+    "app.services.mineru_mlx_runtime",
+    "app.services.mlx_runtime",
+    "app.services.model_adapters",
+    "app.services.model_labels",
+    "app.services.model_settings",
+    "app.services.ocr",
+    "app.services.paddle_dataset",
+    "app.services.page_work",
+    "app.services.pilot",
+    "app.services.prefill",
+    "app.services.revisions",
+    "app.services.run_documents",
+    "app.services.sample_project",
+    "app.services.search",
+    "app.services.searchable_pdf",
+    "app.services.serve_manager",
+    "app.services.serve_recipes",
+    "app.services.setup_token",
+    "app.services.sglang_runtime",
+    "app.services.table_checks",
+    "app.services.table_detect",
+    "app.services.train_recipes",
+    "app.services.trainer",
+    "app.services.training_comparison",
+    "app.services.training_executor",
+    "app.services.url_security",
+    "app.services.users",
+    "app.services.vault",
+    "app.services.xiaomi_mlx_server",
+]
+ignore_errors = true

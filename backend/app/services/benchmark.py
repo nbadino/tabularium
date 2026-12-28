@@ -263,7 +263,7 @@ def selectable_pages(project_id: int) -> list[dict]:
 
 def _selected_pages(
     project_id: int, page_ids: list[int] | None, limit: int, lang: str
-) -> tuple[dict, dict[str, int]]:
+) -> tuple[dict, dict[int, int]]:
     """Pages chosen for the benchmark, and the current revision for the cache."""
     page_data = builder.collect_pages_with_blocks(project_id)
     if not page_data:
@@ -288,7 +288,7 @@ def _evaluate_target(
     project_id: int,
     target: dict,
     page_data: dict,
-    revisions: dict[str, int],
+    revisions: dict[int, int],
     *,
     with_text: bool,
     use_cache: bool,
@@ -409,6 +409,11 @@ def _evaluate_target(
         layout = evmod._agg_layout(ok)  # noqa: SLF001
         layout_strict = evmod._agg_layout(ok, key="layout_strict")  # noqa: SLF001
         order = evmod._agg_order(ok)  # noqa: SLF001
+        structure_ok_mean = (
+            evmod._mean([1.0 if t["structure_ok"] else 0.0 for t in tables])  # noqa: SLF001
+            if tables
+            else None
+        )
         out = {
             "target": target,
             "adapter_id": target["adapter_id"],
@@ -430,9 +435,7 @@ def _evaluate_target(
                 "tables": {
                     "n": len(tables),
                     "structure_ok_pct": (
-                        evmod._mean([1.0 if t["structure_ok"] else 0.0 for t in tables]) * 100  # noqa: SLF001
-                        if tables
-                        else None
+                        structure_ok_mean * 100 if structure_ok_mean is not None else None
                     ),
                     "mean_cell_cer": evmod._mean([t["cell_cer"] for t in tables]),  # noqa: SLF001
                     "mean_teds": evmod._mean(

@@ -246,6 +246,9 @@ class MonkeyOCRv2ParsingAdapter:
         script = config.RESOURCE_DIR / "scripts" / "serve_model.sh"
         return [str(script), model_path, str(port)]
 
+    def request_overrides(self, task: str) -> dict:
+        return {}
+
 
 class _StubAdapter:
     """Recipe-only adapter: declared capabilities + download, no real prompts/serving/training

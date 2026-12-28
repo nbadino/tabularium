@@ -6,8 +6,10 @@ import json
 import sqlite3
 import threading
 from collections import OrderedDict
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from fastapi import HTTPException
 from PIL import Image
@@ -23,6 +25,8 @@ THUMB_SIDE = 512
 PREVIEW_SIDE = 1600
 TILE_SIZE = 512
 TRANSFORM_VERSION = 4
+
+PageRecord = sqlite3.Row | Mapping[str, Any]
 
 
 def thumb_dir() -> Path:
@@ -114,7 +118,7 @@ def has_active_transform(page) -> bool:
     return _active_transform_path(page["id"]) is not None and not _has_invalid_transform(page)
 
 
-def _has_invalid_transform(page: sqlite3.Row) -> bool:
+def _has_invalid_transform(page: PageRecord) -> bool:
     """Recognise transformations derived from a canvas different from the original."""
     transformed = _active_transform_path(page["id"])
     metadata = transform_meta_path(page["id"])
@@ -130,7 +134,7 @@ def _has_invalid_transform(page: sqlite3.Row) -> bool:
         return True
 
 
-def _purge_invalid_transform(page: sqlite3.Row) -> None:
+def _purge_invalid_transform(page: PageRecord) -> None:
     """Delete only derived caches that are certainly incompatible with the source."""
     if not _has_invalid_transform(page):
         return
@@ -144,7 +148,7 @@ def _purge_invalid_transform(page: sqlite3.Row) -> None:
     shutil.rmtree(config.ROOT_DIR / "tiles" / f"p{page['id']}", ignore_errors=True)
 
 
-def source_missing(page: sqlite3.Row) -> HTTPException:
+def source_missing(page: PageRecord) -> HTTPException:
     """A 404 that says *which* file is missing.
 
     Page paths are absolute in the database: renaming or moving the project's folder invalidates
@@ -160,7 +164,7 @@ def source_missing(page: sqlite3.Row) -> HTTPException:
     return AppError(404, "source_not_found")
 
 
-def _load_source_image(page: sqlite3.Row, use_deskew: bool = True) -> Image.Image | None:
+def _load_source_image(page: PageRecord, use_deskew: bool = True) -> Image.Image | None:
     """Return the page's source image (deskewed when active, otherwise the original image or
     pdf+index)."""
     if use_deskew:
@@ -187,6 +191,8 @@ def _load_source_image(page: sqlite3.Row, use_deskew: bool = True) -> Image.Imag
         if rendered is None:
             return None
         image = rendered[0]
+        if not isinstance(image, Image.Image):
+            raise TypeError("rendered PDF page is not a PIL Image")
         # Lazy materialisation for PDFs already in the database: the first opening converts only
         # that page, without reading the document again.
         cached.parent.mkdir(parents=True, exist_ok=True)
@@ -195,12 +201,12 @@ def _load_source_image(page: sqlite3.Row, use_deskew: bool = True) -> Image.Imag
     return Image.open(src)
 
 
-def load_source_image(page: sqlite3.Row) -> Image.Image | None:
+def load_source_image(page: PageRecord) -> Image.Image | None:
     """Public wrapper: the page's source image (prefers the deskew)."""
     return _load_source_image(page)
 
 
-def load_original_source_image(page: sqlite3.Row) -> Image.Image | None:
+def load_original_source_image(page: PageRecord) -> Image.Image | None:
     """ORIGINAL image (without deskew), to regenerate the deskew."""
     return _load_source_image(page, use_deskew=False)
 
@@ -221,9 +227,9 @@ def maybe_auto_deskew(
 
     active = _active_transform_path(page["id"])
     if active is not None and not _has_invalid_transform(page):
-        img = Image.open(active)
-        img.load()  # reads the pixels and releases the file handle
-        return img, 0.0
+        active_img = Image.open(active)
+        active_img.load()  # reads the pixels and releases the file handle
+        return active_img, 0.0
     img = _load_source_image(page, use_deskew=False)
     if img is None:
         raise source_missing(page)
@@ -397,7 +403,7 @@ def ensure_thumbnail(page: dict) -> Path:
         raise source_missing(page)
     expected.parent.mkdir(parents=True, exist_ok=True)
     img = img.convert("RGB")
-    img.thumbnail((THUMB_SIDE, THUMB_SIDE), Image.LANCZOS)
+    img.thumbnail((THUMB_SIDE, THUMB_SIDE), Image.Resampling.LANCZOS)
     img.save(expected, "JPEG", quality=82)
     with connect() as conn:
         pagestore.set_thumb(conn, page["id"], str(expected))
@@ -415,7 +421,7 @@ def ensure_preview(page: dict) -> Path:
         raise source_missing(page)
     expected.parent.mkdir(parents=True, exist_ok=True)
     img = img.convert("RGB")
-    img.thumbnail((PREVIEW_SIDE, PREVIEW_SIDE), Image.LANCZOS)
+    img.thumbnail((PREVIEW_SIDE, PREVIEW_SIDE), Image.Resampling.LANCZOS)
     img.save(expected, "JPEG", quality=88)
     return expected
 
@@ -425,12 +431,12 @@ def save_pdf_thumb(pil_image: Image.Image, page_id: int) -> Path:
     thumb = thumb_path(page_id)
     thumb.parent.mkdir(parents=True, exist_ok=True)
     img = pil_image.convert("RGB")
-    img.thumbnail((THUMB_SIDE, THUMB_SIDE), Image.LANCZOS)
+    img.thumbnail((THUMB_SIDE, THUMB_SIDE), Image.Resampling.LANCZOS)
     img.save(thumb, "JPEG", quality=82)
     return thumb
 
 
-def crop_block_image(page: sqlite3.Row, bbox: tuple[int, int, int, int]) -> Image.Image:
+def crop_block_image(page: PageRecord, bbox: tuple[int, int, int, int]) -> Image.Image:
     """Crop of the region (page pixels) as a PIL image.
 
     Source identical to the one served to the canvas: whoever analyses the crop (grid detector,
@@ -460,7 +466,7 @@ _decoded_lock = threading.Lock()
 _decoding: dict[tuple, threading.Lock] = {}
 
 
-def _source_file(page: sqlite3.Row) -> Path | None:
+def _source_file(page: PageRecord) -> Path | None:
     """The file `_load_source_image` would open, when it is already on disk.
 
     `None` when the source must be produced first (a PDF page never
@@ -476,7 +482,7 @@ def _source_file(page: sqlite3.Row) -> Path | None:
     return cached if cached.exists() else None
 
 
-def _decoded_source(page: sqlite3.Row) -> Image.Image | None:
+def _decoded_source(page: PageRecord) -> Image.Image | None:
     """The decoded source image, shared by the crops of the same page.
 
     The returned image is shared: callers only read it (`crop` makes a copy),
@@ -526,7 +532,7 @@ def _decoded_source(page: sqlite3.Row) -> Image.Image | None:
         return img
 
 
-def crop_block_jpeg(page: sqlite3.Row, bbox: tuple[int, int, int, int]) -> bytes:
+def crop_block_jpeg(page: PageRecord, bbox: tuple[int, int, int, int]) -> bytes:
     """Crop of the region (page pixels) as an in-memory JPEG."""
     from io import BytesIO
 
@@ -562,6 +568,7 @@ def ensure_tile(page: sqlite3.Row, level: int, x: int, y: int) -> Path:
     if x >= max_x or y >= max_y:
         raise AppError(404, "tile_out_image")
     level_file = _level_path(page["id"], level)
+    resized: Image.Image
     if level_file.exists():
         resized = Image.open(level_file)
     else:
