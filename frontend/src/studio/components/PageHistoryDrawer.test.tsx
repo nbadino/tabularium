@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { ConfirmProvider } from '../../app/confirm'
@@ -251,5 +252,114 @@ describe('PageHistoryDrawer', () => {
     })
     expect(screen.getByRole('button', { name: 'Restore Rev 13' })).toBeDisabled()
     expect(screen.getByText(/Read-only/)).toBeInTheDocument()
+  })
+
+  it('marks background inert, traps Tab, closes stacked useConfirm on Escape first, and restores trigger focus', async () => {
+    function Host() {
+      const [open, setOpen] = useState(false)
+      return (
+        <ConfirmProvider>
+          <main>
+            <button type="button" onClick={() => setOpen(true)}>
+              History
+            </button>
+          </main>
+          {open && (
+            <PageHistoryDrawer
+              pageId={42}
+              currentRevision={14}
+              canEdit={true}
+              beforeRestore={vi.fn().mockResolvedValue(14)}
+              expectOwnRevision={vi.fn().mockReturnValue(() => {})}
+              onRestored={vi.fn().mockResolvedValue(undefined)}
+              onReloadRemote={vi.fn().mockResolvedValue(undefined)}
+              onClose={() => setOpen(false)}
+            />
+          )}
+        </ConfirmProvider>
+      )
+    }
+
+    const { container } = render(<Host />)
+    const trigger = screen.getByRole('button', { name: 'History' })
+    trigger.focus()
+    fireEvent.click(trigger)
+
+    const drawer = screen.getByTestId('page-history-drawer')
+    expect(drawer).toHaveAttribute('role', 'dialog')
+    expect(drawer).toHaveAttribute('aria-modal', 'true')
+    expect(container).toHaveAttribute('inert')
+    expect(drawer.contains(document.activeElement)).toBe(true)
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Restore Rev 13' })).toBeEnabled()
+    })
+
+    // Tab wraps from last focusable control back to close button inside the drawer.
+    const restoreBtn = screen.getByRole('button', { name: 'Restore Rev 13' })
+    const closeBtn = within(drawer).getByRole('button', { name: 'Close' })
+    restoreBtn.focus()
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(closeBtn).toHaveFocus()
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
+    expect(restoreBtn).toHaveFocus()
+
+    // Open useConfirm modal over the drawer; first Escape dismisses only the confirmation.
+    restoreBtn.focus()
+    fireEvent.click(restoreBtn)
+    expect(screen.getByRole('dialog', { name: 'Restore revision 13?' })).toBeInTheDocument()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Restore revision 13?' })).not.toBeInTheDocument()
+    })
+    expect(screen.getByTestId('page-history-drawer')).toBeInTheDocument()
+    expect(container).toHaveAttribute('inert')
+    expect(restoreBtn).toHaveFocus()
+
+    // Second Escape closes the drawer, clears inert, and returns focus to trigger.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByTestId('page-history-drawer')).not.toBeInTheDocument()
+    expect(container).not.toHaveAttribute('inert')
+    expect(trigger).toHaveFocus()
+  })
+
+  it('blocks Escape dismissal while a restore request is in flight', async () => {
+    let resolveRestore!: (value: PageRevisionRestoreOut) => void
+    apiPostMock.mockImplementationOnce(
+      () =>
+        new Promise<PageRevisionRestoreOut>((resolve) => {
+          resolveRestore = resolve
+        }),
+    )
+    const props = renderDrawer()
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Restore Rev 13' })).toBeEnabled()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Rev 13' }))
+    const dialog = screen.getByRole('dialog', { name: 'Restore revision 13?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore Rev 13' }))
+
+    await waitFor(() => {
+      expect(apiPostMock).toHaveBeenCalledTimes(1)
+    })
+
+    // Mid-restore: Escape must not close the drawer.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(props.onClose).not.toHaveBeenCalled()
+
+    resolveRestore({
+      page_id: 42,
+      annotation_revision: 15,
+      restored_from_id: 104,
+      restored_from_revision: 13,
+      revision: { ...LIST_DATA.items[0], id: 106, revision: 15, trigger: 'restore' },
+      items: [],
+    })
+    await waitFor(() => {
+      expect(props.onRestored).toHaveBeenCalledTimes(1)
+    })
   })
 })

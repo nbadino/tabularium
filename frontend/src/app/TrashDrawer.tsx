@@ -4,8 +4,7 @@
  * Keeps destructive purge behind explicit confirmations (R9) while allowing one-click restore
  * with clear conflict feedback when a path was re-uploaded.
  */
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
 import { tn, useI18n } from '../i18n'
 import { apiDelete, apiPost } from '../lib/api'
 import { formatShortDate } from '../lib/dates'
@@ -13,7 +12,7 @@ import { API_BASE } from '../lib/endpoints'
 import type { TrashedPageItem, TrashedProjectItem } from '../lib/types'
 import { useConfirm } from './confirm'
 import { IconTrash } from './icons'
-import { ErrorNotice, Field, Loading, Modal } from './ui'
+import { Drawer, ErrorNotice, Field, Loading, Modal } from './ui'
 
 const URGENT_DAYS = 3
 
@@ -38,55 +37,38 @@ function DrawerShell({
 }) {
   const { t } = useI18n()
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-40 flex justify-end"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
+  return (
+    <Drawer
+      title={title}
+      onClose={onClose}
+      closeOnBackdrop
+      showBackdrop
+      closeLabel={t('trash.close')}
+      closeButtonClassName="flex items-center gap-1 px-2 py-1 text-[13px] font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
+      closeButtonContent={
+        <>
+          <span aria-hidden="true">×</span>
+          <span>{t('trash.close')}</span>
+        </>
+      }
+      headerClassName="shrink-0 border-b border-[color:var(--color-rule)] px-6 pt-5 pb-4"
+      titleClassName="text-[18px] font-semibold tracking-[-0.01em] text-[color:var(--color-ink)]"
+      headerAux={<span className="text-[13px] text-[color:var(--color-ink-2)]">{countLabel}</span>}
+      headerSub={
+        <p className="mt-2 text-[13px] text-[color:var(--color-ink-2)]">{retentionNote}</p>
+      }
+      panelClassName="w-full max-w-[480px] border-l border-[color:var(--color-rule)] shadow-xl"
     >
-      <div className="fixed inset-0 bg-black/15" onClick={onClose} aria-hidden="true" />
-      <aside className="relative z-10 flex h-full w-full max-w-[480px] flex-col border-l border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] shadow-xl">
-        <div className="border-b border-[color:var(--color-rule)] px-6 pt-5 pb-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-baseline gap-2.5 min-w-0">
-              <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-[color:var(--color-ink)]">
-                {title}
-              </h2>
-              <span className="text-[13px] text-[color:var(--color-ink-2)]">{countLabel}</span>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex items-center gap-1 px-2 py-1 text-[13px] font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
-            >
-              <span aria-hidden="true">×</span>
-              <span>{t('trash.close')}</span>
-            </button>
-          </div>
-          <p className="mt-2 text-[13px] text-[color:var(--color-ink-2)]">{retentionNote}</p>
+      {bulkBar}
+
+      {error != null && (
+        <div className="border-b border-[color:var(--color-rule)] px-6 py-3">
+          <ErrorNotice error={error} onDismiss={onDismissError} />
         </div>
+      )}
 
-        {bulkBar}
-
-        {error != null && (
-          <div className="border-b border-[color:var(--color-rule)] px-6 py-3">
-            <ErrorNotice error={error} onDismiss={onDismissError} />
-          </div>
-        )}
-
-        <div className="flex-1 overflow-y-auto">{children}</div>
-      </aside>
-    </div>,
-    document.body,
+      <div className="flex-1 overflow-y-auto">{children}</div>
+    </Drawer>
   )
 }
 
@@ -431,7 +413,7 @@ export function ProjectTrashDrawer({
                 hint={t('project.typeNameHint', { name: purgingTarget.name })}
               >
                 <input
-                  autoFocus
+                  data-autofocus
                   value={typedName}
                   onChange={(e) => setTypedName(e.target.value)}
                   placeholder={purgingTarget.name}

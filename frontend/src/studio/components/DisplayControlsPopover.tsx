@@ -1,6 +1,7 @@
 /** Anchored popover for scan brightness/contrast/invert and block overlay visibility/opacity. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { IconSliders } from '../../app/icons'
+import { Popover } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import {
   BRIGHTNESS_MAX,
@@ -67,32 +68,12 @@ export default function DisplayControlsPopover({
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const brightnessId = useId()
   const contrastId = useId()
   const opacityId = useId()
 
   const modified = isDisplayModified(settings, showOverlayControls)
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false)
-      }
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
 
   useEffect(() => {
     if (disabled && open) setOpen(false)
@@ -101,6 +82,7 @@ export default function DisplayControlsPopover({
   return (
     <div ref={rootRef} className="relative inline-flex">
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         aria-expanded={open}
@@ -127,9 +109,11 @@ export default function DisplayControlsPopover({
       </button>
 
       {open && (
-        <div
-          role="dialog"
-          aria-label={t('display.title')}
+        <Popover
+          ariaLabel={t('display.title')}
+          onClose={() => setOpen(false)}
+          outsideClickRef={rootRef}
+          fallbackFocusRef={triggerRef}
           className="float-layer absolute right-0 top-full z-30 mt-1 w-[260px] max-w-[calc(100vw-1.5rem)] p-3.5 text-left"
         >
           <div className="mb-3 flex items-center justify-between">
@@ -251,7 +235,7 @@ export default function DisplayControlsPopover({
               </>
             )}
           </div>
-        </div>
+        </Popover>
       )}
     </div>
   )
