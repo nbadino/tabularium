@@ -5,10 +5,11 @@
  * rest was skipped.
  */
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { uploadZip } from '../lib/zipImport'
+import { ConfirmProvider } from './confirm'
 import ZipImportDialog from './ZipImportDialog'
 
 const state = vi.hoisted(() => ({
@@ -380,5 +381,35 @@ describe('ZipImportDialog', () => {
       import_annotations: false,
       annotation_mode: 'replace_drafts',
     })
+  })
+
+  it('asks before overwriting the blocks of the pages, and only imports once accepted', async () => {
+    state.plan = { ...report, xml_files: 2, xml_formats: ['PAGE XML'], needs_choice: false }
+    const onImported = vi.fn()
+    render(
+      <ConfirmProvider>
+        <ZipImportDialog
+          projectId={5}
+          file={file()}
+          collectionId={null}
+          onClose={() => {}}
+          onImported={onImported}
+        />
+      </ConfirmProvider>,
+    )
+    const imports = () => state.posts.filter((p) => p.path.endsWith('/import'))
+    fireEvent.click(await screen.findByLabelText('Sovrascrivi tutti i blocchi'))
+    fireEvent.click(screen.getByRole('button', { name: 'Importa' }))
+    let asked = await screen.findByRole('dialog', { name: 'Sovrascrivi tutti i blocchi' })
+    expect(asked).toHaveTextContent('incluso il lavoro verificato')
+    fireEvent.click(within(asked).getByRole('button', { name: 'Annulla' }))
+    await waitFor(() => expect(asked).not.toBeInTheDocument())
+    expect(imports()).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Importa' }))
+    asked = await screen.findByRole('dialog', { name: 'Sovrascrivi tutti i blocchi' })
+    fireEvent.click(within(asked).getByRole('button', { name: 'Importa' }))
+    await waitFor(() => expect(onImported).toHaveBeenCalled())
+    expect(imports()[0].body).toMatchObject({ annotation_mode: 'replace' })
   })
 })

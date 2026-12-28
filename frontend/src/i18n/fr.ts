@@ -2095,6 +2095,8 @@ export const fr: Dict = {
     },
     metsDetected: '{name} détecté : les pages seront ordonnées selon le manifeste.',
     importAnnotations: 'Importer les annotations XML incluses comme brouillons',
+    replaceConfirm:
+      'Les pages de l’archive déjà présentes dans le projet perdront tous leurs blocs, y compris le travail vérifié, et celles approuvées repasseront en révision.',
     annotationsImported: {
       one: '{count} bloc brouillon importé sur {pages}',
       other: '{count} blocs brouillons importés sur {pages}',

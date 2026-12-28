@@ -11,6 +11,7 @@ import {
   ZIP_SKIP_REASONS,
 } from '../lib/zipImport'
 import { useCollections } from './collections'
+import { useConfirm } from './confirm'
 import { useLiveAnnounce } from './LiveAnnouncer'
 import { Modal, Select } from './ui'
 
@@ -73,6 +74,7 @@ export default function ZipImportDialog({
   pollMs?: number
 }) {
   const { t } = useI18n()
+  const confirm = useConfirm()
   const announce = useLiveAnnounce()
   const [step, setStep] = useState<Step>({ kind: 'uploading', sent: 0, size: file.size })
   const [layout, setLayout] = useState<ZipLayout>('collections')
@@ -103,6 +105,17 @@ export default function ZipImportDialog({
   }
 
   const runImport = async (id: string, chosen: ZipLayout, plan?: ZipPlan) => {
+    const overwrites =
+      (plan?.xml_files ?? 0) > 0 && importAnnotations && annotationMode === 'replace'
+    if (
+      overwrites &&
+      !(await confirm({
+        title: t('xmlImport.modeReplaceTitle'),
+        message: t('zip.replaceConfirm'),
+        acceptLabel: t('zip.import'),
+      }))
+    )
+      return
     setStep({ kind: 'importing', job: null })
     const controller = new AbortController()
     importAbort.current = controller

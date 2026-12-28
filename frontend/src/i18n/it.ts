@@ -2075,6 +2075,8 @@ export const it = {
     },
     metsDetected: '{name} rilevato: le pagine verranno ordinate secondo il manifest.',
     importAnnotations: 'Importa le annotazioni XML incluse come bozze',
+    replaceConfirm:
+      'Le pagine dell’archivio già presenti nel progetto perderanno tutti i loro blocchi, incluso il lavoro verificato, e quelle approvate torneranno in revisione.',
     annotationsImported: {
       one: '{count} blocco bozza importato su {pages}',
       other: '{count} blocchi bozza importati su {pages}',

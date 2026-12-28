@@ -780,3 +780,141 @@ def test_mets_and_xml_security_guards_and_partial_errors(client):
     }
     good_blocks = client.get(f"/api/pages/{pages['good.png']}/annotations").json()["items"]
     assert len(good_blocks) == 1 and good_blocks[0]["content"] == "Valid block"
+
+
+def _seed_reviewed_page(client, pid: int, name: str) -> int:
+    """A page already in the project, with a model draft and a block drawn by a person."""
+    from app.adapters import blocks as blockstore
+
+    _import(client, pid, _upload(client, pid, _zip({name: _png()})), layout="flat")
+    page_id = client.get(f"/api/projects/{pid}/pages").json()["items"][0]["id"]
+    with blockstore.writing() as writer:
+        for idx, (content, source) in enumerate((("Model draft", "model"), ("Human", None))):
+            writer.insert_block(
+                page_id,
+                label="Text",
+                points=[[1, 1], [9, 9]],
+                content=content,
+                order_idx=idx,
+                prefill_source=source,
+                kind="rect",
+            )
+    return page_id
+
+
+def _contents(client, pid: int) -> dict[int, tuple[str, list[str]]]:
+    return {
+        p["id"]: (
+            p["rel_path"],
+            [b["content"] for b in client.get(f"/api/pages/{p['id']}/annotations").json()["items"]],
+        )
+        for p in client.get(f"/api/projects/{pid}/pages").json()["items"]
+    }
+
+
+@pytest.mark.parametrize("mode", ["replace_drafts", "replace"])
+def test_same_names_in_two_folders_pair_inside_their_folder(client, mode):
+    pid = _project(client)
+    old = _seed_reviewed_page(client, pid, "a_existing.png")
+    entries = {}
+    for volume in ("vol1", "vol2"):
+        for name in ("p001", "p002"):
+            entries[f"{volume}/{name}.png"] = _png()
+            entries[f"{volume}/{name}.xml"] = _alto_xml(f"{name}.png", f"{volume} {name}")
+    report = _import(
+        client,
+        pid,
+        _upload(client, pid, _zip(entries)),
+        layout="collections",
+        annotation_mode=mode,
+    )
+
+    pages = _contents(client, pid)
+    assert pages.pop(old) == ("a_existing.png", ["Model draft", "Human"])
+    assert dict(pages.values()) == {
+        f"{volume}/{name}.png": [f"{volume} {name}"]
+        for volume in ("vol1", "vol2")
+        for name in ("p001", "p002")
+    }
+    assert report["annotations_pages_updated"] == 4
+    assert report["annotations_blocks_removed"] == 0
+
+
+def test_xml_without_its_image_in_the_archive_stays_unmatched(client):
+    pid = _project(client)
+    old = _seed_reviewed_page(client, pid, "a_existing.png")
+    # `Page ID="p<n>"` and `PHYSICAL_IMG_NR="1"` both point at the page already in the project.
+    stray = _alto_xml("elsewhere.png", "Stray").replace(b'ID="p1"', f'ID="p{old}"'.encode())
+    data = _zip(
+        {
+            "new.png": _png(),
+            "stray.xml": stray,
+            "named.xml": _page_xml("a_existing.png", "Names a project page"),
+        }
+    )
+    report = _import(client, pid, _upload(client, pid, data), layout="flat")
+    assert report["annotations_unmatched"] == 2
+    assert report["annotations_pages_updated"] == 0
+    assert _contents(client, pid)[old][1] == ["Model draft", "Human"]
+
+
+def test_xml_of_an_unreadable_image_does_not_go_to_a_namesake(client):
+    pid = _project(client)
+    old = _seed_reviewed_page(client, pid, "p001.png")
+    data = _zip(
+        {
+            "vol1/p001.png": b"not an image",
+            "vol1/p001.xml": _page_xml("p001.png", "Of the broken scan"),
+            "vol2/p001.png": _png(),
+        }
+    )
+    report = _import(client, pid, _upload(client, pid, data), layout="collections")
+    assert report["annotations_unmatched"] == 1
+    pages = _contents(client, pid)
+    assert pages.pop(old)[1] == ["Model draft", "Human"]
+    assert list(pages.values()) == [("vol2/p001.png", [])]
+
+
+def test_xml_of_a_pdf_needs_one_xml_page_per_pdf_page(client):
+    def alto(pages: int) -> bytes:
+        text = _alto_xml("book.pdf", "PAGE").decode()
+        start, end = text.index("    <Page "), text.index("  </Layout>")
+        body = "".join(text[start:end].replace("PAGE", f"Leaf {n + 1}") for n in range(pages))
+        return (text[:start] + body + text[end:]).encode()
+
+    for xml_pages, expected in ((2, [["Leaf 1"], ["Leaf 2"]]), (1, [[], []])):
+        pid = _project(client)
+        data = _zip({"book.pdf": _pdf(2), "book.xml": alto(xml_pages)})
+        report = _import(client, pid, _upload(client, pid, data), layout="flat")
+        assert report["registered"] == 2
+        assert [found for _, (_, found) in sorted(_contents(client, pid).items())] == expected
+
+
+def test_every_mets_of_the_archive_is_used(client):
+    pid = _project(client)
+    entries = {}
+    # The second manifest is only recognisable by its content, after more XML than a sample.
+    for volume, manifest in (("vol1", "METS.xml"), ("vol2", "z_manifest.xml")):
+        pages = [(f"{n}.png", f"alto/x{n}.xml", f"{volume}-{n}") for n in "edcba"]
+        entries[f"{volume}/{manifest}"] = _mets_xml(pages)
+        for n in "abcde":
+            entries[f"{volume}/{n}.png"] = _png()
+            entries[f"{volume}/alto/x{n}.xml"] = _page_xml("scan.png", f"{volume} {n}")
+    report = _import(client, pid, _upload(client, pid, _zip(entries)), layout="collections")
+    assert report["annotations_unmatched"] == 0
+    assert report["annotations_invalid"] == 0
+    pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
+    assert [p["page_no"] for p in sorted(pages, key=lambda p: p["id"])] == [
+        f"{volume}-{n}" for volume in ("vol1", "vol2") for n in "edcba"
+    ]
+    assert dict(_contents(client, pid).values()) == {
+        f"{volume}/{n}.png": [f"{volume} {n}"] for volume in ("vol1", "vol2") for n in "abcde"
+    }
+
+
+def test_unsafe_mets_path_is_reported_in_the_reader_language(client):
+    pid = _project(client)
+    data = _zip({"METS.xml": _mets_xml([("../x.png", None, "1")]), "a.png": _png()})
+    uid = _upload(client, pid, data)
+    report = zip_import.run_import(pid, uid, layout="flat", collection_id=None, lang="fr")
+    assert report["errors"] == ["chemin METS non sûr ignoré : ../x.png"]

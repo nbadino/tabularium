@@ -2027,6 +2027,8 @@ export const en: Dict = {
     },
     metsDetected: '{name} detected: pages will be ordered by the manifest.',
     importAnnotations: 'Import bundled XML annotations as drafts',
+    replaceConfirm:
+      'Pages of the archive that are already in the project will lose all their blocks, including verified work, and approved ones will go back to review.',
     annotationsImported: {
       one: '{count} draft block imported across {pages}',
       other: '{count} draft blocks imported across {pages}',

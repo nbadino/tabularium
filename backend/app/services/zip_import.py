@@ -86,7 +86,7 @@ class Entry:
 class Plan:
     entries: list[Entry] = field(default_factory=list)
     xml_entries: list[Entry] = field(default_factory=list)
-    mets_entry: Entry | None = None
+    mets_entries: list[Entry] = field(default_factory=list)
     xml_formats: list[str] = field(default_factory=list)
     root: str = ""
     skipped: list[dict] = field(default_factory=list)
@@ -114,8 +114,8 @@ class Plan:
             "loose_files": sum(1 for e in self.entries if e.folder is None),
             "needs_choice": len(folders) >= 2,
             "xml_files": len(self.xml_entries),
-            "has_mets": self.mets_entry is not None,
-            "mets_filename": self.mets_entry.raw_parts[-1] if self.mets_entry is not None else None,
+            "has_mets": bool(self.mets_entries),
+            "mets_filename": self.mets_entries[0].raw_parts[-1] if self.mets_entries else None,
             "xml_formats": list(self.xml_formats),
             "skipped": self.skipped[:REPORTED_NAMES],
             "skipped_counts": reasons,
@@ -335,7 +335,7 @@ def plan_archive(zf: zipfile.ZipFile) -> Plan:
     plan.root = "/".join(root)
     plan.entries = [Entry(info, parts, raw_parts) for info, parts, raw_parts in kept]
 
-    # Classify METS manifest vs candidate PAGE/ALTO XML entries.
+    # Classify METS manifests vs candidate PAGE/ALTO XML entries.
     root_tuple = tuple(root)
     mets_candidates: list[tuple[zipfile.ZipInfo, tuple[str, ...]]] = []
     other_xml: list[tuple[zipfile.ZipInfo, tuple[str, ...]]] = []
@@ -354,25 +354,22 @@ def plan_archive(zf: zipfile.ZipFile) -> Plan:
             return raw_parts[len(root_tuple) :]
         return raw_parts
 
-    if mets_candidates:
-        mets_candidates.sort(key=lambda item: (len(item[1]), item[1]))
-        m_info, m_raw = mets_candidates[0]
-        plan.mets_entry = Entry(m_info, _unwrap_xml_parts(m_raw), m_raw)
+    mets_candidates.sort(key=lambda item: (len(item[1]), item[1]))
+    plan.mets_entries = [
+        Entry(info, _unwrap_xml_parts(raw_parts), raw_parts) for info, raw_parts in mets_candidates
+    ]
 
     formats_seen: list[str] = []
     final_xml: list[Entry] = []
-    sniffed = 0
     for info, raw_parts in other_xml:
         fmt: str | None = None
-        if sniffed < 8:
-            sniffed += 1
-            try:
-                with zf.open(info) as src:
-                    fmt = xmlmod.sniff_xml_format(src.read(4096))
-            except (zipfile.BadZipFile, OSError, EOFError, RuntimeError, NotImplementedError):
-                fmt = None
-        if fmt == "METS" and plan.mets_entry is None:
-            plan.mets_entry = Entry(info, _unwrap_xml_parts(raw_parts), raw_parts)
+        try:
+            with zf.open(info) as src:
+                fmt = xmlmod.sniff_xml_format(src.read(4096))
+        except (zipfile.BadZipFile, OSError, EOFError, RuntimeError, NotImplementedError):
+            pass
+        if fmt == "METS":
+            plan.mets_entries.append(Entry(info, _unwrap_xml_parts(raw_parts), raw_parts))
             continue
         if fmt in ("PAGE XML", "ALTO XML") and fmt not in formats_seen:
             formats_seen.append(fmt)
@@ -461,7 +458,7 @@ def run_import(
         state["imported"] = True  # claimed before the work: one import per archive
         _save_state(project_id, upload_id, state)
 
-    mets: xmlmod.MetsManifest | None = None
+    mets = xmlmod.MetsManifest()
     xml_errors: list[str] = []
     extracted: list[tuple[Entry, Path]] = []
     extracted_xml: list[tuple[Entry, Path]] = []
@@ -476,20 +473,22 @@ def run_import(
         ]
         budget = [config.ZIP_MAX_TOTAL_BYTES]
 
-        # Parse optional METS manifest first (safe DTD-blocking parser within shared byte budget).
-        if plan.mets_entry is not None:
-            mets_name = "/".join(plan.mets_entry.raw_parts)
+        # Parse the METS manifests first (safe DTD-blocking parser within shared byte budget). An
+        # archive of several volumes carries one each: their paths are full, so the maps add up.
+        for mets_entry in plan.mets_entries:
+            mets_name = "/".join(mets_entry.raw_parts)
             try:
-                with zf.open(plan.mets_entry.info) as src:
+                with zf.open(mets_entry.info) as src:
                     mets_bytes = xmlmod._read_zip_entry_limited(
-                        src, declared=plan.mets_entry.info.file_size, budget=budget
+                        src, declared=mets_entry.info.file_size, budget=budget
                     )
-                mets = xmlmod.parse_mets_manifest(
-                    mets_bytes, mets_dir=plan.mets_entry.raw_parts[:-1]
+                mets.merge(
+                    xmlmod.parse_mets_manifest(
+                        mets_bytes, mets_dir=mets_entry.raw_parts[:-1], lang=lang
+                    )
                 )
-                xml_errors.extend(mets.warnings)
             except TooLarge:
-                plan.skipped.append({"name": plan.mets_entry.info.filename, "reason": "too_large"})
+                plan.skipped.append({"name": mets_entry.info.filename, "reason": "too_large"})
             except xmlmod.XmlSafetyError:
                 xml_errors.append(f"{mets_name}: {msg('xml_unsafe_dtd', lang)}")
             except xmlmod.XmlFormatError:
@@ -497,11 +496,12 @@ def run_import(
             except (ET.ParseError, ValueError):
                 xml_errors.append(f"{mets_name}: {msg('xml_malformed', lang)}")
             except (zipfile.BadZipFile, OSError, EOFError, RuntimeError, NotImplementedError):
-                plan.skipped.append({"name": plan.mets_entry.info.filename, "reason": "corrupt"})
+                plan.skipped.append({"name": mets_entry.info.filename, "reason": "corrupt"})
+        xml_errors.extend(mets.warnings)
 
         # Register pages in METS structMap order when a valid manifest is present,
         # falling back to archive/folder order for unlisted images or absent manifests.
-        if mets is not None and mets.ordered_image_keys:
+        if mets.ordered_image_keys:
             order_pos = {key: idx for idx, key in enumerate(mets.ordered_image_keys)}
             fallback_base = len(order_pos)
             selected_entries = [
@@ -525,10 +525,7 @@ def run_import(
                     or xml_entry.folder in allowed_folders
                 ):
                     selected_xml_entries.append(xml_entry)
-                elif (
-                    mets is not None
-                    and mets.xml_to_image.get(xml_entry.raw_key) in selected_image_keys
-                ):
+                elif mets.xml_to_image.get(xml_entry.raw_key) in selected_image_keys:
                     selected_xml_entries.append(xml_entry)
 
         total_extract = len(selected_entries) + len(selected_xml_entries)
@@ -636,7 +633,7 @@ def run_import(
                     pass
                 path.unlink(missing_ok=True)
 
-            mets_page_no = mets.image_order_labels.get(entry.raw_key) if mets is not None else None
+            mets_page_no = mets.image_order_labels.get(entry.raw_key)
             scanmod.register_candidate(
                 conn,
                 project_id,
@@ -677,24 +674,37 @@ def run_import(
                 on_progress("annotating", 0, total_xml)
             settings = projectstore.settings_json(project_id)
             schema = labeling.project_schema(settings)
-            pages = xmlmod._load_project_pages(project_id)
-            matcher = xmlmod.ProjectPageMatcher(pages)
-            by_abs = {p.abs_path: p for p in pages}
+            # A PDF is one file and many pages, all with its path.
+            by_abs: dict[str, list[xmlmod.PageInfo]] = {}
+            for page_info in xmlmod._load_project_pages(project_id):
+                by_abs.setdefault(page_info.abs_path, []).append(page_info)
 
-            image_key_to_page: dict[tuple[str, ...], xmlmod.PageInfo] = {}
+            image_key_to_pages: dict[tuple[str, ...], list[xmlmod.PageInfo]] = {}
             for raw_key, abs_path in registered_abs_by_raw_key.items():
                 if abs_path in by_abs:
-                    image_key_to_page[raw_key] = by_abs[abs_path]
+                    image_key_to_pages[raw_key] = by_abs[abs_path]
             if duplicate_sha_by_raw_key:
-                sha_to_page: dict[str, xmlmod.PageInfo] = {}
+                sha_to_pages: dict[str, list[xmlmod.PageInfo]] = {}
                 with connect() as conn:
                     for row in pagestore.content_rows(conn, project_id):
                         sha = row["content_sha256"]
                         if sha and row["abs_path"] in by_abs:
-                            sha_to_page.setdefault(sha, by_abs[row["abs_path"]])
+                            sha_to_pages.setdefault(sha, by_abs[row["abs_path"]])
                 for raw_key, sha in duplicate_sha_by_raw_key.items():
-                    if sha in sha_to_page:
-                        image_key_to_page[raw_key] = sha_to_page[sha]
+                    if sha in sha_to_pages:
+                        image_key_to_pages[raw_key] = sha_to_pages[sha]
+
+            # The images left out (skipped, unreadable, in a folder not chosen) count too: their
+            # XML must stay unmatched instead of going to a namesake.
+            image_keys = {entry.raw_key for entry in plan.entries}
+            for item in plan.skipped:
+                parts = _safe_parts(item["name"])
+                if parts and PurePosixPath(parts[-1]).suffix.lower() in (
+                    *imgmod.SUPPORTED_IMAGE_EXTS,
+                    ".pdf",
+                ):
+                    image_keys.add(tuple(p.lower() for p in parts))
+            matcher = xmlmod.ArchiveImageMatcher(image_keys, mets.xml_to_image)
 
             grouped: dict[int, list[xmlmod.ParsedBlock]] = {}
             for idx, (xml_entry, xml_path) in enumerate(extracted_xml, 1):
@@ -719,16 +729,21 @@ def run_import(
                         annotations_invalid += 1
                         xml_errors.append(f"{display_name}: {msg('xml_no_pages', lang)}")
                     else:
-                        is_multipage = len(parsed_pages) > 1
-                        mets_target: xmlmod.PageInfo | None = None
-                        if mets is not None and not is_multipage:
-                            paired_img = mets.xml_to_image.get(xml_entry.raw_key)
-                            if paired_img is not None:
-                                mets_target = image_key_to_page.get(paired_img)
-                        for parsed in parsed_pages:
-                            page_match = mets_target or matcher.match(
-                                parsed, is_multipage=is_multipage
+                        multipage = len(parsed_pages) > 1
+                        matched_keys = [
+                            matcher.match(
+                                xml_entry.raw_key, parsed.image_filename, multipage=multipage
                             )
+                            for parsed in parsed_pages
+                        ]
+                        for position, parsed in enumerate(parsed_pages):
+                            image_key = matched_keys[position]
+                            candidates = image_key_to_pages.get(image_key, []) if image_key else []
+                            page_match: xmlmod.PageInfo | None = None
+                            if len(candidates) == len(parsed_pages):
+                                page_match = candidates[position]
+                            elif len(candidates) == 1 and matched_keys.count(image_key) == 1:
+                                page_match = candidates[0]
                             if page_match is None:
                                 annotations_unmatched += 1
                                 continue

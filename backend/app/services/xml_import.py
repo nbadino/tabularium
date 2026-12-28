@@ -1247,6 +1247,14 @@ class MetsManifest:
     image_order_labels: dict[tuple[str, ...], str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
 
+    def merge(self, other: MetsManifest) -> None:
+        """Add another manifest of the same archive; what is already known wins."""
+        known = set(self.ordered_image_keys)
+        self.ordered_image_keys += [k for k in other.ordered_image_keys if k not in known]
+        self.xml_to_image = {**other.xml_to_image, **self.xml_to_image}
+        self.image_order_labels = {**other.image_order_labels, **self.image_order_labels}
+        self.warnings += other.warnings
+
 
 def _attr_by_local(el: ET.Element, name: str) -> str | None:
     for key, val in el.attrib.items():
@@ -1295,7 +1303,9 @@ def _is_mets_xml(parts: tuple[str, ...], mimetype: str) -> bool:
     return "xml" in mimetype.lower()
 
 
-def parse_mets_manifest(data: bytes, *, mets_dir: tuple[str, ...] = ()) -> MetsManifest:
+def parse_mets_manifest(
+    data: bytes, *, mets_dir: tuple[str, ...] = (), lang: str = "en"
+) -> MetsManifest:
     """Parse a METS manifest safely, extracting page order and explicit image-to-XML pairings."""
     root = parse_xml_safe(data)
     if _local_tag(root.tag).lower() != "mets":
@@ -1320,7 +1330,7 @@ def parse_mets_manifest(data: bytes, *, mets_dir: tuple[str, ...] = ()) -> MetsM
                     continue
                 resolved = _resolve_mets_href(href, mets_dir)
                 if resolved is None:
-                    manifest.warnings.append(f"Rejected unsafe METS FLocat path: {href}")
+                    manifest.warnings.append(msg("xml_mets_unsafe_path", lang, name=href))
                     continue
                 files_by_id[file_id] = (resolved, mimetype)
 
@@ -1378,6 +1388,49 @@ def parse_mets_manifest(data: bytes, *, mets_dir: tuple[str, ...] = ()) -> MetsM
             manifest.xml_to_image.setdefault(xml_key, primary_img)
 
     return manifest
+
+
+class ArchiveImageMatcher:
+    """Pairs an XML bundled in a ZIP with an image of the same ZIP.
+
+    Keys are lower-case path segments. A name found more than once is no match, and pages
+    already in the project are never considered: a ZIP import has no preview to catch a wrong
+    pairing (`ProjectPageMatcher` serves the import that has one).
+    """
+
+    def __init__(
+        self,
+        image_keys: set[tuple[str, ...]],
+        xml_to_image: dict[tuple[str, ...], tuple[str, ...]],
+    ) -> None:
+        self.image_keys = image_keys
+        self.xml_to_image = xml_to_image
+        self.by_name: dict[str, set[tuple[str, ...]]] = {}
+        self.in_folder: dict[tuple[str, ...], set[tuple[str, ...]]] = {}
+        for key in image_keys:
+            for name in (key[-1], PurePosixPath(key[-1]).stem):
+                self.by_name.setdefault(name, set()).add(key)
+                self.in_folder.setdefault((*key[:-1], name), set()).add(key)
+
+    def match(
+        self, xml_key: tuple[str, ...], image_filename: str | None, *, multipage: bool = False
+    ) -> tuple[str, ...] | None:
+        paired = self.xml_to_image.get(xml_key)
+        stem = _clean_stem(xml_key[-1])
+        own = [{paired} & self.image_keys, self.in_folder.get((*xml_key[:-1], stem), set())]
+        named: list[set[tuple[str, ...]]] = []
+        if image_filename:
+            path = _resolve_mets_href(image_filename, xml_key[:-1])
+            if path is not None:
+                named.append({tuple(p.lower() for p in path)} & self.image_keys)
+            base = PurePosixPath(image_filename.replace("\\", "/")).name.lower()
+            named += [self.by_name.get(n, set()) for n in (base, PurePosixPath(base).stem)]
+        # Each page of a multi-page XML may name its own image.
+        clues = [*named, *own] if multipage else [*own, *named]
+        for found in (*clues, self.by_name.get(stem, set())):
+            if len(found) == 1:
+                return next(iter(found))
+        return None
 
 
 # --- Sidecar XML support for local archive scans -------------------------------
