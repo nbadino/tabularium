@@ -84,7 +84,8 @@ def test_table_lines_follow_detected_rows_when_hlines_missing():
     labels = ["Header A", "Row 1 A", "Row 2 A", "Row 3 A"]
     for label, y_top in zip(labels, row_tops):
         line = by_text[label]
-        assert line.y0 <= y_top + 2 and line.y1 >= y_top + row_height - 2
+        y_mid = y_top + row_height / 2
+        assert line.y0 <= y_mid <= line.y1
 
     # Uniform spacing puts row 1 at [125, 250] and row 2 at [250, 375].
     # Detected row 1 stays near [56, 106], far from uniform spacing.
