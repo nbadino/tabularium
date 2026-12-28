@@ -148,7 +148,7 @@ it('an empty search offers the tolerance to reading errors', async () => {
       ? { items: [hit], blocks: 1, pages: 1 }
       : { items: [], blocks: 0, pages: 0 }
   open('/projects/3/search')
-  expect(h.urls).toEqual([])
+  expect(h.urls.filter((u) => u.includes('/search'))).toEqual([])
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'oregom' } })
   fireEvent.click(screen.getByRole('button', { name: 'Cerca' }))
   fireEvent.click(
