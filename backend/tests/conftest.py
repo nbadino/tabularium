@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import os
+import shutil
+import sqlite3
 import sys
 import tempfile
 from contextlib import contextmanager
 from http.cookies import SimpleCookie
 from pathlib import Path
+
+import pytest
 
 # Temp root shared by the whole test session.
 _TMP_ROOT = Path(tempfile.mkdtemp(prefix="tabularium-tests-"))
@@ -22,6 +26,31 @@ os.environ["TABULARIUM_ROOT"] = str(_TMP_ROOT)
 os.environ["TABULARIUM_AUTH"] = "off"
 # No background hashing thread racing the fixtures (test_upload_dedup calls backfill).
 os.environ["TABULARIUM_CONTENT_HASH_BACKFILL"] = "0"
+
+
+@pytest.fixture(autouse=True)
+def _no_leftover_project_folders():
+    """Remove the folders of projects the shared database does not know.
+
+    Some tests recreate the database, so project ids start again from 1 and a new project
+    would find on disk the runs, uploads and datasets of an earlier test.
+    """
+    projects = _TMP_ROOT / "projects"
+    if projects.is_dir():
+        known: set[str] = set()
+        database = _TMP_ROOT / "tabularium.db"
+        if database.exists():
+            conn = sqlite3.connect(database)
+            try:
+                known = {str(row[0]) for row in conn.execute("SELECT id FROM projects")}
+            except sqlite3.OperationalError:  # a test left the database without its schema
+                known = set()
+            finally:
+                conn.close()
+        for folder in projects.iterdir():
+            if folder.name not in known:
+                shutil.rmtree(folder, ignore_errors=True)
+    yield
 
 
 if sys.version_info >= (3, 12):
