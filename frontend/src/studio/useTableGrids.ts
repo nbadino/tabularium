@@ -140,17 +140,16 @@ export function useTableGrids({
     void latestRef.current.readAgain(serverId, true)
   }, [])
   const moveBox = useCallback((id: string, points: { x: number; y: number }[]) => {
-    const curAnn = latestRef.current.ann
+    // `readAgain` is taken now, not when the timer fires: after a page change the blocks of the
+    // new page no longer say which engine wrote this table.
+    const { ann: curAnn, readAgain } = latestRef.current
     curAnn.updateBlockPoints(id, points)
     const block = curAnn.blocks.find((b) => b.id === id)
     if (!block || block.label !== 'Table' || !block.serverId) return
     const serverId = block.serverId
     setRedetect({ serverId, state: 'busy' })
     clearTimeout(timers.current[serverId])
-    timers.current[serverId] = setTimeout(
-      () => void latestRef.current.readAgain(serverId),
-      REDETECT_AFTER_MS,
-    )
+    timers.current[serverId] = setTimeout(() => void readAgain(serverId), REDETECT_AFTER_MS)
   }, [])
 
   return {

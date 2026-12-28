@@ -270,10 +270,13 @@ function AnnotationStudio() {
           : {
               kind: nav.next ? 'verify' : 'last',
               disabled: approval.approving || busy,
-              onClick: () =>
+              onClick: () => {
+                // The page after the one being approved, even if the person moves meanwhile.
+                const target = nav.next
                 void approval.approve().then((done) => {
-                  if (done) nav.openNext()
-                }),
+                  if (done && target) void nav.openPage(target.id)
+                })
+              },
             },
     [
       page,
@@ -282,6 +285,7 @@ function AnnotationStudio() {
       approval.approving,
       approval.approve,
       nav.openNext,
+      nav.openPage,
       nav.next,
       busy,
     ],

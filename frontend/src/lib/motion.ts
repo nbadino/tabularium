@@ -20,8 +20,8 @@ export function prefersReducedMotion(): boolean {
 
 /**
  * When `shape` changes (a row that closes into a single line and vice versa) the element slides
- * from the old height to the new one. The height is noted at every render, so the "old" one is
- * what was really visible an instant before.
+ * from the old height to the new one. The height is noted only when `shape` changes, not at every
+ * render: text typed in between is not counted in the "old" height.
  */
 export function useHeightTransition(ref: RefObject<HTMLElement | null>, shape: unknown): void {
   const height = useRef<number | null>(null)

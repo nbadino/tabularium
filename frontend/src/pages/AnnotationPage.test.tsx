@@ -583,6 +583,23 @@ it('reads a table again when its box moves and no cell was verified', async () =
   expect(calls).toContain('POST /blocks/4/table/detect {"fill":"model"}')
 })
 
+it('reads a moved table again with the model that wrote it, even once another page is open', async () => {
+  server.blocks[1] = [draft(4, { label: 'Table' })]
+  await openStudio()
+  act(() =>
+    seen.canvas.onUpdateBlock('srv-4', [
+      { x: 1, y: 1 },
+      { x: 90, y: 90 },
+    ]),
+  )
+  await nextPage()
+  expect(search).toContain('page=2')
+  await pass(2000)
+  expect(calls.filter((c) => c.includes('/table/detect'))).toEqual([
+    'POST /blocks/4/table/detect {"fill":"model"}',
+  ])
+})
+
 // --- model comparison ------------------------------------------------------------------
 it("puts a model's reading in place of one's own, records it for everyone and can undo it", async () => {
   const reading = (content: string) => [
@@ -696,6 +713,17 @@ it('verifies the page and opens the next one', async () => {
     'GET /pages/2/annotations',
   ].map((c) => calls.findIndex((x) => x.startsWith(c)))
   expect(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]))).toBe(true)
+  expect(search).toContain('page=2')
+})
+
+it('does not skip a page when the person moves on while the page is being verified', async () => {
+  server.hold = 'POST /pages/1/approve'
+  await openStudio()
+  await press(t('studio.verifyNext'))
+  await nextPage()
+  expect(search).toContain('page=2')
+  act(() => release())
+  await pass(200)
   expect(search).toContain('page=2')
 })
 
