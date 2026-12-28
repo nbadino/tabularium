@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
@@ -66,10 +67,10 @@ async def preview_xml_import(
 ) -> dict:
     """Dry-run preview of PAGE/ALTO XML or ZIP annotation import."""
     lang = _lang(request)
-    _project_or_404(project_id)
+    await asyncio.to_thread(_project_or_404, project_id)
     uploads = await _read_uploads(files, lang)
     try:
-        return xml_import.preview_import(project_id, uploads, lang=lang)
+        return await asyncio.to_thread(xml_import.preview_import, project_id, uploads, lang=lang)
     except zip_import.UploadError as exc:
         raise AppError(exc.status, exc.code, params=exc.params) from exc
 
@@ -84,9 +85,11 @@ async def commit_xml_import(
 ) -> dict:
     """Import PAGE/ALTO XML or ZIP annotations onto matching project pages."""
     lang = _lang(request)
-    _project_or_404(project_id)
+    await asyncio.to_thread(_project_or_404, project_id)
     uploads = await _read_uploads(files, lang)
     try:
-        return xml_import.commit_import(project_id, uploads, mode=mode, lang=lang)
+        return await asyncio.to_thread(
+            xml_import.commit_import, project_id, uploads, mode=mode, lang=lang
+        )
     except zip_import.UploadError as exc:
         raise AppError(exc.status, exc.code, params=exc.params) from exc

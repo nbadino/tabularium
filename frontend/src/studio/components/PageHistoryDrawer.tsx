@@ -8,8 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirm } from '../../app/confirm'
-import { IconClose } from '../../app/icons'
-import { Badge, ErrorNotice, Listbox, SkeletonLines, WarnNotice } from '../../app/ui'
+import { Badge, Drawer, ErrorNotice, Listbox, SkeletonLines, WarnNotice } from '../../app/ui'
 import { tn, useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
 import { ApiError, apiGet, apiPost } from '../../lib/api'
@@ -112,15 +111,6 @@ export default function PageHistoryDrawer({
   const [conflict, setConflict] = useState<boolean>(false)
 
   const snapCache = useRef<Map<number, PageRevisionSnapshot>>(new Map())
-
-  // Close on Escape when not mid-restore
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !restoring) onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [restoring, onClose])
 
   const loadList = useCallback(async () => {
     setListLoading(true)
@@ -259,29 +249,16 @@ export default function PageHistoryDrawer({
   }
 
   return (
-    <aside
-      role="dialog"
-      aria-label={t('history.title')}
-      data-testid="page-history-drawer"
-      className="absolute inset-y-0 right-0 z-30 flex w-full max-w-[540px] flex-col border-l border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] shadow-[-6px_0_24px_rgba(17,17,17,0.10)] sm:w-[440px] lg:w-[42%]"
+    <Drawer
+      title={t('history.title')}
+      testId="page-history-drawer"
+      onClose={onClose}
+      closeOnEscape={!restoring}
+      closeDisabled={restoring}
+      closeLabel={t('common.close')}
+      headerClassName="flex h-10 shrink-0 flex-col justify-center border-b border-[color:var(--color-rule)] px-4"
+      panelClassName="w-full max-w-[540px] border-l border-[color:var(--color-rule-strong)] shadow-[-6px_0_24px_rgba(17,17,17,0.10)] sm:w-[440px] lg:w-[42%]"
     >
-      {/* Header */}
-      <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[color:var(--color-rule)] px-4">
-        <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[color:var(--color-ink)]">
-          {t('history.title')}
-        </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={restoring}
-          aria-label={t('common.close')}
-          title={t('common.close')}
-          className="btn btn-sm"
-        >
-          <IconClose size={12} />
-        </button>
-      </header>
-
       {/* Top Half: Chronological Saved Revisions */}
       <Listbox
         ariaLabel={t('history.title')}
@@ -433,7 +410,7 @@ export default function PageHistoryDrawer({
           {canEdit ? t('history.restoreHint') : t('history.readOnlyHint')}
         </p>
       </footer>
-    </aside>
+    </Drawer>
   )
 }
 
