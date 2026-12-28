@@ -1221,7 +1221,7 @@ export function TableWorkspacePanel({
             role="group"
             aria-label={t('table.failingSumsGroup')}
             data-testid="sum-stepper"
-            className="inline-flex h-6 items-center gap-0.5 rounded-[var(--radius-sm)] border border-[color:var(--color-warn-rule)]/60 bg-[color:var(--color-warn-wash)] px-1 font-semibold text-[color:var(--color-warn)]"
+            className="inline-flex min-h-6 items-center gap-0.5 rounded-[var(--radius-sm)] border border-[color:var(--color-warn-rule)]/60 bg-[color:var(--color-warn-wash)] px-1 font-semibold text-[color:var(--color-warn)]"
             title={
               t('table.checksSummary', {
                 passed: checks.passed,
@@ -1239,14 +1239,14 @@ export function TableWorkspacePanel({
               aria-keyshortcuts="Alt+Shift+S"
               title={`${t('table.prevFailingSum')} (Alt+Shift+S)`}
               onClick={() => stepFailingSum(-1)}
-              className="flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] text-[color:var(--color-warn)] hover:bg-[color:var(--color-warn-rule)]/20"
+              className="flex min-h-6 min-w-6 items-center justify-center rounded-[var(--radius-sm)] text-[color:var(--color-warn)] hover:bg-[color:var(--color-warn-rule)]/20"
             >
               <IconChevron size={11} className="rotate-90" />
             </button>
             <button
               type="button"
               onClick={() => stepFailingSum(1)}
-              className="inline-flex h-5 items-center gap-1 rounded-[var(--radius-sm)] px-1 text-[color:var(--color-warn)] hover:bg-[color:var(--color-warn-rule)]/20"
+              className="inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded-[var(--radius-sm)] px-1 text-[color:var(--color-warn)] hover:bg-[color:var(--color-warn-rule)]/20"
               title={`${t('table.nextFailingSum')} (Alt+S)`}
             >
               <span>Σ</span>
@@ -1268,7 +1268,7 @@ export function TableWorkspacePanel({
               aria-keyshortcuts="Alt+S"
               title={`${t('table.nextFailingSum')} (Alt+S)`}
               onClick={() => stepFailingSum(1)}
-              className="flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] text-[color:var(--color-warn)] hover:bg-[color:var(--color-warn-rule)]/20"
+              className="flex min-h-6 min-w-6 items-center justify-center rounded-[var(--radius-sm)] text-[color:var(--color-warn)] hover:bg-[color:var(--color-warn-rule)]/20"
             >
               <IconChevron size={11} className="-rotate-90" />
             </button>
