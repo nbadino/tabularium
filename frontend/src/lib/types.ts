@@ -723,6 +723,58 @@ export interface TableSeries {
   continuation_rows: number
 }
 
+export type ValueRuleType = 'text' | 'number' | 'money' | 'quantity' | 'date'
+export type NilMeaning = 'zero' | 'missing'
+export type ThousandsSep = 'comma' | 'dot' | 'auto'
+export type DateYearSource = 'issue_date' | 'none'
+
+export interface ColumnValueRule {
+  type: ValueRuleType
+  nil_meaning: NilMeaning | null
+  thousands_sep: ThousandsSep
+  ditto: boolean
+  ditto_across_continuations: boolean
+  unit: string | null
+  date_year_source: DateYearSource
+  calendar: 'gregorian'
+}
+
+export interface UnreadCellSample {
+  block_id: number
+  page_id: number | null
+  r: number
+  c: number
+  table_row: number
+  column: string
+  stale_manual: boolean
+}
+
+export interface UnreadCellGroup {
+  text: string
+  count: number
+  columns: string[]
+  samples: UnreadCellSample[]
+}
+
+export interface SeriesValueRules {
+  series_id: string
+  columns: string[]
+  rules: Record<string, ColumnValueRule>
+  suggestions: Record<string, ValueRuleType>
+  unread: UnreadCellGroup[]
+  unread_total: number
+}
+
+export interface ManualCellValue {
+  block_id: number
+  r: number
+  c: number
+  value: string
+  text_at_decision: string
+  user_id: number | null
+  decided_at: string
+}
+
 export interface TableSeriesPreview {
   columns: string[]
   rows: {
@@ -734,7 +786,11 @@ export interface TableSeriesPreview {
     table_row: number
     verified: boolean
     cells: string[]
+    values?: string[]
+    rules?: string[]
   }[]
+  value_columns?: string[]
+  value_rules?: Record<string, ColumnValueRule>
 }
 
 export interface TableSeriesListResponse {

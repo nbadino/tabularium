@@ -1,10 +1,11 @@
 /** Tables with the same columns gathered into one, previewed and exported with their origin. */
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { DataTable, Th } from '../app/DataTable'
 import DepositDialog from '../app/DepositDialog'
 import { projectPath } from '../app/projectPaths'
 import { ErrorNotice, PageHeader, SkeletonLines } from '../app/ui'
+import ValueRulesPanel from '../app/ValueRulesPanel'
 import { tn, useI18n } from '../i18n'
 import { apiDownloadFile, apiGet } from '../lib/api'
 import { pageLabel } from '../lib/pageLabel'
@@ -29,6 +30,7 @@ export default function TableSeriesPage() {
   const [error, setError] = useState<unknown>(null)
   const [errorSource, setErrorSource] = useState<'list' | 'preview' | 'export' | null>(null)
   const [depositOpen, setDepositOpen] = useState(false)
+  const [includeRulesXlsx, setIncludeRulesXlsx] = useState(true)
   const selected = items?.find((item) => item.id === selectedId) ?? null
   const selectedIdRef = useRef<string | null>(selectedId)
   selectedIdRef.current = selectedId
@@ -125,8 +127,9 @@ export default function TableSeriesPage() {
     setError(null)
     setErrorSource(null)
     try {
+      const rulesParam = format === 'xlsx' && !includeRulesXlsx ? '&include_rules=false' : ''
       const { blob, filename } = await apiDownloadFile(
-        `/projects/${projectId}/table-series/${selected.id}/export?format=${format}&${query}`,
+        `/projects/${projectId}/table-series/${selected.id}/export?format=${format}&${query}${rulesParam}`,
       )
       saveBlob(blob, filename ?? `tables.${format}`)
     } catch (e) {
@@ -283,6 +286,27 @@ export default function TableSeriesPage() {
               <p className="mb-4 mt-1 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">
                 {t('tableSeries.exportHint')}
               </p>
+              {preview?.value_columns && preview.value_columns.length > 0 && (
+                <label className="mb-3 flex items-center gap-2 text-[12px]">
+                  <input
+                    type="checkbox"
+                    checked={includeRulesXlsx}
+                    disabled={exporting != null}
+                    onChange={(e) => setIncludeRulesXlsx(e.target.checked)}
+                  />
+                  {t('valueRules.includeRulesXlsx')}
+                </label>
+              )}
+              <ValueRulesPanel
+                projectId={projectId}
+                seriesId={selected.id}
+                verifiedOnly={verifiedOnly}
+                continuations={continuations}
+                onChanged={() => {
+                  bundledPreviewRef.current = null
+                  setPreviewRetry((n) => n + 1)
+                }}
+              />
               <h2 className="lbl">{t('tableSeries.preview')}</h2>
               {!preview ? (
                 previewLoading && <SkeletonLines lines={4} label={t('tableSeries.loading')} />
@@ -298,14 +322,26 @@ export default function TableSeriesPage() {
                       <Th className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">
                         {t('tableSeries.source')}
                       </Th>
-                      {preview.columns.map((column) => (
-                        <Th
-                          key={column}
-                          className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold"
-                        >
-                          {column}
-                        </Th>
-                      ))}
+                      {preview.columns.map((column) => {
+                        const ruled = preview.value_columns?.includes(column) === true
+                        return (
+                          <Fragment key={column}>
+                            <Th className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">
+                              {column}
+                            </Th>
+                            {ruled && (
+                              <>
+                                <Th className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">
+                                  {`${column}_value`}
+                                </Th>
+                                <Th className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">
+                                  {`${column}_rule`}
+                                </Th>
+                              </>
+                            )}
+                          </Fragment>
+                        )
+                      })}
                     </tr>
                   </thead>
                   <tbody>
@@ -321,11 +357,27 @@ export default function TableSeriesPage() {
                             {pageLabel(row)}
                           </Link>
                         </td>
-                        {row.cells.map((cell, i) => (
-                          <td key={i} className="border border-[color:var(--color-rule)] px-2 py-1">
-                            {cell}
-                          </td>
-                        ))}
+                        {row.cells.map((cell, i) => {
+                          const column = preview.columns[i]
+                          const ruled = preview.value_columns?.includes(column) === true
+                          return (
+                            <Fragment key={column ?? i}>
+                              <td className="border border-[color:var(--color-rule)] px-2 py-1">
+                                {cell}
+                              </td>
+                              {ruled && (
+                                <>
+                                  <td className="border border-[color:var(--color-rule)] px-2 py-1">
+                                    {row.values?.[i] ?? ''}
+                                  </td>
+                                  <td className="border border-[color:var(--color-rule)] px-2 py-1 text-[color:var(--color-ink-2)]">
+                                    {row.rules?.[i] ?? ''}
+                                  </td>
+                                </>
+                              )}
+                            </Fragment>
+                          )
+                        })}
                       </tr>
                     ))}
                   </tbody>

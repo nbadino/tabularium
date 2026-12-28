@@ -102,6 +102,7 @@ def test_domain_modules_are_actually_used() -> None:
         "table_headers",
         "table_series",
         "table_similarity",
+        "values",
         "vram",
     ]
 

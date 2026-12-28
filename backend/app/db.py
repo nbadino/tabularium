@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "38"
+SCHEMA_VERSION = "39"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -80,6 +80,19 @@ CREATE TABLE IF NOT EXISTS tables (
     grid_json  TEXT    NOT NULL DEFAULT '{}',
     updated_at TEXT    NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS cell_values (
+    block_id         INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+    r                INTEGER NOT NULL,
+    c                INTEGER NOT NULL,
+    value            TEXT    NOT NULL,
+    text_at_decision TEXT    NOT NULL,
+    user_id          INTEGER,
+    decided_at       TEXT    NOT NULL,
+    PRIMARY KEY (block_id, r, c)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cell_values_block ON cell_values(block_id);
 
 CREATE TABLE IF NOT EXISTS page_reviews (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -854,6 +867,23 @@ _MIGRATIONS: list[tuple[str, str]] = [
         ALTER TABLE pages ADD COLUMN sort_order INTEGER;
         CREATE INDEX IF NOT EXISTS idx_pages_project_sort
             ON pages(project_id, sort_order, rel_path, pdf_page, id);
+    """,
+    ),
+    # Value layer manual cell overrides (stored only with the transcription text they were decided on).
+    (
+        "39",
+        """
+        CREATE TABLE IF NOT EXISTS cell_values (
+            block_id         INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+            r                INTEGER NOT NULL,
+            c                INTEGER NOT NULL,
+            value            TEXT    NOT NULL,
+            text_at_decision TEXT    NOT NULL,
+            user_id          INTEGER,
+            decided_at       TEXT    NOT NULL,
+            PRIMARY KEY (block_id, r, c)
+        );
+        CREATE INDEX IF NOT EXISTS idx_cell_values_block ON cell_values(block_id);
     """,
     ),
 ]

@@ -16,6 +16,7 @@ contract in [`AGENTS.md`](https://github.com/nbadino/tabularium/blob/main/AGENTS
 | [`31-repository-layout.md`](31-repository-layout.md) | Where every kind of file lives | you create a new module |
 | [`40-data-model.md`](40-data-model.md) | SQLite schema, migrations, coordinates storage | you change persisted data |
 | [`50-datasets.md`](50-datasets.md) | JSONL families and the official Paddle views | you touch the dataset builder |
+| [`55-value-layer.md`](55-value-layer.md) | Derived value rules, manual cell overrides, and typed exports | you touch table series values or exports |
 | [`60-taxonomy.md`](60-taxonomy.md) | Labels, page genres, native vocabularies and aliases | you touch labels or prefill mapping |
 | [`61-transcription-conventions.md`](61-transcription-conventions.md) | Per-project transcription rules | you touch annotation or export warnings |
 | [`70-training-center.md`](70-training-center.md) | Recipes, toolchains, environments, remote runs | you touch training |

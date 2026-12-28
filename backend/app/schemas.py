@@ -386,6 +386,64 @@ class TableSeriesItem(BaseModel):
     continuation_rows: int
 
 
+class ColumnValueRule(BaseModel):
+    type: Literal["text", "number", "money", "quantity", "date"]
+    nil_meaning: Literal["zero", "missing"] | None = None
+    thousands_sep: Literal["comma", "dot", "auto"] = "comma"
+    ditto: bool = False
+    ditto_across_continuations: bool = False
+    unit: str | None = Field(default=None, max_length=32)
+    date_year_source: Literal["issue_date", "none"] = "none"
+    calendar: Literal["gregorian"] = "gregorian"
+
+
+class ValueRulesPutIn(BaseModel):
+    rules: dict[str, ColumnValueRule] = Field(default_factory=dict, max_length=200)
+
+
+class UnreadCellSample(BaseModel):
+    block_id: int
+    page_id: int | None
+    r: int
+    c: int
+    table_row: int
+    column: str
+    stale_manual: bool = False
+
+
+class UnreadCellGroup(BaseModel):
+    text: str
+    count: int
+    columns: list[str]
+    samples: list[UnreadCellSample]
+
+
+class SeriesValueRulesOut(BaseModel):
+    series_id: str
+    columns: list[str]
+    rules: dict[str, ColumnValueRule]
+    suggestions: dict[str, str]
+    unread: list[UnreadCellGroup]
+    unread_total: int
+
+
+class ManualCellValueIn(BaseModel):
+    r: int = Field(ge=0)
+    c: int = Field(ge=0)
+    value: str = Field(max_length=500)
+    text_at_decision: str | None = Field(default=None, max_length=2000)
+
+
+class ManualCellValueOut(BaseModel):
+    block_id: int
+    r: int
+    c: int
+    value: str
+    text_at_decision: str
+    user_id: int | None
+    decided_at: str
+
+
 class TableSeriesRow(BaseModel):
     page_id: int
     block_id: int
@@ -395,11 +453,17 @@ class TableSeriesRow(BaseModel):
     table_row: int
     verified: bool
     cells: list[str]
+    # Present only when at least one column in the series has a value rule.
+    values: list[str] | None = None
+    rules: list[str] | None = None
 
 
 class TableSeriesPreview(BaseModel):
     columns: list[str]
     rows: list[TableSeriesRow]
+    # Present only when at least one column in the series has a value rule.
+    value_columns: list[str] | None = None
+    value_rules: dict[str, ColumnValueRule] | None = None
 
 
 class TableSeriesOut(BaseModel):

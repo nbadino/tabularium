@@ -33,6 +33,7 @@ from . import (
     table_series,
     training,
     users,
+    value_layer,
     xml_imports,
     zip_imports,
 )
@@ -67,5 +68,6 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(recognition.router)
     app.include_router(search.router)
     app.include_router(table_series.router)
+    app.include_router(value_layer.router)
     app.include_router(deposit.router)
     app.include_router(cloud.router)

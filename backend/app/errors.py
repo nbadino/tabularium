@@ -269,6 +269,7 @@ ERROR_CODES: frozenset[str] = frozenset(
         "username_invalid",
         "username_taken",
         "validation_error",
+        "value_rule_invalid_unit",
         "vast_key_missing",
         "vast_key_required",
         "vast_no_datacenter_offer",

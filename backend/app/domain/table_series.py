@@ -190,3 +190,36 @@ def data_rows(item: Shape, grid: dict) -> list[tuple[int, list[str]]]:
     return [
         (r + 1, row) for r, row in enumerate(matrix(grid)) if r >= item.header_rows and any(row)
     ]
+
+
+def data_rows_with_coords(
+    item: Shape, grid: dict
+) -> list[tuple[int, list[str], list[tuple[int, int]], list[str]]]:
+    """Like ``data_rows``, also returning each cell's physical origin ``(r, c)`` and raw text.
+
+    Accounts for ``phantom_cols`` and ``rowspan`` so manual cell overrides attach to the real
+    cell stored in ``tables.grid_json``.
+    """
+    rows, cols = int(grid.get("rows") or 0), int(grid.get("cols") or 0)
+    phantom = {int(c) for c in grid.get("phantom_cols") or []}
+    keep = [c for c in range(cols) if c not in phantom]
+    texts = [[""] * cols for _ in range(rows)]
+    raws = [[""] * cols for _ in range(rows)]
+    coords = [[(r, c) for c in range(cols)] for r in range(rows)]
+    for cell in grid.get("cells") or []:
+        r, c = int(cell.get("r") or 0), int(cell.get("c") or 0)
+        raw_text = str(cell.get("text") or "")
+        text = " ".join(raw_text.split())
+        if text and 0 <= c < cols:
+            for row in range(max(0, r), min(rows, r + max(1, int(cell.get("rowspan") or 1)))):
+                texts[row][c] = text
+                raws[row][c] = raw_text
+                coords[row][c] = (r, c)
+    out: list[tuple[int, list[str], list[tuple[int, int]], list[str]]] = []
+    for r in range(rows):
+        if r < item.header_rows:
+            continue
+        vis = [texts[r][c] for c in keep]
+        if any(vis):
+            out.append((r + 1, vis, [coords[r][c] for c in keep], [raws[r][c] for c in keep]))
+    return out

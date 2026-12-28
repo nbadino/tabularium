@@ -18,78 +18,24 @@ import re
 from fractions import Fraction
 from itertools import product
 
-_NIL = re.compile(r"^[\s.·…‥\-–—:]*$")
+from ..domain.values import (
+    IN_LBS as _IN_LBS,  # noqa: F401
+)
+from ..domain.values import (
+    UNIT_NAMES as _UNIT_NAMES,  # noqa: F401
+)
+from ..domain.values import (
+    is_nil,
+    number,
+)
+from ..domain.values import (
+    unit_factor as _factor,
+)
+
 _ZERO = Fraction(0)
 _ONE = Fraction(1)
-_FRACTIONS = {
-    "½": Fraction(1, 2),
-    "¼": Fraction(1, 4),
-    "¾": Fraction(3, 4),
-    "⅕": Fraction(1, 5),
-    "⅛": Fraction(1, 8),
-    "⅜": Fraction(3, 8),
-    "⅝": Fraction(5, 8),
-    "⅞": Fraction(7, 8),
-    "⅓": Fraction(1, 3),
-    "⅔": Fraction(2, 3),
-}
-_SUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
-_SUB = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
-_STACKED = re.compile(r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)⁄([₀₁₂₃₄₅₆₇₈₉]+)")
-_MIXED_FRAC = re.compile(r"([\d,.\s']+?)\s+(\d+)\s*/\s*(\d+)")
-_MIXED_SEP = re.compile(r"[,.\s']")
-_SIMPLE_FRAC = re.compile(r"(\d+)\s*/\s*(\d+)")
-_NUM_SEP = re.compile(r"[,\s']")
 _ALPHA3 = re.compile(r"[A-Za-z]{3,}")
 _DITTO = {"„", ",,", '"', "do.", "„ „"}
-
-
-def is_nil(text: str | None) -> bool:
-    """Empty or dotted cell: in print it means "nothing", not "illegible"."""
-    return not text or bool(_NIL.match(text))
-
-
-def number(text: str | None) -> Fraction | None:
-    """Numeric value of a cell, or None when it is not a number.
-
-    Commas are separators (the Indian grouping 3,72,958 too); typographic (½) and mixed ("13
-    12/20") fractions are accepted.
-    """
-    if text is None:
-        return None
-    s = text.strip().replace("\xa0", " ")
-    if not s or is_nil(s):
-        return None
-    total = _ZERO
-    if not s.isascii():
-        for ch, frac in _FRACTIONS.items():
-            if ch in s:
-                total += frac
-                s = s.replace(ch, "")
-        # Superscript/subscript fraction ("13¹²⁄₂₀", see frontend `lib/fractions.ts`): it is brought
-        # back to the mixed form "13 12/20".
-        if "⁄" in s:
-            s = _STACKED.sub(lambda m: f" {m[1].translate(_SUP)}/{m[2].translate(_SUB)}", s)
-        s = s.strip()
-    if "/" in s:
-        m = _MIXED_FRAC.fullmatch(s)
-        if m:
-            whole = _MIXED_SEP.sub("", m.group(1))
-            if not whole.isdigit() or int(m.group(3)) == 0:
-                return None
-            return total + int(whole) + Fraction(int(m.group(2)), int(m.group(3)))
-        # A fraction with no whole part («⁹⁄₂₀», «9/20»).
-        m = _SIMPLE_FRAC.fullmatch(s)
-        if m:
-            return (
-                None if int(m.group(2)) == 0 else total + Fraction(int(m.group(1)), int(m.group(2)))
-            )
-    digits = _NUM_SEP.sub("", s)
-    if not digits:
-        return total if total else None
-    if not digits.isdigit():
-        return None
-    return total + int(digits)
 
 
 def value(text: str | None) -> Fraction | None:
@@ -165,26 +111,7 @@ _TOTAL_WORD = re.compile(r"^\s*total\b", re.I)
 _TOTAL_ONLY = re.compile(r"^\s*total\s*\W*$", re.I)
 
 
-# Weights in pounds: a section's quantities add up in the unit of its total, and a row in
-# another unit enters it converted (flour in "Lbs." inside "Total, Grain, Pulse and Flour" in
-# "Cwt.": 112 lbs = 1 cwt).
-_IN_LBS = {"lb": _ONE, "cwt": Fraction(112), "ton": Fraction(2240)}
-_UNIT_NAMES = {"lb": "lb", "lbs": "lb", "cwt": "cwt", "cwts": "cwt", "ton": "ton", "tons": "ton"}
-
-
-def _factor(src: str, dst: str) -> Fraction | None:
-    """Factor that takes a quantity from ``src`` to ``dst``; None when unknown."""
-    if src == dst:
-        return _ONE
-    a_raw = src.lower().strip(" .")
-    b_raw = dst.lower().strip(" .")
-    a = _UNIT_NAMES.get(a_raw, a_raw)
-    b = _UNIT_NAMES.get(b_raw, b_raw)
-    if a == b:
-        return _ONE
-    if a in _IN_LBS and b in _IN_LBS:
-        return _IN_LBS[a] / _IN_LBS[b]
-    return None
+# Unit conversion factors (_IN_LBS, _UNIT_NAMES, _factor) live in app.domain.values (R4).
 
 
 def _units(
