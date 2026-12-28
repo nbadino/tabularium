@@ -64,9 +64,10 @@ def export_project(
 
     collection_out: dict[str, Any] | None = None
     collection_suffix = ""
+    collection_filter: int | str | None = None
     if collection is not None:
         if collection == "none":
-            wanted: int | None = None
+            collection_filter = "none"
             collection_out = {"id": None, "name": None}
             collection_suffix = "-unassigned"
         else:
@@ -76,21 +77,20 @@ def export_project(
             col_row = collectionstore.get(project_id, cid)
             if col_row is None:
                 raise AppError(404, "collection_not_found")
-            wanted = cid
+            collection_filter = cid
             collection_out = {"id": cid, "name": str(col_row["name"])}
             collection_suffix = f"-{_safe_stem(str(col_row['name']), f'collection-{cid}')}"
 
-    raw_data = exportstore.pages_with_blocks(project_id)
-    of_page = collectionstore.page_collections(project_id) if collection is not None else {}
+    raw_data = exportstore.pages_with_blocks(
+        project_id,
+        approved_only=approved_only,
+        collection_id=collection_filter,
+    )
 
     items: list[dict[str, Any]] = []
     for item in raw_data.values():
         page = item["page"]
         pid = int(page["id"])
-        if collection is not None and of_page.get(pid) != wanted:
-            continue
-        if approved_only and str(page.get("status") or "") not in {"approved", "exported"}:
-            continue
         if wanted_page_ids is not None and pid not in wanted_page_ids:
             continue
         blocks = item["blocks"]
@@ -211,4 +211,8 @@ def export_project(
             ),
             f"{stem}.csv",
         )
-    return searchable_pdf.write_pages_pdf(exported_pages, grids, title=stem), f"{stem}.pdf"
+    page_rows = {int(item["page"]["id"]): item["page"] for item in items}
+    return (
+        searchable_pdf.write_pages_pdf(exported_pages, grids, title=stem, page_rows=page_rows),
+        f"{stem}.pdf",
+    )

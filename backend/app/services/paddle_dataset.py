@@ -86,7 +86,12 @@ def _cell_samples(grid: dict, bbox: tuple[int, int, int, int]) -> list[dict]:
 
 
 def _split(
-    project_id: int, page_ids: list[int], ratio: float, seed: int, approved_only: bool
+    project_id: int,
+    page_ids: list[int],
+    ratio: float,
+    seed: int,
+    approved_only: bool,
+    page_data: dict[int, dict] | None = None,
 ) -> tuple[set[int], set[int]]:
     """The same split as the canonical dataset, not a second rule.
 
@@ -95,7 +100,7 @@ def _split(
     `compute_split` also excludes the protected gold; those pages enter neither view.
     """
     train_ids, val_ids = builder.compute_split(
-        project_id, ratio, seed, "page", approved_only=approved_only
+        project_id, ratio, seed, "page", approved_only=approved_only, page_data=page_data
     )
     known = set(page_ids)
     return train_ids & known, val_ids & known
@@ -177,7 +182,9 @@ def build(
     crops = out / "crops"
     out.mkdir(parents=True, exist_ok=True)
     crops.mkdir(parents=True, exist_ok=True)
-    train_ids, val_ids = _split(project_id, list(data), split_ratio, seed, approved_only)
+    train_ids, val_ids = _split(
+        project_id, list(data), split_ratio, seed, approved_only, page_data=data
+    )
     warnings: list[str] = []
     layout: dict[str, list[dict]] = {"train": [], "val": []}
     # Line recogniser (PP-OCR rec): one sample per transcribed cell. It is a different model
