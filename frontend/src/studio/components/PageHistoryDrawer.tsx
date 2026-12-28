@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirm } from '../../app/confirm'
 import { IconClose } from '../../app/icons'
-import { Badge, ErrorNotice, SkeletonLines, WarnNotice } from '../../app/ui'
+import { Badge, ErrorNotice, Listbox, SkeletonLines, WarnNotice } from '../../app/ui'
 import { tn, useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
 import { ApiError, apiGet, apiPost } from '../../lib/api'
@@ -283,46 +283,48 @@ export default function PageHistoryDrawer({
       </header>
 
       {/* Top Half: Chronological Saved Revisions */}
-      <div
-        className="min-h-0 flex-1 divide-y divide-[color:var(--color-rule)] overflow-y-auto border-b border-[color:var(--color-rule)]"
-        role="listbox"
-        aria-label={t('history.title')}
-      >
-        {listLoading && list.length === 0 ? (
+      <Listbox
+        ariaLabel={t('history.title')}
+        value={selectedItem?.id ?? null}
+        onChange={(id) => {
+          setSelectedId(id)
+          setConflict(false)
+          setRestoreError(null)
+        }}
+        loading={listLoading}
+        error={listError}
+        loadingState={
           <div className="p-4">
             <SkeletonLines lines={5} label={t('common.loading')} />
           </div>
-        ) : listError ? (
+        }
+        errorState={
           <div className="space-y-2 p-4">
             <ErrorNotice error={listError} />
             <button type="button" className="btn btn-sm" onClick={() => void loadList()}>
               {t('history.retry')}
             </button>
           </div>
-        ) : list.length === 0 ? (
+        }
+        emptyState={
           <p className="p-4 text-[12px] text-[color:var(--color-ink-2)]">{t('history.empty')}</p>
-        ) : (
-          list.map((item, index) => {
-            const isCurrent = index === 0 && item.revision === serverCurrentRev
-            const isSelected = item.id === selectedItem?.id
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                data-testid={`revision-row-${item.revision}`}
-                onClick={() => {
-                  setSelectedId(item.id)
-                  setConflict(false)
-                  setRestoreError(null)
-                }}
-                className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${
-                  isSelected
-                    ? 'border-l-2 border-l-[color:var(--color-ink)] bg-[color:var(--color-fill)]'
-                    : 'hover:bg-[color:var(--color-fill)]/60'
-                }`}
-              >
+        }
+        className="min-h-0 flex-1 overflow-y-auto border-b border-[color:var(--color-rule)]"
+        listClassName="divide-y divide-[color:var(--color-rule)]"
+        optionClassName={(_option, isSelected) =>
+          `flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${
+            isSelected
+              ? 'border-l-2 border-l-[color:var(--color-ink)] bg-[color:var(--color-fill)]'
+              : 'hover:bg-[color:var(--color-fill)]/60'
+          }`
+        }
+        options={list.map((item, index) => {
+          const isCurrent = index === 0 && item.revision === serverCurrentRev
+          return {
+            value: item.id,
+            testId: `revision-row-${item.revision}`,
+            label: (
+              <>
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[12px] font-semibold text-[color:var(--color-ink)]">
@@ -350,11 +352,11 @@ export default function PageHistoryDrawer({
                     </span>
                   )}
                 </div>
-              </button>
-            )
-          })
-        )}
-      </div>
+              </>
+            ),
+          }
+        })}
+      />
 
       {/* Bottom Half: Changes from Selected Rev to Current */}
       <div className="flex max-h-[46%] shrink-0 flex-col gap-2.5 overflow-y-auto bg-[color:var(--color-fill)] p-4">

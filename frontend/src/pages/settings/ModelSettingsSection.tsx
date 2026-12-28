@@ -13,7 +13,7 @@
  */
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useInference } from '../../app/inference'
-import { Badge, ErrorNotice, Module, Notice, Select, SkeletonLines } from '../../app/ui'
+import { Badge, ErrorNotice, Module, Notice, Select, SkeletonLines, Tabs } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { apiGet, apiPut } from '../../lib/api'
 import {
@@ -400,131 +400,131 @@ export default function ModelSettingsSection({
               </div>
             )}
 
-            <div
-              role="tablist"
-              aria-label={t('settings.params.tabsLabel')}
-              className="mt-3 flex flex-wrap border-y border-[color:var(--color-rule)]"
-            >
-              {tabs.map((id) => {
-                const n = params.filter((p) => p.tab === id && differs(p)).length
-                const on = id === activeTab
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={on}
-                    id={`params-tab-${id}`}
-                    aria-controls="params-panel"
-                    onClick={() => setTab(id)}
-                    className={`flex items-center gap-1.5 px-3.5 py-2 text-[12px] ${on ? 'bg-[color:var(--color-ink)] font-semibold text-white shadow-[inset_0_-3px_0_var(--color-sig)]' : 'hover:bg-[color:var(--color-fill)]'}`}
-                  >
-                    {tabLabel(id)}
-                    {n > 0 && (
-                      <span className="badge border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]">
-                        {n}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* Every difference, wherever it lives: a value changed in another tab
-                must not be invisible. */}
-            {changed.length > 0 && (
-              <div className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-sig-wash)] px-3 py-2 text-[12px] text-[color:var(--color-sig-text)]">
-                <span className="font-semibold">{t('settings.params.differ')}</span>{' '}
-                {changed.map((p, index) => (
-                  <span key={`${p.section}.${p.field.key}`}>
-                    {index > 0 && ' · '}
-                    {p.label}:{' '}
-                    {p.section === 'workflow'
-                      ? workflowValueText(p.field, paramValue(p))
-                      : show(p.field.key, paramValue(p))}{' '}
-                    <span className="text-[color:var(--color-ink-2)]">
-                      ({t('settings.params.officialShort', { value: p.officialText })})
-                    </span>{' '}
-                    <button
-                      type="button"
-                      className="underline"
-                      disabled={!editable}
-                      onClick={() => reset(p)}
-                      aria-label={t('settings.params.resetOne', { name: p.label })}
-                    >
-                      {t('settings.params.reset')}
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div id="params-panel" role="tabpanel" aria-labelledby={`params-tab-${activeTab}`}>
-              <TabIntro
-                tab={activeTab}
-                item={selected}
-                destination={destination}
-                localRuntime={localRuntime}
-              />
-              {params
-                .filter((p) => p.tab === activeTab)
-                .map((p) => {
-                  const id = `param-${p.section}-${p.field.key}`
-                  const diff = differs(p)
-                  return (
-                    <div
-                      key={id}
-                      className={`grid gap-x-4 gap-y-1 border-t border-[color:var(--color-rule)] px-3 py-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem] sm:items-center ${diff ? 'bg-[color:var(--color-sig-wash)]' : ''}`}
-                    >
-                      <div className="min-w-0">
-                        <label htmlFor={id} className="text-[13px] font-semibold">
-                          {p.label}
-                        </label>
-                        {p.help && (
-                          <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">
-                            {p.help}
-                          </p>
-                        )}
-                        <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
-                          {p.section}.{p.field.key}
-                        </span>
-                      </div>
-                      <div>
-                        <WorkflowControl
-                          field={p.field}
-                          value={paramValue(p)}
-                          id={id}
-                          label={p.label}
+            <Tabs
+              ariaLabel={t('settings.params.tabsLabel')}
+              value={activeTab}
+              onChange={setTab}
+              className=""
+              listClassName="mt-3 flex flex-wrap border-y border-[color:var(--color-rule)]"
+              tabClassName={(_item, on) =>
+                `flex items-center gap-1.5 px-3.5 py-2 text-[12px] ${on ? 'bg-[color:var(--color-ink)] font-semibold text-white shadow-[inset_0_-3px_0_var(--color-sig)]' : 'hover:bg-[color:var(--color-fill)]'}`
+              }
+              panelClassName=""
+              between={
+                /* Every difference, wherever it lives: a value changed in another tab
+                   must not be invisible. */
+                changed.length > 0 ? (
+                  <div className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-sig-wash)] px-3 py-2 text-[12px] text-[color:var(--color-sig-text)]">
+                    <span className="font-semibold">{t('settings.params.differ')}</span>{' '}
+                    {changed.map((p, index) => (
+                      <span key={`${p.section}.${p.field.key}`}>
+                        {index > 0 && ' · '}
+                        {p.label}:{' '}
+                        {p.section === 'workflow'
+                          ? workflowValueText(p.field, paramValue(p))
+                          : show(p.field.key, paramValue(p))}{' '}
+                        <span className="text-[color:var(--color-ink-2)]">
+                          ({t('settings.params.officialShort', { value: p.officialText })})
+                        </span>{' '}
+                        <button
+                          type="button"
+                          className="underline"
                           disabled={!editable}
-                          onChange={(value) => set(p, value)}
-                        />
-                        <span
-                          className={`mt-0.5 block text-[11px] ${diff ? 'text-[color:var(--color-sig-text)]' : 'text-[color:var(--color-ink-3)]'}`}
+                          onClick={() => reset(p)}
+                          aria-label={t('settings.params.resetOne', { name: p.label })}
                         >
-                          {t('settings.params.officialShort', { value: p.officialText })}
+                          {t('settings.params.reset')}
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : undefined
+              }
+              items={tabs.map((id) => {
+                const n = params.filter((p) => p.tab === id && differs(p)).length
+                return {
+                  value: id,
+                  label: (
+                    <>
+                      {tabLabel(id)}
+                      {n > 0 && (
+                        <span className="badge border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]">
+                          {n}
                         </span>
-                      </div>
-                      <div className="text-[11px] sm:text-right">
-                        {diff ? (
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            disabled={!editable}
-                            onClick={() => reset(p)}
-                            aria-label={t('settings.params.resetOne', { name: p.label })}
-                          >
-                            ↺ {t('settings.params.reset')}
-                          </button>
-                        ) : (
-                          <span className="text-[color:var(--color-ink-3)]">
-                            {t('settings.params.isOfficial')}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-            </div>
+                      )}
+                    </>
+                  ),
+                  panel: (
+                    <>
+                      <TabIntro
+                        tab={id}
+                        item={selected}
+                        destination={destination}
+                        localRuntime={localRuntime}
+                      />
+                      {params
+                        .filter((p) => p.tab === id)
+                        .map((p) => {
+                          const fieldId = `param-${p.section}-${p.field.key}`
+                          const diff = differs(p)
+                          return (
+                            <div
+                              key={fieldId}
+                              className={`grid gap-x-4 gap-y-1 border-t border-[color:var(--color-rule)] px-3 py-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem] sm:items-center ${diff ? 'bg-[color:var(--color-sig-wash)]' : ''}`}
+                            >
+                              <div className="min-w-0">
+                                <label htmlFor={fieldId} className="text-[13px] font-semibold">
+                                  {p.label}
+                                </label>
+                                {p.help && (
+                                  <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">
+                                    {p.help}
+                                  </p>
+                                )}
+                                <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                                  {p.section}.{p.field.key}
+                                </span>
+                              </div>
+                              <div>
+                                <WorkflowControl
+                                  field={p.field}
+                                  value={paramValue(p)}
+                                  id={fieldId}
+                                  label={p.label}
+                                  disabled={!editable}
+                                  onChange={(value) => set(p, value)}
+                                />
+                                <span
+                                  className={`mt-0.5 block text-[11px] ${diff ? 'text-[color:var(--color-sig-text)]' : 'text-[color:var(--color-ink-3)]'}`}
+                                >
+                                  {t('settings.params.officialShort', { value: p.officialText })}
+                                </span>
+                              </div>
+                              <div className="text-[11px] sm:text-right">
+                                {diff ? (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    disabled={!editable}
+                                    onClick={() => reset(p)}
+                                    aria-label={t('settings.params.resetOne', { name: p.label })}
+                                  >
+                                    ↺ {t('settings.params.reset')}
+                                  </button>
+                                ) : (
+                                  <span className="text-[color:var(--color-ink-3)]">
+                                    {t('settings.params.isOfficial')}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )
+                        })}
+                    </>
+                  ),
+                }
+              })}
+            />
 
             <div className="flex flex-wrap gap-2 border-t border-[color:var(--color-rule)] p-3">
               <button

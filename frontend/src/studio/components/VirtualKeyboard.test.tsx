@@ -214,6 +214,76 @@ describe('VirtualKeyboard in ContentPane', () => {
     fireEvent.keyDown(window, { altKey: true, code: 'Digit1', key: '1' })
     expect(textarea.value).toBe('Dazio £38½')
   })
+
+  it('wires ARIA tab/tabpanel relationships, roving tabIndex, Arrow/Home/End navigation, and keeps focus on tab click', async () => {
+    const user = userEvent.setup()
+
+    function Harness() {
+      const [content, setContent] = useState('Porto')
+      return (
+        <ContentPane
+          blocks={[makeBlock({ content })]}
+          drafts={[]}
+          labels={[]}
+          selectedId="b1"
+          working={null}
+          {...noop}
+          onContent={(_id, next) => setContent(next)}
+        />
+      )
+    }
+
+    render(<Harness />)
+    await user.click(
+      screen.getByRole('button', { name: /mostra o nascondi|toggle virtual|afficher ou masquer/i }),
+    )
+
+    const strip = screen.getByTestId('virtual-keyboard-strip')
+    const tablist = strip.querySelector('[role="tablist"]') as HTMLElement
+    expect(tablist).toBeInTheDocument()
+    const tabs = Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+    expect(tabs.length).toBeGreaterThanOrEqual(3)
+
+    // Roving tabIndex and aria-controls / aria-labelledby linkage
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs[0]).toHaveAttribute('tabindex', '0')
+    expect(tabs[1]).toHaveAttribute('tabindex', '-1')
+
+    const initialPanel = screen.getByRole('tabpanel')
+    expect(tabs[0].getAttribute('aria-controls')).toBe(initialPanel.id)
+    expect(initialPanel.getAttribute('aria-labelledby')).toBe(tabs[0].id)
+
+    // Mouse clicking a tab prevents default on mousedown and keeps focus in textarea
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    textarea.focus()
+    const mouseDownEvt = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    tabs[1].dispatchEvent(mouseDownEvt)
+    expect(mouseDownEvt.defaultPrevented).toBe(true)
+    await user.click(tabs[1])
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
+    expect(document.activeElement).toBe(textarea)
+
+    // Keyboard navigation with ArrowRight, End, Home, ArrowLeft
+    tabs[1].focus()
+    fireEvent.keyDown(tabs[1], { key: 'ArrowRight' })
+    expect(tabs[2]).toHaveFocus()
+    expect(tabs[2]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs[2]).toHaveAttribute('tabindex', '0')
+    expect(tabs[1]).toHaveAttribute('tabindex', '-1')
+
+    fireEvent.keyDown(tabs[2], { key: 'End' })
+    const lastTab = tabs[tabs.length - 1]
+    expect(lastTab).toHaveFocus()
+    expect(lastTab).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.keyDown(lastTab, { key: 'Home' })
+    expect(tabs[0]).toHaveFocus()
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.keyDown(tabs[0], { key: 'ArrowLeft' })
+    expect(lastTab).toHaveFocus()
+    expect(lastTab).toHaveAttribute('aria-selected', 'true')
+  })
 })
 
 describe('VirtualKeyboard in TableWorkspacePanel', () => {

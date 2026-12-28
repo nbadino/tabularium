@@ -252,4 +252,74 @@ describe('PageHistoryDrawer', () => {
     expect(screen.getByRole('button', { name: 'Restore Rev 13' })).toBeDisabled()
     expect(screen.getByText(/Read-only/)).toBeInTheDocument()
   })
+
+  it('does not render role="listbox" during loading, error, or empty states', async () => {
+    // Loading state (unresolved promise)
+    let resolveList!: (value: PageRevisionListOut) => void
+    apiGetMock.mockImplementationOnce(
+      () =>
+        new Promise<PageRevisionListOut>((resolve) => {
+          resolveList = resolve
+        }),
+    )
+    renderDrawer()
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByRole('status', { name: 'Loading…' })).toBeInTheDocument()
+
+    // Empty state
+    resolveList({ page_id: 42, current_revision: 1, items: [] })
+    await waitFor(() => {
+      expect(screen.getByText(/No saved revisions/i)).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('listbox')).toBeNull()
+
+    // Error state
+    cleanup()
+    apiGetMock.mockRejectedValueOnce(new Error('Network error'))
+    renderDrawer()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('renders only role="option" children in role="listbox" with roving tabIndex and ArrowUp/ArrowDown/Home/End navigation', async () => {
+    renderDrawer()
+
+    const listbox = await screen.findByRole('listbox', { name: 'Page history' })
+    expect(Array.from(listbox.children).every((el) => el.getAttribute('role') === 'option')).toBe(
+      true,
+    )
+
+    const rev14 = screen.getByTestId('revision-row-14')
+    const rev13 = screen.getByTestId('revision-row-13')
+
+    // Rev 13 is selected by default
+    expect(rev13).toHaveAttribute('aria-selected', 'true')
+    expect(rev13).toHaveAttribute('tabindex', '0')
+    expect(rev14).toHaveAttribute('aria-selected', 'false')
+    expect(rev14).toHaveAttribute('tabindex', '-1')
+
+    // ArrowUp selects Rev 14 and moves focus
+    rev13.focus()
+    fireEvent.keyDown(rev13, { key: 'ArrowUp' })
+    expect(rev14).toHaveFocus()
+    expect(rev14).toHaveAttribute('aria-selected', 'true')
+    expect(rev14).toHaveAttribute('tabindex', '0')
+    expect(rev13).toHaveAttribute('tabindex', '-1')
+
+    // ArrowDown moves back to Rev 13
+    fireEvent.keyDown(rev14, { key: 'ArrowDown' })
+    expect(rev13).toHaveFocus()
+    expect(rev13).toHaveAttribute('aria-selected', 'true')
+
+    // Home selects first (Rev 14), End selects last (Rev 13)
+    fireEvent.keyDown(rev13, { key: 'Home' })
+    expect(rev14).toHaveFocus()
+    expect(rev14).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.keyDown(rev14, { key: 'End' })
+    expect(rev13).toHaveFocus()
+    expect(rev13).toHaveAttribute('aria-selected', 'true')
+  })
 })
