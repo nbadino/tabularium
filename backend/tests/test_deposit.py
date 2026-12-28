@@ -223,3 +223,43 @@ def test_the_licences_offered_are_the_ones_the_package_can_name():
         typing.get_args(DepositMetadata.model_fields["license"].annotation)[0]
     )
     assert set(offered) == set(deposit.LICENSES)
+
+
+def test_deposit_build_scans_project_tables_once_and_reads_selected_block_ids(
+    project, monkeypatch, tmp_path
+):
+    from app.adapters import pages as pagestore
+
+    with TestClient(app) as client:
+        items = client.get(f"/api/projects/{project}/table-series").json()["items"]
+    crew = next(i["id"] for i in items if "Rank" in i["columns"])
+    assert _call("PUT", project, json=META).status_code == 200
+
+    pt_calls = 0
+    fetched_batches: list[list[int]] = []
+    orig_pt = pagestore.project_tables
+    orig_bg = pagestore.table_grids_by_block_ids
+
+    def spy_pt(*args, **kwargs):
+        nonlocal pt_calls
+        pt_calls += 1
+        return orig_pt(*args, **kwargs)
+
+    def spy_bg(block_ids):
+        fetched_batches.append(list(block_ids))
+        return orig_bg(block_ids)
+
+    monkeypatch.setattr(pagestore, "project_tables", spy_pt)
+    monkeypatch.setattr(pagestore, "table_grids_by_block_ids", spy_bg)
+
+    archive_path = deposit.build(
+        project,
+        tmp_path,
+        series_ids=[crew],
+        continuations=True,
+        verified_only=False,
+    )
+    assert archive_path.exists()
+    assert pt_calls == 1
+    assert len(fetched_batches) == 1
+    assert len(fetched_batches[0]) == 1
