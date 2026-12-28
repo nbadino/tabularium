@@ -28,7 +28,12 @@ import {
   useVirtualKeyboard,
 } from '../../lib/virtualKeyboard'
 import type { DisplayBlock, LivePrefillOutput, PrefillDraft } from '../types'
-import { FONT_SIZE_MAX, FONT_SIZE_MIN, useDisplaySettings } from '../useDisplaySettings'
+import {
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  type TextDirection,
+  useDisplaySettings,
+} from '../useDisplaySettings'
 import type { BlockTagCreateInput } from '../usePageBlocks'
 import BlockComments from './BlockComments'
 import BlockGeometryControls from './BlockGeometryControls'
@@ -40,6 +45,12 @@ import { TableWorkspacePanel } from './TableWorkspacePanel'
 import TaggedTextEditor from './TaggedTextEditor'
 import VirtualKeyboardDialog from './VirtualKeyboardDialog'
 import VirtualKeyboardStrip from './VirtualKeyboardStrip'
+
+const TEXT_DIRECTION_OPTIONS: ReadonlyArray<{ value: TextDirection; labelKey: string }> = [
+  { value: 'auto', labelKey: 'display.textDirectionAuto' },
+  { value: 'ltr', labelKey: 'display.textDirectionLtr' },
+  { value: 'rtl', labelKey: 'display.textDirectionRtl' },
+]
 
 /**
  * The classes that carry text to transcribe. The others (Picture, Column) enter only the layout:
@@ -300,6 +311,7 @@ interface RowShellProps {
    */
   collapsed?: boolean
   preview?: string
+  previewDir?: TextDirection
   /** Model comparison: the verdict of the area this row reads, and its detail when selected. */
   chip?: React.ReactNode
   detail?: React.ReactNode
@@ -342,6 +354,7 @@ function RowShell({
   wide,
   collapsed,
   preview,
+  previewDir,
   chip,
   detail,
   headerAux,
@@ -420,7 +433,10 @@ function RowShell({
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <span className="shrink-0 text-[12px] font-semibold">{labelName(label)}</span>{' '}
-          <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-[color:var(--color-ink-2)]">
+          <span
+            dir={previewDir}
+            className="min-w-0 flex-1 truncate text-start font-mono text-[12px] text-[color:var(--color-ink-2)]"
+          >
             {preview}
           </span>
         </button>
@@ -626,6 +642,7 @@ interface BlockRowProps {
   onDismissRedetect?: () => void
   onRedetectNow?: (serverId: number) => void
   activeFontSize: number
+  textDirection: TextDirection
   activeTextareaRef: React.MutableRefObject<ActiveTextareaTarget | null>
   sourceLabel?: (source: string) => string
   commentsExpanded: boolean
@@ -671,6 +688,7 @@ const BlockRow = memo(function BlockRow({
   onDismissRedetect,
   onRedetectNow,
   activeFontSize,
+  textDirection,
   activeTextareaRef,
   sourceLabel,
   commentsExpanded,
@@ -756,6 +774,7 @@ const BlockRow = memo(function BlockRow({
         ) : undefined
       }
       preview={noContent ? '' : block.content.replace(/\s+/g, ' ')}
+      previewDir={textDirection}
       confirmed={block.confirmed}
       onConfirmed={(v) => onConfirmed(block.id, v)}
       onDelete={() => onDelete(block.id)}
@@ -808,6 +827,7 @@ const BlockRow = memo(function BlockRow({
           vkKind="block"
           vkId={block.id}
           fontSize={activeFontSize}
+          dir={textDirection}
           onChange={(next) => onContent(block.id, next)}
           onFocus={(e) => {
             activeTextareaRef.current = {
@@ -935,6 +955,9 @@ interface ContentPaneProps {
   /** Transcription textarea font size in px (11–20). Falls back to persisted display settings. */
   fontSize?: number
   onFontSizeChange?: (size: number) => void
+  /** Transcription text direction (`auto`, `ltr`, or `rtl`). Falls back to persisted display settings. */
+  textDirection?: TextDirection
+  onTextDirectionChange?: (dir: TextDirection) => void
   /** Standoff inline tags & per-block editorial comments. */
   onCreateTag?: (blockId: string, input: BlockTagCreateInput) => Promise<unknown>
   onUpdateTag?: (
@@ -997,6 +1020,8 @@ export default function ContentPane({
   sourceLabel,
   fontSize,
   onFontSizeChange,
+  textDirection,
+  onTextDirectionChange,
   onCreateTag,
   onUpdateTag,
   onDeleteTag,
@@ -1011,6 +1036,11 @@ export default function ContentPane({
     const clamped = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, next))
     if (onFontSizeChange) onFontSizeChange(clamped)
     else display.update({ fontSize: clamped })
+  }
+  const activeTextDirection = textDirection ?? display.settings.textDirection
+  const setTextDirection = (next: TextDirection) => {
+    if (onTextDirectionChange) onTextDirectionChange(next)
+    else display.update({ textDirection: next })
   }
   const sourceName = (source: string) => sourceLabel?.(source) ?? defaultSourceName(source)
   // Rows that change place glide (see lib/motion.ts).
@@ -1206,6 +1236,33 @@ export default function ContentPane({
               A+
             </button>
           </div>
+          <div
+            role="group"
+            aria-label={t('display.textDirectionAria')}
+            className="inline-flex items-center overflow-hidden rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]"
+          >
+            {TEXT_DIRECTION_OPTIONS.map((option, idx) => {
+              const active = activeTextDirection === option.value
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setTextDirection(option.value)}
+                  className={`btn btn-sm rounded-none border-0 px-1.5 ${
+                    idx > 0 ? 'border-l border-[color:var(--color-rule)]' : ''
+                  } ${
+                    active
+                      ? '!bg-[color:var(--color-sig-wash)] font-semibold !text-[color:var(--color-sig-text)]'
+                      : ''
+                  }`}
+                >
+                  {t(option.labelKey)}
+                </button>
+              )
+            })}
+          </div>
           {projectId != null && (
             <button
               type="button"
@@ -1376,6 +1433,7 @@ export default function ContentPane({
                   onDismissRedetect={onDismissRedetect}
                   onRedetectNow={onRedetectNow}
                   activeFontSize={activeFontSize}
+                  textDirection={activeTextDirection}
                   activeTextareaRef={activeTextareaRef}
                   sourceLabel={sourceLabel}
                   commentsExpanded={commentsExpanded}
@@ -1464,6 +1522,7 @@ export default function ContentPane({
                   ) : (
                     <textarea
                       value={draft.content}
+                      dir={activeTextDirection}
                       data-vk-kind="draft"
                       data-vk-id={String(draft.serverId)}
                       onChange={(e) => onDraftContent(draft.serverId, e.target.value)}

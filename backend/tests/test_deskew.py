@@ -380,20 +380,227 @@ def test_prefill_does_not_rotate_a_page_under_existing_blocks(tmp_path: Path, mo
         assert abs(r.json()["results"][0]["deskew_angle"]) >= 0.05
 
 
-def test_align_holds_the_transform_lock_while_it_runs(monkeypatch):
-    """`align_page` updates module-level diagnostics and runs the preprocessor:
-    two /align requests must not interleave."""
+def test_cpu_transforms_run_concurrently_without_global_lock(monkeypatch):
+    """CPU transforms (`mesh`, `perspective`, `deskew`) must not serialize behind a global lock."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.services import images as imagesvc
+
+    assert not hasattr(dewarp, "_transform_lock")
+
+    barrier = threading.Barrier(2, timeout=5.0)
+    real_mesh = imagesvc.mesh_rectify
+
+    def barrier_mesh(image, grid):
+        barrier.wait()
+        return real_mesh(image, grid)
+
+    monkeypatch.setattr(imagesvc, "mesh_rectify", barrier_mesh)
+
+    identity = [
+        [[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]],
+        [[0.0, 0.5], [0.5, 0.5], [1.0, 0.5]],
+        [[0.0, 1.0], [0.5, 1.0], [1.0, 1.0]],
+    ]
+    img = Image.new("RGB", (120, 160), "white")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(dewarp.run_transform, img, "mesh", mesh_grid=identity)
+        f2 = pool.submit(dewarp.run_transform, img, "mesh", mesh_grid=identity)
+        r1, r2 = f1.result(timeout=5.0), f2.result(timeout=5.0)
+
+    assert r1.actual_engine == "mesh"
+    assert r2.actual_engine == "mesh"
+
+
+def test_manual_transforms_do_not_block_during_slow_neural_run(monkeypatch):
+    """A blocked `monkeyocr` subprocess must not stall concurrent `mesh` or `deskew` calls."""
+    import threading
+
     from app.services import monkey_preprocess
 
-    owned: list[bool] = []
+    started = threading.Event()
+    release = threading.Event()
+    neural_done = threading.Event()
+    rectified = Image.new("RGB", (120, 160), "green")
 
-    def fake_preprocess(image):
-        owned.append(dewarp._transform_lock._is_owned())
-        return image
+    def slow_neural(image, timeout=600.0):
+        started.set()
+        assert release.wait(timeout=5.0)
+        return monkey_preprocess.PreprocessResult(image=rectified, error=None)
 
-    monkeypatch.setattr(monkey_preprocess, "preprocess", fake_preprocess)
-    dewarp.align_page(Image.new("RGB", (40, 40)), "medium")
-    assert owned == [True]
+    monkeypatch.setattr(monkey_preprocess, "preprocess_with_result", slow_neural)
+
+    source = Image.new("RGB", (120, 160), "white")
+    neural_holder: dict = {}
+
+    def run_neural():
+        try:
+            neural_holder["result"] = dewarp.run_transform(source, "monkeyocr")
+        finally:
+            neural_done.set()
+
+    worker = threading.Thread(target=run_neural)
+    worker.start()
+    try:
+        assert started.wait(timeout=5.0)
+
+        identity = [
+            [[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]],
+            [[0.0, 0.5], [0.5, 0.5], [1.0, 0.5]],
+            [[0.0, 1.0], [0.5, 1.0], [1.0, 1.0]],
+        ]
+        mesh_res = dewarp.run_transform(source, "mesh", mesh_grid=identity)
+        deskew_res = dewarp.run_transform(source, "deskew")
+        basic_res = dewarp.align_page_result(source, level="basic")
+
+        assert not neural_done.is_set()
+        assert mesh_res.actual_engine == "mesh"
+        assert deskew_res.actual_engine == "deskew"
+        assert basic_res.actual_engine == "deskew"
+    finally:
+        release.set()
+        worker.join(timeout=5.0)
+
+    assert neural_holder["result"].actual_engine == "monkeyocr"
+    assert neural_holder["result"].image.getpixel((5, 5)) == (0, 128, 0)
+
+
+def test_concurrent_align_and_transform_isolate_per_request_diagnostics(monkeypatch):
+    """Overlapping `align_page_result` and `run_transform` calls never mix outcomes."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.services import monkey_preprocess
+
+    barrier = threading.Barrier(3, timeout=5.0)
+
+    def fake_preprocess_with_result(image, timeout=600.0):
+        tag = image.getpixel((0, 0))[0]
+        barrier.wait()
+        if tag == 10:
+            return monkey_preprocess.PreprocessResult(
+                image=Image.new("RGB", image.size, (10, 200, 10)), error=None
+            )
+        if tag == 20:
+            return monkey_preprocess.PreprocessResult(image=None, error="oom_align_medium")
+        return monkey_preprocess.PreprocessResult(image=None, error="timeout_transform_neural")
+
+    monkeypatch.setattr(monkey_preprocess, "preprocess_with_result", fake_preprocess_with_result)
+
+    img_ok = Image.new("RGB", (80, 80), (10, 10, 10))
+    img_err_align = Image.new("RGB", (80, 80), (20, 20, 20))
+    img_err_transform = Image.new("RGB", (80, 80), (30, 30, 30))
+    img_invalid = Image.new("RGB", (80, 80), (40, 40, 40))
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        f_ok = pool.submit(dewarp.align_page_result, img_ok, "high")
+        f_align_err = pool.submit(dewarp.align_page_result, img_err_align, "medium")
+        f_tr_err = pool.submit(dewarp.run_transform, img_err_transform, "monkeyocr")
+        f_invalid = pool.submit(
+            dewarp.run_transform, img_invalid, "perspective", perspective_points=[]
+        )
+
+        res_ok = f_ok.result(timeout=5.0)
+        res_align_err = f_align_err.result(timeout=5.0)
+        res_tr_err = f_tr_err.result(timeout=5.0)
+        res_invalid = f_invalid.result(timeout=5.0)
+
+    assert res_ok.actual_engine == "monkeyocr"
+    assert res_ok.error is None
+    assert res_ok.diagnostics["requested_level"] == "high"
+    assert "device" in res_ok.diagnostics
+    assert "monkeyocr_error" not in res_ok.diagnostics
+
+    assert res_align_err.actual_engine == "deskew"
+    assert res_align_err.error == "oom_align_medium"
+    assert res_align_err.diagnostics["requested_level"] == "medium"
+    assert res_align_err.diagnostics["monkeyocr_error"] == "oom_align_medium"
+    assert res_align_err.diagnostics["fallback"] == "deskew"
+
+    assert res_tr_err.actual_engine == "deskew"
+    assert res_tr_err.error == "timeout_transform_neural"
+    assert res_tr_err.warnings == ["neural_fallback_deskew"]
+    assert res_tr_err.diagnostics["requested_engine"] == "monkeyocr"
+    assert res_tr_err.diagnostics["monkeyocr_error"] == "timeout_transform_neural"
+    assert res_tr_err.diagnostics["fallback"] == "deskew"
+
+    assert res_invalid.actual_engine == "none"
+    assert res_invalid.error == "perspective_requires_four_points"
+    assert res_invalid.diagnostics["requested_engine"] == "perspective"
+    assert res_invalid.diagnostics["perspective_error"] == "perspective_requires_four_points"
+
+
+def test_monkey_preprocess_bounds_subprocess_concurrency_and_releases_on_error(monkeypatch):
+    """The neural semaphore bounds concurrent subprocesses and never leaks permits on failure."""
+    import subprocess
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.services import monkey_preprocess
+
+    assert monkey_preprocess._parse_concurrency(None) == 1  # noqa: SLF001
+    assert monkey_preprocess._parse_concurrency("") == 1  # noqa: SLF001
+    assert monkey_preprocess._parse_concurrency("0") == 1  # noqa: SLF001
+    assert monkey_preprocess._parse_concurrency("-3") == 1  # noqa: SLF001
+    assert monkey_preprocess._parse_concurrency("invalid") == 1  # noqa: SLF001
+    assert monkey_preprocess._parse_concurrency("2") == 2  # noqa: SLF001
+
+    monkeypatch.setattr(monkey_preprocess, "available", lambda: True)
+    monkeypatch.setattr(monkey_preprocess, "python_bin", lambda: Path("/usr/bin/python3"))
+    monkeypatch.setattr(monkey_preprocess, "_preprocess_semaphore", threading.BoundedSemaphore(1))
+
+    lock = threading.Lock()
+    active = 0
+    peak_active = 0
+
+    def fake_run(cmd, capture_output, text, timeout):
+        nonlocal active, peak_active
+        src = Path(cmd[-2])
+        dst = Path(cmd[-1])
+        with Image.open(src) as loaded:
+            tag = loaded.getpixel((0, 0))[0]
+        with lock:
+            active += 1
+            peak_active = max(peak_active, active)
+        try:
+            time.sleep(0.05)
+            if tag == 1:
+                raise subprocess.TimeoutExpired(cmd=cmd, timeout=timeout)
+            if tag == 2:
+                raise RuntimeError("boom")
+            Image.new("RGB", (32, 32), (tag, 128, 64)).save(dst, format="PNG")
+            return subprocess.CompletedProcess(cmd, 0, stdout="__PREPROCESS_DONE__\n", stderr="")
+        finally:
+            with lock:
+                active -= 1
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    img_timeout = Image.new("RGB", (32, 32), (1, 0, 0))
+    img_boom = Image.new("RGB", (32, 32), (2, 0, 0))
+    img_ok = Image.new("RGB", (32, 32), (3, 0, 0))
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        f_timeout = pool.submit(monkey_preprocess.preprocess_with_result, img_timeout, 1.0)
+        f_boom = pool.submit(monkey_preprocess.preprocess_with_result, img_boom, 1.0)
+        f_ok = pool.submit(monkey_preprocess.preprocess_with_result, img_ok, 1.0)
+        r_timeout = f_timeout.result(timeout=5.0)
+        r_boom = f_boom.result(timeout=5.0)
+        r_ok = f_ok.result(timeout=5.0)
+
+    assert peak_active == 1
+    assert r_timeout.image is None and r_timeout.error == "monkeyocr_preprocessor_timeout"
+    assert r_boom.image is None and r_boom.error == "RuntimeError: boom"
+    assert r_ok.image is not None and r_ok.error is None
+    assert r_ok.image.getpixel((0, 0)) == (3, 128, 64)
+
+    # Permit must be released after timeout/exception so a follow-up call succeeds.
+    followup = monkey_preprocess.preprocess_with_result(Image.new("RGB", (32, 32), (4, 0, 0)), 1.0)
+    assert followup.image is not None and followup.error is None
+    assert followup.image.getpixel((0, 0)) == (4, 128, 64)
 
 
 @pytest.mark.parametrize(
