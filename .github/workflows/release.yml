@@ -171,9 +171,9 @@ jobs:
             echo
             echo "Container: \`docker pull ghcr.io/nbadino/tabularium:${VERSION}\`."
             echo
-            echo "Upgrading? Back up first: \`tabularium backup\`. See [Upgrading and rollback](https://nbadino.github.io/tabularium/guide/upgrading/)."
+            echo "Upgrading? Back up first: \`tabularium backup\`. See [Upgrading and rollback](https://tabularium-ocr.org/guide/upgrading/)."
             echo
-            echo "Only Python 3.11–3.13 is required. See the [installation guide](https://nbadino.github.io/tabularium/guide/installation/)."
+            echo "Only Python 3.11–3.13 is required. See the [installation guide](https://tabularium-ocr.org/guide/installation/)."
           } >> notes.md
           cat notes.md
 

@@ -14,7 +14,7 @@ interface Token {
   last_used_at: string | null
 }
 
-const GUIDE = 'https://nbadino.github.io/tabularium/guide/api/'
+const GUIDE = 'https://tabularium-ocr.org/guide/api/'
 const DAYS = [30, 90, 365]
 const day = (iso: string) => new Date(iso).toLocaleDateString(getLocale())
 
