@@ -1206,7 +1206,7 @@ class _QwenHtmlNode:
     def __init__(self, tag: str, attrs: dict[str, str | None]):
         self.tag = tag
         self.attrs = attrs
-        self.children: list["_QwenHtmlNode | str"] = []
+        self.children: list[_QwenHtmlNode | str] = []
 
 
 class _QwenHtmlTree(HTMLParser):
