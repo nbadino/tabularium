@@ -8,6 +8,7 @@ Notable changes to Tabularium. The format follows
 
 ### Changed
 - The documentation lives at <https://tabularium-ocr.org/>; the old GitHub Pages address redirects there.
+- The documentation site has a new home page and look, matching the app's About page.
 
 ### Removed
 - **Unlimited-OCR v1 is gone, replaced by Unlimited-OCR-2.** The `unlimited-ocr` model
