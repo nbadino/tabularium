@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "36"
+SCHEMA_VERSION = "37"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -835,6 +835,15 @@ _MIGRATIONS: list[tuple[str, str]] = [
         """
         CREATE INDEX IF NOT EXISTS idx_blocks_page_drafts
             ON blocks(page_id, confirmed, prefill_source);
+    """,
+    ),
+    # FTS5 trigram index for project-wide literal find & replace prefiltering (`adapters/search.py`).
+    # Existing triggers on `blocks` and `tables` (v30) already queue writes into `search_dirty`.
+    (
+        "37",
+        """
+        CREATE VIRTUAL TABLE IF NOT EXISTS search_trigram USING fts5(raw_text, tokenize='trigram');
+        INSERT OR IGNORE INTO search_dirty(block_id) SELECT id FROM blocks;
     """,
     ),
 ]
