@@ -11,7 +11,6 @@ from typing import Any
 
 from ..adapters import collections as collectionstore
 from ..adapters import exports as exportstore
-from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
 from ..errors import AppError
 from . import export_formats, run_documents, searchable_pdf
@@ -49,9 +48,10 @@ def export_project(
 
     collection_out: dict[str, Any] | None = None
     collection_suffix = ""
+    collection_filter: int | str | None = None
     if collection is not None:
         if collection == "none":
-            wanted: int | None = None
+            collection_filter = "none"
             collection_out = {"id": None, "name": None}
             collection_suffix = "-unassigned"
         else:
@@ -61,21 +61,16 @@ def export_project(
             col_row = collectionstore.get(project_id, cid)
             if col_row is None:
                 raise AppError(404, "collection_not_found")
-            wanted = cid
+            collection_filter = cid
             collection_out = {"id": cid, "name": str(col_row["name"])}
             collection_suffix = f"-{_safe_stem(str(col_row['name']), f'collection-{cid}')}"
 
-    raw_data = exportstore.pages_with_blocks(project_id)
-    of_page = collectionstore.page_collections(project_id) if collection is not None else {}
-
-    items: list[dict[str, Any]] = []
-    for item in raw_data.values():
-        page = item["page"]
-        if collection is not None and of_page.get(int(page["id"])) != wanted:
-            continue
-        if approved_only and str(page.get("status") or "") not in {"approved", "exported"}:
-            continue
-        items.append(item)
+    raw_data = exportstore.pages_with_blocks(
+        project_id,
+        approved_only=approved_only,
+        collection_id=collection_filter,
+    )
+    items = list(raw_data.values())
 
     if not items:
         raise AppError(400, "export_no_pages")
@@ -144,7 +139,8 @@ def export_project(
         return run_documents.run_markdown(exported, grids), f"{stem}.md"
     if fmt == "csv":
         return _project_csv(project_id, exported_pages, grids), f"{stem}.csv"
-    return _project_pdf(exported_pages, grids, title=stem), f"{stem}.pdf"
+    page_rows = {int(item["page"]["id"]): item["page"] for item in items}
+    return _project_pdf(exported_pages, grids, page_rows, title=stem), f"{stem}.pdf"
 
 
 def _project_csv(
@@ -195,12 +191,13 @@ def _project_csv(
 def _project_pdf(
     pages: list[dict[str, Any]],
     grids: dict[int, dict[str, Any]],
+    page_rows: dict[int, dict[str, Any]],
     *,
     title: str,
 ):
     def page_inputs():
         for page in pages:
-            row = pagestore.get(int(page["page_id"]))
+            row = page_rows.get(int(page["page_id"]))
             image = None
             if row is not None:
                 try:

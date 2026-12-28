@@ -363,6 +363,7 @@ def compute_split(
     strategy: str = "page",
     approved_only: bool = False,
     page_filter: set[int] | None = None,
+    page_data: dict[int, dict] | None = None,
 ) -> tuple[set[int], set[int]]:
     """Deterministic split per page or editorial group.
 
@@ -370,7 +371,8 @@ def compute_split(
     file. The fallback to the page avoids blocking the import when the metadata is not filled in
     yet.
     """
-    page_data = collect_pages_with_blocks(project_id)
+    if page_data is None:
+        page_data = collect_pages_with_blocks(project_id)
     if page_filter is not None:
         page_data = {pid: data for pid, data in page_data.items() if pid in page_filter}
     protected_gold = gold_page_ids(project_id)
@@ -501,6 +503,7 @@ def build_datasets(
         split_strategy,
         approved_only=approved_only,
         page_filter=page_filter,
+        page_data=page_data,
     )
     page_ids = sorted(page_data)
 
