@@ -5,7 +5,7 @@
  * widening the box leaves them where they were as a fraction and therefore elsewhere on the ink: a
  * grid that looks saved but no longer is. So after a resize the new region is read again.
  */
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
 import { apiGet, apiPost, apiPut } from '../lib/api'
 import { describeError } from '../lib/errors'
@@ -127,24 +127,39 @@ export function useTableGrids({
     }
   }
 
+  const latestRef = useRef({ save, readAgain, ann })
+  latestRef.current = { save, readAgain, ann }
+
+  const stableSave = useCallback(
+    (serverId: number, grid: TableGrid) => latestRef.current.save(serverId, grid),
+    [],
+  )
+  const dismissRedetect = useCallback(() => setRedetect(null), [])
+  const redetectNow = useCallback((serverId: number) => {
+    setRedetect({ serverId, state: 'busy' })
+    void latestRef.current.readAgain(serverId, true)
+  }, [])
+  const moveBox = useCallback((id: string, points: { x: number; y: number }[]) => {
+    const curAnn = latestRef.current.ann
+    curAnn.updateBlockPoints(id, points)
+    const block = curAnn.blocks.find((b) => b.id === id)
+    if (!block || block.label !== 'Table' || !block.serverId) return
+    const serverId = block.serverId
+    setRedetect({ serverId, state: 'busy' })
+    clearTimeout(timers.current[serverId])
+    timers.current[serverId] = setTimeout(
+      () => void latestRef.current.readAgain(serverId),
+      REDETECT_AFTER_MS,
+    )
+  }, [])
+
   return {
-    save,
+    save: stableSave,
     redetect,
-    dismissRedetect: () => setRedetect(null),
+    dismissRedetect,
     /** Asked for by hand: it overwrites the verified cells too. */
-    redetectNow: (serverId: number) => {
-      setRedetect({ serverId, state: 'busy' })
-      void readAgain(serverId, true)
-    },
+    redetectNow,
     /** Resizing or moving a block; a table drags its grid along. */
-    moveBox: (id: string, points: { x: number; y: number }[]) => {
-      ann.updateBlockPoints(id, points)
-      const block = ann.blocks.find((b) => b.id === id)
-      if (!block || block.label !== 'Table' || !block.serverId) return
-      const serverId = block.serverId
-      setRedetect({ serverId, state: 'busy' })
-      clearTimeout(timers.current[serverId])
-      timers.current[serverId] = setTimeout(() => void readAgain(serverId), REDETECT_AFTER_MS)
-    },
+    moveBox,
   }
 }

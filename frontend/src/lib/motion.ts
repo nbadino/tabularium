@@ -45,7 +45,7 @@ export function useHeightTransition(ref: RefObject<HTMLElement | null>, shape: u
     }
     anim.onfinish = done
     anim.oncancel = done
-  })
+  }, [ref, shape])
 }
 
 /**
@@ -55,7 +55,7 @@ export function useHeightTransition(ref: RefObject<HTMLElement | null>, shape: u
  * (`relative`): `offsetTop` is thus measured from the list and not from what is above it — the
  * model's stream, which by growing would make every row "move" at every token.
  */
-export function useFlipList(ref: RefObject<HTMLElement | null>): void {
+export function useFlipList(ref: RefObject<HTMLElement | null>, orderKey: string): void {
   const tops = useRef(new Map<string, number>())
   useLayoutEffect(() => {
     const list = ref.current
@@ -74,5 +74,5 @@ export function useFlipList(ref: RefObject<HTMLElement | null>): void {
         })
     })
     tops.current = next
-  })
+  }, [ref, orderKey])
 }

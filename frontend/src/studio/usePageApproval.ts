@@ -2,7 +2,7 @@
  * Approving the page from the Studio: first save, because the server judges what it has, then the
  * same "page ready" check as the Archive.
  */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirm } from '../app/confirm'
 import { useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
@@ -162,5 +162,16 @@ export function usePageApproval({
     }
   }
 
-  return { approve, approving, approved: isApproved(page?.status) && stillReady !== false }
+  const approveRef = useRef(approve)
+  approveRef.current = approve
+  const stableApprove = useCallback(
+    (confirmDrafts = false) => approveRef.current(confirmDrafts),
+    [],
+  )
+
+  return {
+    approve: stableApprove,
+    approving,
+    approved: isApproved(page?.status) && stillReady !== false,
+  }
 }

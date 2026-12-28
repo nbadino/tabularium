@@ -9,7 +9,7 @@
  * control on the left keeps them on the right, with `justify-end` aligning them right on the next
  * row too.
  */
-import { useRef } from 'react'
+import { memo, useRef } from 'react'
 import {
   IconCheck,
   IconCompare,
@@ -85,7 +85,7 @@ export interface StudioToolbarProps {
   }
 }
 
-export default function StudioToolbar(p: StudioToolbarProps) {
+const StudioToolbar = memo(function StudioToolbar(p: StudioToolbarProps) {
   const { t } = useI18n()
   const { mode: shortcutMode } = useStudioShortcuts()
   const barRef = useRef<HTMLDivElement>(null)
@@ -322,7 +322,9 @@ export default function StudioToolbar(p: StudioToolbarProps) {
       </div>
     </div>
   )
-}
+})
+
+export default StudioToolbar
 
 /** Who else is on the page, and who is writing. */
 function Peers({ peers }: { peers: LiveParticipant[] }) {

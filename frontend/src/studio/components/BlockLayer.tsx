@@ -1,5 +1,5 @@
 import type Konva from 'konva'
-import { useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { Arrow, Label, Line, Rect, Tag, Text, Transformer } from 'react-konva'
 import { labelName } from '../../i18n/labelName'
 import { bboxPoints } from '../../lib/coords'
@@ -40,7 +40,7 @@ interface BlockLayerProps {
   onLineTransformEnd: (id: string) => void
 }
 
-export default function BlockLayer({
+const BlockLayer = memo(function BlockLayer({
   blocks,
   selectedId,
   selectedIds,
@@ -301,4 +301,6 @@ export default function BlockLayer({
       />
     </>
   )
-}
+})
+
+export default BlockLayer

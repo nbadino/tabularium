@@ -5,7 +5,7 @@
  * page, with the error. The URL always says where one is, so a refresh or a link reopen the same
  * point.
  */
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { apiGet } from '../lib/api'
@@ -292,29 +292,42 @@ export function useStudioNavigation({
   }, [pages, page, requestedPage, navBusy])
 
   // --- the page after this one ---------------------------------------------------
-  const index = page ? pages.findIndex((p) => p.id === page.id) : -1
-  const others = pages.filter((p) => p.id !== page?.id)
-  // A review goes through its run or its queue in order; otherwise one's own work first, then what is free.
-  const next =
-    reviewRun || open.queued
-      ? (pages[index + 1] ?? null)
-      : (others.find(isMine) ?? others.find(isFree) ?? null)
+  const index = useMemo(() => (page ? pages.findIndex((p) => p.id === page.id) : -1), [page, pages])
+  const next = useMemo(() => {
+    if (reviewRun || open.queued) return pages[index + 1] ?? null
+    const others = pages.filter((p) => p.id !== page?.id)
+    // A review goes through its run or its queue in order; otherwise one's own work first, then what is free.
+    return others.find(isMine) ?? others.find(isFree) ?? null
+  }, [reviewRun, open.queued, pages, index, page?.id])
+
+  const navActionsRef = useRef({ openProject, openPage, index, pages, next, navBusy })
+  navActionsRef.current = { openProject, openPage, index, pages, next, navBusy }
+
+  const stableOpenProject = useCallback(
+    (pid: number | '') => navActionsRef.current.openProject(pid),
+    [],
+  )
+  const stableOpenPage = useCallback((pid: number) => navActionsRef.current.openPage(pid), [])
+  const openNext = useCallback(() => {
+    const target = navActionsRef.current.next
+    if (target) void navActionsRef.current.openPage(target.id)
+  }, [])
+  const step = useCallback((delta: number) => {
+    const { index: curIndex, pages: curPages, navBusy: isBusy } = navActionsRef.current
+    const target = curIndex >= 0 ? curPages[curIndex + delta] : undefined
+    if (target && !isBusy) void navActionsRef.current.openPage(target.id)
+  }, [])
 
   return {
     projects,
     projectFixed: routeProjectId != null,
-    openProject,
-    openPage,
+    openProject: stableOpenProject,
+    openPage: stableOpenPage,
     /** Position of the open page in the list, or -1. */
     index,
     next,
-    openNext: () => {
-      if (next) void openPage(next.id)
-    },
+    openNext,
     /** The page before (-1) or after (1) in the list. */
-    step: (delta: number) => {
-      const target = index >= 0 ? pages[index + delta] : undefined
-      if (target && !navBusy) void openPage(target.id)
-    },
+    step,
   }
 }

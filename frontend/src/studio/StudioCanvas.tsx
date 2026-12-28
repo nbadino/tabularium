@@ -1,5 +1,5 @@
 import Konva from 'konva'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Group, Image as KonvaImage, Label, Layer, Line, Rect, Stage, Tag, Text } from 'react-konva'
 import useImage from 'use-image'
 import { IconCheck, IconPlus } from '../app/icons'
@@ -64,7 +64,7 @@ const MIN_SIZE = 3
 // Beyond this movement (px on the screen) a press is a drag.
 const CLICK_SLOP = 4
 
-export default function StudioCanvas({
+const StudioCanvas = memo(function StudioCanvas({
   interactive = true,
   imageUrl,
   imageNatural,
@@ -135,8 +135,10 @@ export default function StudioCanvas({
     setAnnouncement(message)
   }, [])
 
-  const effectiveSelectedIds =
-    selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
+  const effectiveSelectedIds = useMemo(
+    () => (selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []),
+    [selectedId, selectedIds],
+  )
   const selectedBlock = selectedId ? (blocks.find((b) => b.id === selectedId) ?? null) : null
 
   const findHoveredBlock = useCallback(
@@ -985,4 +987,6 @@ export default function StudioCanvas({
       </div>
     </div>
   )
-}
+})
+
+export default StudioCanvas
