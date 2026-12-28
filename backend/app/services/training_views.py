@@ -187,7 +187,7 @@ def build_view(
     if view in {"ms-swift-jsonl", "paddleformers-messages"}:
         return _messages_view(recipe, source_dir, destination_dir, families, prompts, images_prefix)
     if view == "llamafactory-sharegpt":
-        return _sharegpt_view(recipe, source_dir, destination_dir, families, prompts, images_prefix)
+        return _sharegpt_view(recipe, source_dir, destination_dir, families, prompts)
     raise ValueError(
         f"data view '{view}' unknown for '{recipe.adapter_id}': a recipe without a view cannot be "
         "run"
@@ -241,7 +241,6 @@ def _sharegpt_view(
     destination_dir: Path,
     families: list[str],
     prompts: dict[str, str],
-    images_prefix: str | None,
 ) -> DataView:
     result = DataView(
         view=recipe.data_view,
