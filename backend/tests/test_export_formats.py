@@ -546,22 +546,25 @@ def test_tei_xml_emits_header_facsimile_structure_and_overlapping_standoff_tags(
     assert pb.get("n") == "1"
     assert pb.get("facs") == "#facs_p10"
 
-    assert body.find("t:head", ns).text == "Codex Diplomaticus"
-    assert body.find("t:list/t:item", ns).text == "First item"
-    tbl = body.find("t:table", ns)
+    assert "ed" not in pb.attrib
+    assert body.find("t:div/*", ns).tag == f"{{{TEI_NS}}}head"
+    assert body.find("t:div/t:head", ns).text == "Codex Diplomaticus"
+    assert body.find("t:div/t:list/t:item", ns).text == "First item"
+    tbl = body.find("t:div/t:table", ns)
     assert tbl is not None
     rows = tbl.findall("t:row", ns)
     assert len(rows) == 2
     assert rows[0].get("role") == "label"
 
-    para = body.find("t:p", ns)
+    para = body.find("t:div/t:p", ns)
     assert para is not None
     assert para.find(".//t:unclear", ns) is not None
     assert para.find(".//t:abbr", ns).text == "Dni"
     assert para.find(".//t:expan", ns).text == "Domini"
     assert para.find(".//t:hi[@rend='superscript']", ns).text == "1450"
     assert para.find(".//t:del[@rend='strikethrough']", ns).text == "Second"
-    assert para.find(".//t:gap[@reason='torn']", ns).text == "line"
+    gap = para.find("t:seg[@type='gap']/t:gap[@reason='torn']", ns)
+    assert (gap.text, gap.tail) == (None, "line")
     assert para.find(".//t:lb", ns) is not None
 
 
@@ -743,13 +746,13 @@ def test_project_and_run_export_api_tei_docx_and_filters(tmp_path):
             tr = client.post(f"/api/blocks/{bid}/tags", json=tag_payload)
             assert tr.status_code == 201, tr.text
 
-        # 1. Project TEI-XML with page_ids, labels, and selected tag_types
+        # 1. Project TEI-XML with page_ids, exclude_labels, and selected tag_types
         r_tei = client.get(
             f"/api/projects/{pid}/export",
             params={
                 "format": "tei_xml",
                 "page_ids": str(p1_id),
-                "labels": "Text",
+                "exclude_labels": "Table",
                 "tag_mode": "selected",
                 "tag_types": "unclear,abbreviation",
             },
@@ -759,7 +762,7 @@ def test_project_and_run_export_api_tei_docx_and_filters(tmp_path):
         tei_root = ET.fromstring(r_tei.content)
         tns = {"t": TEI_NS}
         assert len(tei_root.findall("t:text/t:body/t:pb", tns)) == 1
-        assert tei_root.find("t:text/t:body/t:table", tns) is None  # Table excluded by labels=Text
+        assert tei_root.find(".//t:table", tns) is None  # Table excluded
         assert tei_root.find(".//t:unclear", tns) is not None
         assert tei_root.find(".//t:abbr", tns) is not None
         assert tei_root.find(".//t:del", tns) is None  # strikethrough excluded
@@ -770,7 +773,7 @@ def test_project_and_run_export_api_tei_docx_and_filters(tmp_path):
             params={
                 "format": "docx",
                 "page_ids": f"{p1_id},{p2_id}",
-                "labels": "Text,Table",
+                "exclude_labels": "Title",
                 "tag_mode": "none",
                 "page_breaks": "false",
                 "include_page_headers": "true",
@@ -836,7 +839,7 @@ def test_project_and_run_export_api_tei_docx_and_filters(tmp_path):
                 "format": "tei_xml",
                 "scope": "reviewed",
                 "page_ids": str(p1_id),
-                "labels": "Text",
+                "exclude_labels": "Table",
                 "tag_mode": "selected",
                 "tag_types": "unclear",
             },
@@ -903,3 +906,166 @@ def test_project_export_csv_headers_and_missing_image_pdf_fallback(tmp_path, mon
             f"searchable PDF: page {p1_id} has no readable image" in r.getMessage()
             for r in caplog.records
         )
+
+
+def test_excluding_a_label_keeps_classes_the_dialog_does_not_list(tmp_path):
+    from app.adapters import blocks as blockstore
+    from app.adapters import runs as runstore
+
+    with TestClient(app) as client:
+        pid, _p1_id, p2_id, _col_a_id = _seed_project(client, tmp_path)
+        with blockstore.writing() as writer:
+            for idx, label in enumerate(("Footnote", "Issue-date", "My class", "Formula"), 10):
+                writer.insert_block(
+                    p2_id,
+                    label=label,
+                    points=[[1, idx], [9, idx + 1]],
+                    content=f"Content of {label}",
+                    order_idx=idx,
+                    prefill_source=None,
+                    kind="rect",
+                )
+        run_id = runstore.create(
+            pid,
+            [p2_id],
+            engine="ocr",
+            mode="replace_drafts",
+            model_mode="native",
+            stop_policy="none",
+            owner_id=None,
+            model_name="ocr",
+            adapter_id="ocr",
+            provider="local",
+            endpoint=None,
+        )
+        for item in runstore.items_for_run(run_id):
+            runstore.mark_item(
+                item["id"],
+                "finished",
+                result_json=json.dumps({"summary": {"detected": 1}, "blocks": []}),
+                ended_at="t",
+            )
+        for path in (
+            f"/api/projects/{pid}/export",
+            f"/api/projects/{pid}/recognition-runs/{run_id}/export",
+        ):
+            for fmt in ("tei_xml", "text"):
+                r = client.get(path, params={"format": fmt, "exclude_labels": "Formula"})
+                assert r.status_code == 200, r.text
+                for label in ("Footnote", "Issue-date", "My class"):
+                    assert f"Content of {label}" in r.text, (path, fmt)
+                assert "Content of Formula" not in r.text
+
+
+def test_tei_and_docx_stay_readable_with_control_characters_in_the_text():
+    from app.services.docx_export import stream_docx
+    from app.services.export_formats import build_tei_xml
+
+    bad = "\x00\x01\x0b\x0c\x1f\ufffe\uffff"
+    items = [
+        {
+            "page": {"id": 1, "width": 10, "height": 10, "rel_path": f"f{bad}1.png"},
+            "blocks": [
+                {"id": 1, "label": "Text", "order_idx": 1, "content": f"{bad}ab{bad}cd"},
+                {"id": 2, "label": "Table", "order_idx": 2, "content": ""},
+            ],
+            "tables": {2: {"rows": 1, "cols": 1, "cells": [{"r": 0, "c": 0, "text": "x\x01y"}]}},
+            # Offsets count the characters that are dropped: the tag covers "ab".
+            "tags": {
+                1: [
+                    {
+                        "id": 1,
+                        "tag_type": "abbreviation",
+                        "start_offset": len(bad),
+                        "end_offset": len(bad) + 2,
+                        "attrs": {"expansion": f"alp{bad}ha"},
+                    }
+                ]
+            },
+        }
+    ]
+    root = ET.fromstring(build_tei_xml(items, title=f"T{bad}itle"))
+    ns = {"t": "http://www.tei-c.org/ns/1.0"}
+    assert root.find(".//t:abbr", ns).text == "ab"
+    assert root.find(".//t:expan", ns).text == "alpha"
+    assert root.find(".//t:cell", ns).text == "xy"
+    for line_breaks in (False, True):
+        raw = b"".join(stream_docx(items, title=f"T{bad}itle", line_breaks=line_breaks))
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            for name in zf.namelist():
+                ET.fromstring(zf.read(name))
+            assert "xy" in "".join(ET.fromstring(zf.read("word/document.xml")).itertext())
+
+
+def test_tei_mappings_of_alternative_readings_headings_and_formulas():
+    from app.services.export_formats import TEI_NS, build_tei_xml
+
+    labels = ("Text", "Title", "Text", "Formula", "Section-header")
+    items = [
+        {
+            "page": {"id": n, "width": 10, "height": 10, "rel_path": "my scan.png"},
+            "blocks": [
+                {"id": n * 10 + i, "label": label, "order_idx": i, "content": f"c{i}"}
+                for i, label in enumerate(labels)
+            ],
+            "tags": {
+                n * 10: [
+                    {
+                        "id": 1,
+                        "tag_type": "unclear",
+                        "start_offset": 0,
+                        "end_offset": 2,
+                        "attrs": {"alternative": "Smyth or Smithe"},
+                    }
+                ]
+            },
+        }
+        for n in (1, 2)
+    ]
+    root = ET.fromstring(build_tei_xml(items, title="T"))
+    ns = {"t": TEI_NS}
+    body = root.find("t:text/t:body", ns)
+    readings = body.findall("t:p/t:choice/t:unclear", ns)
+    assert [(r.text, r.attrib) for r in readings] == [("c0", {}), ("Smyth or Smithe", {})]
+    # Every heading starts its own division, also after a page break.
+    heads = root.findall(".//t:head", ns)
+    divs = body.findall("t:div", ns)
+    assert len(heads) == len(divs) == 4
+    assert [div[0] for div in divs] == heads
+    assert body.find("t:formula", ns) is None
+    assert len(body.findall(".//t:p/t:formula", ns)) == 2
+    assert [pb.attrib for pb in root.iter(f"{{{TEI_NS}}}pb")] == [
+        {"n": "1", "facs": "#facs_p1"},
+        {"n": "2", "facs": "#facs_p2"},
+    ]
+
+
+def test_docx_tables_are_separated_and_properties_follow_the_schema_order():
+    from app.services.docx_export import W_NS, _styles_xml, build_document_xml
+
+    def grid(text):
+        return {
+            "rows": 1,
+            "cols": 2,
+            "cells": [{"r": 0, "c": 0, "text": text}, {"r": 0, "c": 1, "text": "z"}],
+        }
+
+    items = [
+        {
+            "page": {"id": 1, "rel_path": "f.png"},
+            "blocks": [{"id": i, "label": "Table", "order_idx": i, "content": ""} for i in (1, 2)],
+            "tables": {1: grid("A"), 2: grid("B")},
+        }
+    ]
+    body = ET.fromstring(build_document_xml(items, include_page_headers=False))[0]
+    tags = [el.tag.removeprefix(f"{{{W_NS}}}") for el in body]
+    assert tags == ["tbl", "p", "tbl", "p", "sectPr"]
+    ns = {"w": W_NS}
+    for table in body.findall("w:tbl", ns):
+        assert [el.tag.removeprefix(f"{{{W_NS}}}") for el in table] == ["tblPr", "tblGrid", "tr"]
+        assert len(table.findall("w:tblGrid/w:gridCol", ns)) == 2
+
+    order = ["keepNext", "pBdr", "spacing", "ind", "outlineLvl"]
+    for ppr in ET.fromstring(_styles_xml()).iter(f"{{{W_NS}}}pPr"):
+        names = [el.tag.removeprefix(f"{{{W_NS}}}") for el in ppr]
+        assert names == sorted(names, key=order.index)

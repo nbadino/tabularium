@@ -174,8 +174,8 @@ it('exports TEI-XML with custom selected pages, filtered region labels, and sele
   const url = download.mock.calls[0][0] as string
   expect(url).toContain('format=tei_xml')
   expect(url).toContain('page_ids=1%2C2')
-  expect(url).toContain('labels=')
-  expect(url).not.toContain('Formula')
+  // Only what was unticked: footnotes, captions and custom classes stay in the export.
+  expect(new URLSearchParams(url.split('?')[1]).get('exclude_labels')).toBe('Formula')
   expect(url).toContain('tag_mode=selected')
   expect(url).toContain('tag_types=unclear%2Cabbreviation%2Cgap')
   click.mockRestore()

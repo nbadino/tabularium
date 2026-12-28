@@ -1002,7 +1002,8 @@ export const en: Dict = {
       alto_zip: 'ALTO XML',
       alto_zipHint: 'Per-page ALTO v4 XML with ordered blocks, table cells, and text lines.',
       tei_xml: 'TEI-XML',
-      tei_xmlHint: 'Scholarly TEI P5 edition with facsimile zones and inline tags.',
+      tei_xmlHint:
+        'TEI-based XML with facsimile zones and inline tags, not validated against the TEI schema.',
       docx: 'Word',
       docxHint: 'Editable Microsoft Word document with headings, tables, and formatted tags.',
       version: 'Which text',

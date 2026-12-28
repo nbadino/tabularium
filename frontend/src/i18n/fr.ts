@@ -1032,7 +1032,8 @@ export const fr: Dict = {
       alto_zipHint:
         'ALTO v4 XML par page avec blocs ordonnés, cellules de tableau et lignes de texte.',
       tei_xml: 'TEI-XML',
-      tei_xmlHint: 'Édition scientifique TEI P5 avec zones fac-similé et balises en ligne.',
+      tei_xmlHint:
+        'XML fondé sur la TEI avec zones fac-similé et balises en ligne, non validé avec le schéma TEI.',
       docx: 'Word',
       docxHint: 'Document Microsoft Word modifiable avec titres, tableaux et balises formatées.',
       version: 'Quel texte',

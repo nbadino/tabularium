@@ -19,6 +19,7 @@ from . import run_documents
 from .annotation_schema import from_records
 from .dataset_builder import _project_dir, collect_pages_with_blocks, parse_points
 from .standoff import TAG_TYPES, format_page_xml_custom
+from .table_series import _NOT_XML
 
 PAGE_NS = "http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15"
 ALTO_NS = "http://www.loc.gov/standards/alto/ns-v4#"
@@ -45,12 +46,13 @@ def parse_export_page_ids(raw: str | None) -> set[int] | None:
     return ids
 
 
-def parse_export_labels(raw: str | None) -> set[str] | None:
-    """Parse comma-separated region labels, or return None when omitted/empty."""
-    if raw is None:
-        return None
-    labels = {part.strip() for part in raw.split(",") if part.strip()}
-    return labels or None
+def parse_export_labels(raw: str | None) -> set[str]:
+    """Parse the comma-separated region labels to leave out of an export.
+
+    A list of exclusions, never of inclusions: a class the caller does not know about (a
+    custom one, a caption) stays in the export.
+    """
+    return {part.strip() for part in (raw or "").split(",") if part.strip()}
 
 
 def parse_export_tag_filter(
@@ -597,6 +599,13 @@ def _page_image_bytes(page: dict[str, Any]) -> tuple[bytes, str, str] | None:
     return buf.getvalue(), ".png", "image/png"
 
 
+def xml_document(root: Element) -> bytes:
+    """Serialize a document without the characters XML 1.0 cannot hold: one is enough to make
+    the whole file unreadable."""
+    xml = tostring(root, encoding="utf-8", xml_declaration=True).decode("utf-8")
+    return _NOT_XML.sub("", xml).encode("utf-8")
+
+
 def _append_xml_text(parent: Element, text: str) -> None:
     if not text:
         return
@@ -620,14 +629,19 @@ def _append_tei_text_with_lb(parent: Element, text: str) -> None:
 
 
 def _create_tei_tag_element(parent: Element, tag: dict[str, Any]) -> Element:
+    """Add the markup of one tag and return the element that takes the tagged text."""
     tag_type = str(tag.get("tag_type") or "")
     attrs = tag.get("attrs") if isinstance(tag.get("attrs"), dict) else {}
     if tag_type == "unclear":
         el_attrs: dict[str, str] = {}
         if attrs.get("reason"):
             el_attrs["reason"] = str(attrs["reason"])
-        if attrs.get("alternative"):
-            el_attrs["resp"] = str(attrs["alternative"])
+        alternative = str(attrs.get("alternative") or "").strip()
+        if alternative:
+            choice = SubElement(parent, "choice")
+            unclear = SubElement(choice, "unclear", el_attrs)
+            SubElement(choice, "unclear").text = alternative
+            return unclear
         return SubElement(parent, "unclear", el_attrs)
     if tag_type == "abbreviation":
         expansion = str(attrs.get("expansion") or "").strip()
@@ -641,7 +655,10 @@ def _create_tei_tag_element(parent: Element, tag: dict[str, Any]) -> Element:
         el_attrs = {}
         if attrs.get("reason"):
             el_attrs["reason"] = str(attrs["reason"])
-        return SubElement(parent, "gap", el_attrs)
+        # `gap` is empty in TEI: the text transcribed there follows it, inside the same `seg`.
+        seg = SubElement(parent, "seg", {"type": "gap"})
+        SubElement(seg, "gap", el_attrs)
+        return seg
     if tag_type == "strikethrough":
         return SubElement(parent, "del", {"rend": "strikethrough"})
     if tag_type == "superscript":
@@ -713,7 +730,10 @@ def build_tei_xml(
     allowed_tag_types: set[str] | None = None,
     now: str | None = None,
 ) -> bytes:
-    """Serialize exported pages, blocks, tables, and standoff tags into TEI P5 XML."""
+    """Serialize exported pages, blocks, tables, and standoff tags into TEI-XML.
+
+    The elements follow TEI P5, but the output is not validated against its schema.
+    """
     timestamp = now or datetime.now(UTC).replace(microsecond=0).isoformat()
     root = Element("TEI", {"xmlns": TEI_NS})
 
@@ -736,6 +756,8 @@ def build_tei_xml(
     facsimile = SubElement(root, "facsimile")
     text_el = SubElement(root, "text")
     body = SubElement(text_el, "body")
+    # TEI allows `head` only at the start of a division: every heading opens one.
+    container = body
 
     for page_order, item in enumerate(items, start=1):
         page = item["page"]
@@ -762,11 +784,7 @@ def build_tei_xml(
             {"url": rel_path, "width": f"{width}px", "height": f"{height}px"},
         )
 
-        SubElement(
-            body,
-            "pb",
-            {"n": str(page_order), "facs": f"#{surface_id}", "ed": rel_path},
-        )
+        SubElement(container, "pb", {"n": str(page_order), "facs": f"#{surface_id}"})
 
         tables_map = item.get("tables") or {}
         tags_map = item.get("tags") or {}
@@ -810,7 +828,7 @@ def build_tei_xml(
             if label == run_documents.TABLE:
                 table = run_documents.block_table(block, grid)
                 if table is not None:
-                    _append_tei_table(body, table, facs_attrs)
+                    _append_tei_table(container, table, facs_attrs)
                     continue
 
             content = str(block.get("content") or "")
@@ -821,26 +839,27 @@ def build_tei_xml(
             active_tags = filter_block_tags(raw_tags, allowed_tag_types)
 
             if label in run_documents.HEADING_1 or label in run_documents.HEADING_2:
-                el = SubElement(body, "head", {"type": label, **facs_attrs})
+                container = SubElement(body, "div")
+                el = SubElement(container, "head", {"type": label, **facs_attrs})
             elif label in run_documents.LIST_ITEM:
                 if open_list is None:
-                    open_list = SubElement(body, "list")
+                    open_list = SubElement(container, "list")
                 el = SubElement(open_list, "item", facs_attrs)
             elif label in {"Note", "Marginalia"}:
-                el = SubElement(body, "note", {"type": label, **facs_attrs})
+                el = SubElement(container, "note", {"type": label, **facs_attrs})
             elif label == "Page-header":
-                el = SubElement(body, "fw", {"type": "header", **facs_attrs})
+                el = SubElement(container, "fw", {"type": "header", **facs_attrs})
             elif label in run_documents.FORMULA:
-                el = SubElement(body, "formula", facs_attrs)
+                el = SubElement(SubElement(container, "p"), "formula", facs_attrs)
             else:
                 p_attrs = dict(facs_attrs)
                 if label and label != "Text":
                     p_attrs["rend"] = label
-                el = SubElement(body, "p", p_attrs)
+                el = SubElement(container, "p", p_attrs)
 
             _append_tei_inline(el, content, active_tags)
 
-    return tostring(root, encoding="utf-8", xml_declaration=True)
+    return xml_document(root)
 
 
 def stream_archival_zip(

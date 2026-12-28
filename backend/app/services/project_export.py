@@ -39,7 +39,7 @@ def export_project(
     include_mets: bool = True,
     include_images: bool = False,
     page_ids: str | None = None,
-    labels: str | None = None,
+    exclude_labels: str | None = None,
     tag_mode: str = "all",
     tag_types: str | None = None,
     page_breaks: bool = True,
@@ -53,7 +53,7 @@ def export_project(
 
     try:
         wanted_page_ids = export_formats.parse_export_page_ids(page_ids)
-        wanted_labels = export_formats.parse_export_labels(labels)
+        excluded_labels = export_formats.parse_export_labels(exclude_labels)
         allowed_tag_types = export_formats.parse_export_tag_filter(tag_mode, tag_types)
     except ValueError as exc:
         raise AppError(422, "export_invalid") from exc
@@ -94,8 +94,8 @@ def export_project(
         if wanted_page_ids is not None and pid not in wanted_page_ids:
             continue
         blocks = item["blocks"]
-        if wanted_labels is not None:
-            blocks = [b for b in blocks if str(b.get("label") or "") in wanted_labels]
+        if excluded_labels:
+            blocks = [b for b in blocks if str(b.get("label") or "") not in excluded_labels]
         kept_ids = {int(b["id"]) for b in blocks if b.get("id") is not None}
         tables = {bid: grid for bid, grid in (item.get("tables") or {}).items() if bid in kept_ids}
         tags = {

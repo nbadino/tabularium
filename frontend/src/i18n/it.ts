@@ -1024,7 +1024,8 @@ export const it = {
       alto_zipHint:
         'ALTO v4 XML per pagina con blocchi ordinati, celle di tabella e righe di testo.',
       tei_xml: 'TEI-XML',
-      tei_xmlHint: 'Edizione scientifica TEI P5 con zone facsimile e tag inline.',
+      tei_xmlHint:
+        'XML basato su TEI con zone facsimile e tag inline, non validato con lo schema TEI.',
       docx: 'Word',
       docxHint: 'Documento Microsoft Word modificabile con titoli, tabelle e tag formattati.',
       version: 'Quale testo',

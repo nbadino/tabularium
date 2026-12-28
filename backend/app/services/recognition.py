@@ -1241,7 +1241,7 @@ def export_document(
     include_mets: bool = True,
     include_images: bool = False,
     page_ids: str | None = None,
-    labels: str | None = None,
+    exclude_labels: str | None = None,
     tag_mode: str = "all",
     tag_types: str | None = None,
     page_breaks: bool = True,
@@ -1262,7 +1262,7 @@ def export_document(
         raise AppError(422, "export_invalid")
     try:
         wanted_page_ids = export_formats.parse_export_page_ids(page_ids)
-        wanted_labels = export_formats.parse_export_labels(labels)
+        excluded_labels = export_formats.parse_export_labels(exclude_labels)
         allowed_tag_types = export_formats.parse_export_tag_filter(tag_mode, tag_types)
     except ValueError as exc:
         raise AppError(422, "export_invalid") from exc
@@ -1272,10 +1272,10 @@ def export_document(
         exported["pages"] = [p for p in exported["pages"] if int(p["page_id"]) in wanted_page_ids]
         if not exported["pages"]:
             raise AppError(400, "export_no_pages")
-    if wanted_labels is not None:
+    if excluded_labels:
         for page in exported["pages"]:
             page["blocks"] = [
-                b for b in page["blocks"] if str(b.get("label") or "") in wanted_labels
+                b for b in page["blocks"] if str(b.get("label") or "") not in excluded_labels
             ]
 
     stem = run_documents.download_stem(exported)

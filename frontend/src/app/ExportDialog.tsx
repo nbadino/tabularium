@@ -181,7 +181,7 @@ export default function ExportDialog({
       appendExportFilterParams(query, {
         pageSelectionMode,
         selectedPageIds: matchingSelectedIds,
-        selectedLabels: EXPORT_REGION_LABELS.filter((l) => selectedLabels.has(l)),
+        excludedLabels: EXPORT_REGION_LABELS.filter((l) => !selectedLabels.has(l)),
         tagMode,
         selectedTagTypes: TAG_TYPES.filter((tt) => selectedTagTypes.has(tt)),
         isDocx,

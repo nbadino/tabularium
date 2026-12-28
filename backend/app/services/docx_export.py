@@ -29,6 +29,8 @@ DCTERMS_NS = "http://purl.org/dc/terms/"
 XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
 
 _ZIP_CHUNK_BYTES = 64 * 1024
+# Twentieths of a point between the margins of the A4 page declared in `w:sectPr`.
+_TEXT_WIDTH = 11906 - 2 * 1440
 
 
 def _content_types_xml() -> bytes:
@@ -124,7 +126,7 @@ def _core_props_xml(title: str, now: str) -> bytes:
     SubElement(root, "dc:creator").text = "Tabularium"
     created = SubElement(root, "dcterms:created", {"xsi:type": "dcterms:W3CDTF"})
     created.text = now
-    return tostring(root, encoding="utf-8", xml_declaration=True)
+    return export_formats.xml_document(root)
 
 
 def _styles_xml() -> bytes:
@@ -170,21 +172,21 @@ def _styles_xml() -> bytes:
     SubElement(lp, "w:name", {"w:val": "List Paragraph"})
     SubElement(lp, "w:basedOn", {"w:val": "Normal"})
     lp_ppr = SubElement(lp, "w:pPr")
-    SubElement(lp_ppr, "w:ind", {"w:left": "360", "w:hanging": "180"})
     SubElement(lp_ppr, "w:spacing", {"w:after": "60"})
+    SubElement(lp_ppr, "w:ind", {"w:left": "360", "w:hanging": "180"})
 
     # PageHeader (subtle page reference above each scan's blocks)
     ph = SubElement(root, "w:style", {"w:type": "paragraph", "w:styleId": "PageHeader"})
     SubElement(ph, "w:name", {"w:val": "Page Header"})
     SubElement(ph, "w:basedOn", {"w:val": "Normal"})
     ph_ppr = SubElement(ph, "w:pPr")
-    SubElement(ph_ppr, "w:spacing", {"w:before": "120", "w:after": "100"})
     ph_bdr = SubElement(ph_ppr, "w:pBdr")
     SubElement(
         ph_bdr,
         "w:bottom",
         {"w:val": "single", "w:sz": "4", "w:space": "4", "w:color": "D6D1C7"},
     )
+    SubElement(ph_ppr, "w:spacing", {"w:before": "120", "w:after": "100"})
     ph_rpr = SubElement(ph, "w:rPr")
     SubElement(ph_rpr, "w:color", {"w:val": "6B655E"})
     SubElement(ph_rpr, "w:sz", {"w:val": "18"})
@@ -337,6 +339,10 @@ def _append_table(body: Element, table: run_documents.TableRows) -> None:
             {"w:val": "single", "w:sz": "4", "w:space": "0", "w:color": "C8C2B8"},
         )
 
+    grid = SubElement(tbl, "w:tblGrid")
+    for _ in range(width):
+        SubElement(grid, "w:gridCol", {"w:w": str(_TEXT_WIDTH // width)})
+
     for r_idx, row in enumerate(table.rows):
         tr = SubElement(tbl, "w:tr")
         is_header = r_idx < table.header_rows
@@ -356,6 +362,9 @@ def _append_table(body: Element, table: run_documents.TableRows) -> None:
             p_el = SubElement(tc, "w:p")
             if cell_text:
                 _append_run_text(p_el, str(cell_text), line_breaks=True, bold=is_header)
+
+    # Word joins two tables that touch into one.
+    SubElement(body, "w:p")
 
 
 def build_document_xml(
@@ -437,7 +446,7 @@ def build_document_xml(
         "w:pgMar",
         {"w:top": "1440", "w:right": "1440", "w:bottom": "1440", "w:left": "1440"},
     )
-    return tostring(root, encoding="utf-8", xml_declaration=True)
+    return export_formats.xml_document(root)
 
 
 def stream_docx(

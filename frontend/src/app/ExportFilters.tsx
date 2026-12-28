@@ -26,7 +26,7 @@ export interface ExportPageOption {
 export interface ExportFilterParams {
   pageSelectionMode: 'all' | 'custom'
   selectedPageIds: number[]
-  selectedLabels: string[]
+  excludedLabels: string[]
   tagMode: TagMode
   selectedTagTypes: BlockTagType[]
   isDocx: boolean
@@ -39,11 +39,9 @@ export function appendExportFilterParams(query: URLSearchParams, state: ExportFi
   if (state.pageSelectionMode === 'custom' && state.selectedPageIds.length > 0) {
     query.set('page_ids', state.selectedPageIds.join(','))
   }
-  if (
-    state.selectedLabels.length > 0 &&
-    state.selectedLabels.length < EXPORT_REGION_LABELS.length
-  ) {
-    query.set('labels', state.selectedLabels.join(','))
+  // What is left out, not what is kept: the project has classes this list does not offer.
+  if (state.excludedLabels.length > 0) {
+    query.set('exclude_labels', state.excludedLabels.join(','))
   }
   if (state.tagMode !== 'all') {
     query.set('tag_mode', state.tagMode)
