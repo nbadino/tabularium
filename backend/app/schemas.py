@@ -1229,7 +1229,7 @@ class VirtualKeyboardIn(BaseModel):
     groups: list[VirtualKeyboardGroup] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
-    def _check_total_keys(self) -> "VirtualKeyboardIn":
+    def _check_total_keys(self) -> VirtualKeyboardIn:
         total = sum(len(g.keys) for g in self.groups)
         if total > VIRTUAL_KEYBOARD_MAX_KEYS:
             raise ValueError(

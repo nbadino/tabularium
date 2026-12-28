@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 import platform
 import sys
-from typing import Iterable
+from collections.abc import Iterable
 
 RUNTIME_VLLM = "vllm"
 RUNTIME_MLX = "mlx-vlm"

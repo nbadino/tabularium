@@ -2,7 +2,7 @@
 # One command, one truth. This is the "definition of done" in AGENTS.md.
 #
 #   scripts/check.sh          everything CI runs (backend, frontend, invariants)
-#   scripts/check.sh --fast   invariants only: seconds, run it before every commit
+#   scripts/check.sh --fast   invariants + Ruff + Biome + ShellCheck (needs frontend/node_modules; skips full pytest/frontend tests/build)
 #   scripts/check.sh --docs   strict MkDocs build (requires mkdocs + mkdocs-material)
 set -euo pipefail
 
@@ -50,7 +50,7 @@ step "surface invariants"
 (cd "$ROOT/backend" && "$PY" -m pytest tests/test_model_surface.py tests/test_model_specs.py -q)
 
 step "python lint & format (ruff)"
-(cd "$ROOT" && "$PY" -m ruff check backend scripts && "$PY" -m ruff format --check backend scripts)
+(cd "$ROOT" && "$PY" -m ruff check backend scripts clients && "$PY" -m ruff format --check backend scripts clients)
 
 if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
   echo "frontend/node_modules not found: run scripts/setup_frontend.sh" >&2
@@ -58,7 +58,7 @@ if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
 fi
 
 step "frontend lint & format (biome)"
-(cd "$ROOT/frontend" && npm run --silent lint && npm run --silent format:check)
+(cd "$ROOT/frontend" && npm run --silent check)
 
 if command -v shellcheck >/dev/null 2>&1; then
   SHELLCHECK="$(command -v shellcheck)"
