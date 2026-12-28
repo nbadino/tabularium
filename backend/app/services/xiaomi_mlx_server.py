@@ -49,9 +49,10 @@ import threading
 import time
 import uuid
 from collections import OrderedDict, deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 BASE_XIAOMI_REPO = "xiaomi-research/Xiaomi-OCR-0"
 # Matches `XIAOMI_IMAGE_MAX_TOKENS = 4096` of 32x32 px in `models/xiaomi_ocr.py`.

@@ -13,9 +13,10 @@ import os
 import shlex
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import Protocol
 
 from .artifacts import verify_manifest
 
@@ -332,10 +333,10 @@ class SshExecutor:
             on_line(raw.decode("utf-8", "replace").strip())
         return proc.wait()
 
-    def recover(self, recipe: TrainingRecipe, log_file: Path, remote_pid: int) -> "RemoteProcess":
+    def recover(self, recipe: TrainingRecipe, log_file: Path, remote_pid: int) -> RemoteProcess:
         return RemoteProcess(self, recipe, log_file, int(remote_pid))
 
-    def launch(self, recipe: TrainingRecipe, log_file: Path) -> "RemoteProcess":
+    def launch(self, recipe: TrainingRecipe, log_file: Path) -> RemoteProcess:
         log_file.parent.mkdir(parents=True, exist_ok=True)
         with log_file.open("ab") as stream:
             stream.write(f">> sync {self._target()}:{self._remote_dir(recipe)}\n".encode())

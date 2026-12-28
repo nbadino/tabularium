@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from .. import config
@@ -35,7 +35,7 @@ def _parse_utc(value: str | None) -> datetime | None:
     text = value.strip()
     for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f"):
         try:
-            return datetime.strptime(text.rstrip("Z"), fmt).replace(tzinfo=timezone.utc)
+            return datetime.strptime(text.rstrip("Z"), fmt).replace(tzinfo=UTC)
         except ValueError:
             continue
     return None
@@ -133,7 +133,7 @@ def record_snapshot(
     before_latest = recent[1] if len(recent) > 1 else None
 
     window = max(0, int(config.REVISION_COALESCE_SECONDS))
-    current_utc = now or datetime.now(timezone.utc)
+    current_utc = now or datetime.now(UTC)
     can_coalesce = False
     if (
         trigger in COALESCEABLE_TRIGGERS

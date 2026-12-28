@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from app import config
@@ -102,7 +102,7 @@ def test_an_expired_revoked_or_disabled_token_is_refused():
     client = _client()
     ok = lambda t: client.get("/api/projects", headers=_bearer(t)).status_code  # noqa: E731
     assert ok(made["token"]) == 200
-    past = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+    past = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
     with connect() as conn:
         conn.execute("UPDATE api_tokens SET expires_at=?", (past,))
     assert ok(made["token"]) == 401
