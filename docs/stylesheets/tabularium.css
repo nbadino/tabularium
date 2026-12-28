@@ -407,6 +407,10 @@ body {
   border-color: var(--tb-ink);
 }
 
+body:has(.tb-home) .md-top {
+  display: none;
+}
+
 .md-footer {
   background: var(--tb-ink);
   color: var(--tb-rule-strong);
@@ -596,9 +600,9 @@ body:has(.tb-home) .md-footer {
   display: grid;
   justify-items: center;
   align-content: space-between;
-  gap: clamp(24px, 4.5vh, 48px);
-  min-height: min(calc(100vh - 98px), 840px);
-  padding: 16px 20px 64px;
+  gap: clamp(16px, 3vh, 36px);
+  min-height: min(calc(100vh - 98px), 740px);
+  padding: 12px 20px 36px;
   background: var(--tb-table);
   text-align: center;
 }
@@ -657,7 +661,7 @@ body:has(.tb-home) .md-footer {
 }
 
 .tb-mark svg {
-  width: clamp(190px, 28vw, 300px);
+  width: clamp(150px, min(24vw, 28vh), 250px);
   height: auto;
   overflow: visible;
   fill: var(--tb-ink);
@@ -694,7 +698,7 @@ body:has(.tb-home) .md-footer {
   flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
-  margin-top: 28px;
+  margin-top: 22px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -941,7 +945,7 @@ body:has(.tb-home) .md-footer {
 }
 
 .tb-sheet > div {
-  min-width: 720px;
+  min-width: 780px;
   max-width: 1000px;
   margin-inline: auto;
 }
@@ -1008,14 +1012,15 @@ body:has(.tb-home) .md-footer {
 }
 
 .tb-sheet input {
+  box-sizing: border-box;
   width: 100%;
   height: 42px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 0;
   background: none;
   color: inherit;
   font-family: var(--tb-font-ui);
-  font-size: 15px;
+  font-size: 14.5px;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
