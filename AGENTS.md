@@ -105,14 +105,14 @@ more, the content belongs in the spec.
 ```bash
 pre-commit install          # once per checkout: runs Ruff, Biome, and hygiene hooks on commit
 scripts/check.sh            # everything CI runs, one command
-scripts/check.sh --fast     # invariants + lint/format: seconds, run it before every commit
+scripts/check.sh --fast     # invariants + Ruff + Biome (requires frontend/node_modules; skips full pytest)
 scripts/check.sh --docs     # strict MkDocs build (optional; requires mkdocs-material)
 ```
 
-What `check.sh` runs: model surface invariants, Ruff (`ruff check backend scripts` +
-`ruff format --check backend scripts`), Biome (`npm run lint` + `npm run format:check`
-in `frontend/`), and (unless `--fast`) backend pytest, frontend typecheck + Vitest, and
-the production build. Use `--docs` to run `mkdocs build --strict` locally when changing
+What `check.sh` runs: model surface invariants, Ruff (`ruff check backend scripts clients` +
+`ruff format --check backend scripts clients`), Biome (`npm run check` in `frontend/`,
+requiring `frontend/node_modules`), and (unless `--fast`) full backend pytest, frontend
+typecheck + Vitest, and the production build. Use `--docs` to run `mkdocs build --strict` locally when changing
 documentation or `mkdocs.yml`. Pull requests and `main` pushes run the Linux CI suite in
 `.github/workflows/ci.yml` (including POSIX launcher `bash -n` checks); documentation
 pull requests also run strict MkDocs builds in `.github/workflows/docs.yml` without

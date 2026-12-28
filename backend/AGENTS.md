@@ -10,5 +10,7 @@ The root [`AGENTS.md`](../AGENTS.md) is the contract; this file adds only what i
   If it does, use it; if it does not, add the function there, not a `connect()` here.
 - **A model is one file**: `app/models/<id>.py`. See `app/models/base.py` for the four
   required surfaces and `scripts/surfaces.py --check` for the proof.
-- **Run** `python -m pytest tests -q` from this directory (or `../scripts/check.sh --fast`).
+- **Run** `python -m pytest tests -q` from this directory for full backend tests (use
+  `../scripts/check.sh --fast` for invariants + Ruff + Biome, which requires
+  `frontend/node_modules` and skips full backend `pytest`).
 - **Never** add a migration without a test in `tests/test_db_migrations.py`.

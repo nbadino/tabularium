@@ -3,7 +3,7 @@ pytest>=9.2.0,<10
 # Undefined-name guard (tests/test_static.py): refactors left NameErrors behind.
 pyflakes>=4.1.0,<5
 # Python linter, formatter, and git hook runner.
-ruff>=0.17.0,<1
+ruff==0.17.8
 pre-commit>=4.7.0,<5
 # Starlette 1.6 uses the compatible fork httpx2 for TestClient.
 httpx2>=2.16.0,<3
