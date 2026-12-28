@@ -48,9 +48,7 @@ def test_the_detector_recipe_is_declared_and_runnable():
 def test_the_view_is_a_paddlex_layout_dataset(tmp_path):
     _snapshot(990, tmp_path)
     run = tmp_path / "run" / "dataset"
-    train, val = trainer.prepare_training_files(
-        990, run, adapter_id=detector.DETECTOR_ID, train_type="full"
-    )
+    train, val = trainer.prepare_training_files(990, run, adapter_id=detector.DETECTOR_ID)
     assert train == run / "annotations" / "instance_train.json"
     assert val == run / "annotations" / "instance_val.json"
     coco = json.loads(train.read_text(encoding="utf-8"))
@@ -70,9 +68,7 @@ def test_the_view_is_a_paddlex_layout_dataset(tmp_path):
 def test_a_label_without_category_stops_the_view(tmp_path):
     _snapshot(991, tmp_path, labels=("Title", "Marginalia"))
     with pytest.raises(ValueError, match="Marginalia"):
-        trainer.prepare_training_files(
-            991, tmp_path / "run", adapter_id=detector.DETECTOR_ID, train_type="full"
-        )
+        trainer.prepare_training_files(991, tmp_path / "run", adapter_id=detector.DETECTOR_ID)
 
 
 def test_the_script_runs_the_vendor_modes_and_keeps_both_evaluations(tmp_path):
