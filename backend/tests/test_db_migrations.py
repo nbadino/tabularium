@@ -533,3 +533,47 @@ def test_db_at_36_gets_search_trigram_and_backfills_existing_blocks():
         row["block_id"]
         for row in searchstore.candidates_for_replace(pid, include_tables=True, find="Dunkirh")
     ] == [table_block]
+
+
+def test_db_at_37_gets_sort_order_without_changing_any_order():
+    """Migration 38 adds pages.sort_order as NULL: no project was reordered yet."""
+    with _fresh_conn() as conn:
+        db.init_db()
+        conn.execute("DROP INDEX IF EXISTS idx_pages_project_sort")
+        conn.execute("ALTER TABLE pages DROP COLUMN sort_order")
+        conn.execute("UPDATE meta SET value='37' WHERE key='schema_version'")
+        conn.execute("INSERT INTO projects (name, root_dir) VALUES ('p1', '/tmp/p1')")
+        conn.execute("INSERT INTO projects (name, root_dir) VALUES ('p2', '/tmp/p2')")
+        # Project 1: out-of-order inserts + a trashed row (should remain NULL)
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path) VALUES (1, 'b.png', '/tmp/p1/b.png')"
+        )
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path) VALUES (1, 'a.png', '/tmp/p1/a.png')"
+        )
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path, deleted_at) "
+            "VALUES (1, 'c.png', '/tmp/p1/c.png', '2026-01-01T00:00:00+00:00')"
+        )
+        # Project 2: PDF pages
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path, source_kind, pdf_page) "
+            "VALUES (2, 'doc.pdf', '/tmp/p2/doc.pdf', 'pdf', 1)"
+        )
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path, source_kind, pdf_page) "
+            "VALUES (2, 'doc.pdf', '/tmp/p2/doc.pdf', 'pdf', 0)"
+        )
+        conn.commit()
+
+    db.init_db()
+
+    with db.connect() as conn:
+        assert _version(conn) == db.SCHEMA_VERSION
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(pages)")}
+        assert "sort_order" in cols
+        indexes = {r["name"] for r in conn.execute("PRAGMA index_list(pages)")}
+        assert "idx_pages_project_sort" in indexes
+
+        orders = conn.execute("SELECT sort_order FROM pages").fetchall()
+        assert [r["sort_order"] for r in orders] == [None] * 5

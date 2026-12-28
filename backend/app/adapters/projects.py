@@ -268,7 +268,8 @@ def workflow_stats(project_id: int) -> tuple[dict[str, int], dict[str, Any] | No
             "COUNT(b.id) AS blocks FROM pages p LEFT JOIN blocks b ON b.page_id=p.id "
             "WHERE p.project_id=? AND p.deleted_at IS NULL AND p.status != 'missing' GROUP BY p.id "
             "ORDER BY CASE p.status WHEN 'new' THEN 0 WHEN 'annotated' THEN 1 "
-            "WHEN 'qa' THEN 2 WHEN 'review' THEN 3 ELSE 4 END, p.rel_path LIMIT 1",
+            "WHEN 'qa' THEN 2 WHEN 'review' THEN 3 ELSE 4 END, "
+            "COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, p.id LIMIT 1",
             (project_id,),
         ).fetchone()
     return (
@@ -304,7 +305,7 @@ def annotation_queue(project_id: int, limit: int) -> list[dict[str, Any]]:
             "WHERE p.project_id=? AND p.deleted_at IS NULL AND p.status != 'missing' "
             "GROUP BY p.id ORDER BY CASE p.status WHEN 'new' THEN 0 WHEN 'annotated' THEN 1 "
             "WHEN 'qa' THEN 2 WHEN 'review' THEN 3 ELSE 4 END, unconfirmed DESC, "
-            "p.rel_path LIMIT ?",
+            "COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, p.id LIMIT ?",
             (project_id, limit),
         ).fetchall()
     return [dict(row) for row in rows]

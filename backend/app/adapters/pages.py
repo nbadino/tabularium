@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import zlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from typing import Any
 
@@ -60,7 +60,15 @@ _LIST_COLUMNS = ", ".join(
         "annotation_revision",
         "created_at",
         "collection_id",
+        "sort_order",
     )
+)
+
+_ORDER_BY_PAGE = "COALESCE(sort_order, 2147483647), rel_path, pdf_page, id"
+_ORDER_BY_MP = "COALESCE(mp.sort_order, 2147483647), mp.rel_path, mp.pdf_page, mp.id"
+_ORDER_BY_P = "COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, p.id"
+_NEXT_SORT_ORDER_SQL = (
+    "(SELECT MAX(sort_order) + 1 FROM pages WHERE project_id=? AND deleted_at IS NULL)"
 )
 
 
@@ -69,7 +77,7 @@ def _list_for_project_sql(where: str, newer: str) -> str:
     return (
         "WITH matched_pages AS MATERIALIZED ("
         f"SELECT {_LIST_COLUMNS} FROM pages WHERE {where}{newer} "
-        "ORDER BY rel_path, pdf_page LIMIT ?"
+        f"ORDER BY {_ORDER_BY_PAGE} LIMIT ?"
         ") "
         "SELECT mp.*, COALESCE(b.blocks, 0) AS blocks, COALESCE(b.drafts, 0) AS drafts "
         "FROM matched_pages mp "
@@ -78,7 +86,7 @@ def _list_for_project_sql(where: str, newer: str) -> str:
         "SUM(CASE WHEN confirmed=0 AND prefill_source IS NOT NULL THEN 1 ELSE 0 END) AS drafts "
         "FROM blocks WHERE page_id IN (SELECT id FROM matched_pages) GROUP BY page_id"
         ") b ON b.page_id = mp.id "
-        "ORDER BY mp.rel_path, mp.pdf_page"
+        f"ORDER BY {_ORDER_BY_MP}"
     )
 
 
@@ -203,7 +211,7 @@ def project_tables(project_id: int, *, verified_only: bool = False) -> Iterator[
             "p.pdf_page, p.page_no, p.issue_date FROM tables t JOIN blocks b ON b.id = t.block_id "
             "JOIN pages p ON p.id = b.page_id WHERE p.project_id = ? AND p.deleted_at IS NULL AND p.status != 'missing' "
             "AND (b.confirmed = 1 OR (? = 0 AND p.status NOT IN ('approved', 'exported'))) "
-            "ORDER BY p.rel_path, p.pdf_page, p.id, b.order_idx, b.id",
+            f"ORDER BY {_ORDER_BY_P}, b.order_idx, b.id",
             (project_id, int(verified_only)),
         ):
             yield dict(row)
@@ -262,7 +270,7 @@ def all_for_project(project_id: int) -> list[dict[str, Any]]:
     """Every active page of a project, in reading order."""
     with connect() as conn:
         rows = conn.execute(
-            "SELECT * FROM pages WHERE project_id=? AND deleted_at IS NULL ORDER BY rel_path, pdf_page",
+            f"SELECT * FROM pages WHERE project_id=? AND deleted_at IS NULL ORDER BY {_ORDER_BY_PAGE}",
             (project_id,),
         ).fetchall()
     return [dict(row) for row in rows]
@@ -315,8 +323,8 @@ def insert_image_page(
     cursor = conn.execute(
         "INSERT OR IGNORE INTO pages "
         "(project_id, rel_path, abs_path, source_kind, width, height, "
-        "issue_no, page_no, page_type, meta_json, collection_id, content_sha256, file_size) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "issue_no, page_no, page_type, meta_json, collection_id, content_sha256, file_size, sort_order) "
+        f"VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,{_NEXT_SORT_ORDER_SQL})",
         (
             project_id,
             rel_path,
@@ -331,6 +339,7 @@ def insert_image_page(
             collection_id,
             content_sha256,
             file_size,
+            project_id,
         ),
     )
     if cursor.rowcount == 0:
@@ -347,7 +356,7 @@ def sources(project_id: int, page_ids: set[int]) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(
             "SELECT id, rel_path, pdf_page, page_no, issue_date, status, width, height, content_sha256, meta_json "
-            "FROM pages WHERE project_id=? AND deleted_at IS NULL ORDER BY rel_path, pdf_page, id",
+            f"FROM pages WHERE project_id=? AND deleted_at IS NULL ORDER BY {_ORDER_BY_PAGE}",
             (project_id,),
         )
         return [dict(row) for row in rows if row["id"] in page_ids]
@@ -388,8 +397,8 @@ def insert_pdf_page(
     cursor = conn.execute(
         "INSERT OR IGNORE INTO pages "
         "(project_id, rel_path, abs_path, source_kind, pdf_page, width, height, "
-        "issue_no, page_no, page_type, meta_json, collection_id, content_sha256, file_size) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "issue_no, page_no, page_type, meta_json, collection_id, content_sha256, file_size, sort_order) "
+        f"VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,{_NEXT_SORT_ORDER_SQL})",
         (
             project_id,
             rel_path,
@@ -405,6 +414,7 @@ def insert_pdf_page(
             collection_id,
             content_sha256,
             file_size,
+            project_id,
         ),
     )
     if cursor.rowcount == 0:
@@ -558,7 +568,7 @@ def set_status(page_id: int, status: str, conn) -> None:
 
 def ids_of_project(project_id: int, conn) -> list[int]:
     rows = conn.execute(
-        "SELECT id FROM pages WHERE project_id=? AND deleted_at IS NULL AND status != 'missing' ORDER BY id",
+        f"SELECT id FROM pages WHERE project_id=? AND deleted_at IS NULL AND status != 'missing' ORDER BY {_ORDER_BY_PAGE}",
         (project_id,),
     ).fetchall()
     return [int(row["id"]) for row in rows]
@@ -602,7 +612,7 @@ def active_with_block_counts(project_id: int) -> list[dict[str, Any]]:
             "  FROM blocks GROUP BY page_id"
             ") b ON b.page_id = p.id "
             "WHERE p.project_id=? AND p.deleted_at IS NULL AND p.status != 'missing' "
-            "ORDER BY p.rel_path, p.pdf_page, p.id",
+            f"ORDER BY {_ORDER_BY_P}",
             (project_id,),
         ).fetchall()
     return [dict(row) for row in rows]
@@ -695,6 +705,17 @@ def restore_rows(conn, project_id: int, page_ids: list[int]) -> list[int]:
         f"UPDATE pages SET deleted_at=NULL, deleted_by=NULL WHERE project_id=? AND id IN ({found_marks})",
         (project_id, *found_ids),
     )
+    missing_order = conn.execute(
+        f"SELECT id FROM pages WHERE project_id=? AND id IN ({found_marks}) AND sort_order IS NULL "
+        f"ORDER BY {_ORDER_BY_PAGE}",
+        (project_id, *found_ids),
+    ).fetchall()
+    next_order = _next_sort_order(conn, project_id)
+    if missing_order and next_order is not None:
+        conn.executemany(
+            "UPDATE pages SET sort_order=? WHERE id=? AND project_id=?",
+            [(next_order + idx, int(r["id"]), project_id) for idx, r in enumerate(missing_order)],
+        )
     return found_ids
 
 
@@ -728,3 +749,38 @@ def expired_trashed_pages(conn, cutoff_iso: str) -> list[dict[str, Any]]:
         (cutoff_iso,),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def _next_sort_order(conn, project_id: int) -> int | None:
+    """The place after the last page, or `None` while the project has no manual order."""
+    row = conn.execute(
+        "SELECT MAX(sort_order) + 1 FROM pages WHERE project_id=? AND deleted_at IS NULL",
+        (project_id,),
+    ).fetchone()
+    return row[0]
+
+
+def reorder_in_transaction(
+    project_id: int,
+    compute_order: Callable[[list[dict[str, Any]]], list[int]],
+) -> list[dict[str, int]]:
+    """Atomically read active pages, compute their new order, and re-index `sort_order` 1..N."""
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        rows = [
+            dict(row)
+            for row in conn.execute(
+                "SELECT id, rel_path, pdf_page, sort_order FROM pages "
+                f"WHERE project_id=? AND deleted_at IS NULL AND status != 'missing' "
+                f"ORDER BY {_ORDER_BY_PAGE}",
+                (project_id,),
+            ).fetchall()
+        ]
+        new_ids = compute_order(rows)
+        if new_ids:
+            conn.executemany(
+                "UPDATE pages SET sort_order=? WHERE id=? AND project_id=?",
+                [(idx + 1, pid, project_id) for idx, pid in enumerate(new_ids)],
+            )
+        conn.commit()
+    return [{"id": pid, "sort_order": idx + 1} for idx, pid in enumerate(new_ids)]

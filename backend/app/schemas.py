@@ -270,6 +270,7 @@ class PageOut(BaseModel):
     created_at: str
     # `None` is the declared state "no collection" (docs/COLLECTIONS.md).
     collection_id: int | None = None
+    sort_order: int | None = None
     # How much the page contains: `status` only says what a person did with it, and a page
     # recognised but not reviewed yet stays `new`. Without these two numbers no list could say
     # which pages have drafts to verify.
@@ -297,6 +298,24 @@ class PageList(BaseModel):
     items: list[PageListItem]
     # Pages matching the filters, beyond `limit` too: a truncated list must be able to say so.
     total: int = 0
+
+
+class PageReorderIn(BaseModel):
+    page_ids: list[int] = Field(default_factory=list, max_length=100_000)
+    target_position: int | None = Field(default=None, ge=1)
+    before_page_id: int | None = None
+    after_page_id: int | None = None
+    reset_to_filename: bool = False
+
+
+class PageOrderItem(BaseModel):
+    id: int
+    sort_order: int
+
+
+class PageReorderOut(BaseModel):
+    items: list[PageOrderItem]
+    updated: int
 
 
 class PageSums(BaseModel):

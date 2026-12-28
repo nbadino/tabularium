@@ -2016,6 +2016,35 @@ export const fr: Dict = {
     typeNameHint: 'Il doit correspondre exactement à «{name}».',
   },
 
+  reorder: {
+    moveToPosition: 'Déplacer à la position…',
+    moveToPositionFor: 'Déplacer {page} à la position',
+    dialogTitle: {
+      one: 'Déplacer 1 page à la position',
+      other: 'Déplacer {count} pages à la position',
+    },
+    currentPosition: 'Position actuelle : #{position}',
+    targetPosition: 'Position cible',
+    rangeHint: '1 à {max}',
+    submit: { one: 'Déplacer la page', other: 'Déplacer les pages' },
+    moved: {
+      one: '1 page déplacée à la position #{position}.',
+      other: '{count} pages déplacées à la position #{position}.',
+    },
+    reordered: {
+      one: '1 page réordonnée.',
+      other: '{count} pages réordonnées.',
+    },
+    dragDisabledFiltered:
+      'Effacez les filtres de statut et de recherche pour glisser-déposer les vignettes. Vous pouvez toujours utiliser Déplacer à la position par position globale.',
+    resetToFilename: 'Réinitialiser par nom de fichier',
+    resetConfirm: 'L’ordre manuel des pages sera perdu. Continuer ?',
+    resetAccept: 'Réinitialiser',
+    resetDone: 'Ordre des pages réinitialisé par nom de fichier.',
+    colPosition: '#',
+    positionLabel: 'Position #{position}',
+  },
+
   collections: {
     none: 'Sans collection',
     title: 'Collections',
@@ -4858,6 +4887,7 @@ export const fr: Dict = {
       page_not_found: 'page introuvable',
       page_not_found_in_project: 'page introuvable dans le projet',
       page_not_in_project: 'page {id} absente du projet',
+      page_reorder_invalid: 'indiquez une position cible ou une page de référence pour réordonner',
       page_not_ready: 'page non prête',
       pages_in_active_run:
         "la reconnaissance n°{run} traite déjà ces pages : attendez qu'elle se termine, ou annulez-la, avant d'en lancer une autre.",

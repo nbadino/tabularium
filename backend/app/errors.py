@@ -178,6 +178,7 @@ ERROR_CODES: frozenset[str] = frozenset(
         "page_not_found_in_project",
         "page_not_in_project",
         "page_not_ready",
+        "page_reorder_invalid",
         "pages_in_active_run",
         "pages_not_in_project",
         "password_short",

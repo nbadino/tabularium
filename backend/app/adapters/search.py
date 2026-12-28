@@ -143,7 +143,8 @@ def find(
             "SELECT b.id AS block_id, b.page_id, b.label, b.points, b.content, b.confirmed, "
             "b.prefill_source, t.grid_json, "
             f"p.rel_path, p.pdf_page, p.page_no, p.status, p.width, p.height {from_where} "
-            "ORDER BY p.rel_path, p.pdf_page, p.id, b.order_idx, b.id LIMIT ? OFFSET ?",
+            "ORDER BY COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, p.id, "
+            "b.order_idx, b.id LIMIT ? OFFSET ?",
             [*params, limit, offset],
         ).fetchall()
     items = []
@@ -206,7 +207,7 @@ def _candidates_for_replace_query(
         "p.rel_path, p.pdf_page, p.page_no, p.status, p.width, p.height, p.annotation_revision "
         f"{from_clause}"
         f"WHERE {' AND '.join(clauses)} "
-        "ORDER BY p.rel_path, p.pdf_page, p.id, b.order_idx, b.id"
+        "ORDER BY COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, p.id, b.order_idx, b.id"
     )
     return sql, params
 

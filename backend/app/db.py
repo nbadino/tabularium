@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "37"
+SCHEMA_VERSION = "38"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -846,6 +846,16 @@ _MIGRATIONS: list[tuple[str, str]] = [
         INSERT OR IGNORE INTO search_dirty(block_id) SELECT id FROM blocks;
     """,
     ),
+    # Manual page ordering per project. NULL means "never reordered": those pages keep the
+    # file-name order, so upgrading changes no project's order.
+    (
+        "38",
+        """
+        ALTER TABLE pages ADD COLUMN sort_order INTEGER;
+        CREATE INDEX IF NOT EXISTS idx_pages_project_sort
+            ON pages(project_id, sort_order, rel_path, pdf_page, id);
+    """,
+    ),
 ]
 
 
@@ -918,6 +928,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
             "29",
             "33",
             "34",
+            "38",
         }:
             _execute_additive_migration(conn, ddl)
             conn.execute("UPDATE meta SET value=? WHERE key='schema_version'", (version,))

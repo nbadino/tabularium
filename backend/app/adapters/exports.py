@@ -51,7 +51,8 @@ def pages_with_blocks(
 
     with connect() as conn:
         pages = conn.execute(
-            f"SELECT p.* FROM pages p WHERE {page_where} ORDER BY p.id",
+            f"SELECT p.* FROM pages p WHERE {page_where} "
+            "ORDER BY COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, p.id",
             query_params,
         ).fetchall()
         if not pages:

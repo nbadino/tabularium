@@ -1956,6 +1956,35 @@ export const en: Dict = {
     typeNameHint: 'It must match exactly “{name}”.',
   },
 
+  reorder: {
+    moveToPosition: 'Move to position…',
+    moveToPositionFor: 'Move {page} to position',
+    dialogTitle: {
+      one: 'Move 1 page to position',
+      other: 'Move {count} pages to position',
+    },
+    currentPosition: 'Current position: #{position}',
+    targetPosition: 'Target position',
+    rangeHint: '1 to {max}',
+    submit: { one: 'Move page', other: 'Move pages' },
+    moved: {
+      one: 'Moved 1 page to position #{position}.',
+      other: 'Moved {count} pages to position #{position}.',
+    },
+    reordered: {
+      one: 'Reordered 1 page.',
+      other: 'Reordered {count} pages.',
+    },
+    dragDisabledFiltered:
+      'Clear status and search filters to drag thumbnails into a new order. You can still use Move to position by global position.',
+    resetToFilename: 'Reset to filename order',
+    resetConfirm: 'The manual page order will be lost. Continue?',
+    resetAccept: 'Reset order',
+    resetDone: 'Page order reset to filename order.',
+    colPosition: '#',
+    positionLabel: 'Position #{position}',
+  },
+
   collections: {
     none: 'No collection',
     title: 'Collections',
@@ -4697,6 +4726,7 @@ export const en: Dict = {
       page_not_found: 'page not found',
       page_not_found_in_project: 'page not found in project',
       page_not_in_project: 'page {id} not in project',
+      page_reorder_invalid: 'specify a target position or reference page to reorder',
       page_not_ready: 'page not ready',
       pages_in_active_run:
         'recognition #{run} is already processing these pages: wait for it to finish, or cancel it, before starting another.',

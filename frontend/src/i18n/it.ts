@@ -1997,6 +1997,35 @@ export const it = {
     typeNameHint: 'Deve corrispondere esattamente a «{name}».',
   },
 
+  reorder: {
+    moveToPosition: 'Sposta alla posizione…',
+    moveToPositionFor: 'Sposta {page} alla posizione',
+    dialogTitle: {
+      one: 'Sposta 1 pagina alla posizione',
+      other: 'Sposta {count} pagine alla posizione',
+    },
+    currentPosition: 'Posizione attuale: #{position}',
+    targetPosition: 'Posizione di destinazione',
+    rangeHint: 'da 1 a {max}',
+    submit: { one: 'Sposta pagina', other: 'Sposta pagine' },
+    moved: {
+      one: '1 pagina spostata alla posizione #{position}.',
+      other: '{count} pagine spostate alla posizione #{position}.',
+    },
+    reordered: {
+      one: '1 pagina riordinata.',
+      other: '{count} pagine riordinate.',
+    },
+    dragDisabledFiltered:
+      'Rimuovi i filtri di stato e ricerca per trascinare le miniature in un nuovo ordine. Puoi comunque usare Sposta alla posizione per posizione globale.',
+    resetToFilename: 'Ripristina ordine per nome file',
+    resetConfirm: 'L’ordine manuale delle pagine andrà perso. Vuoi continuare?',
+    resetAccept: 'Ripristina',
+    resetDone: 'Ordine delle pagine ripristinato per nome file.',
+    colPosition: '#',
+    positionLabel: 'Posizione #{position}',
+  },
+
   collections: {
     none: 'Senza collezione',
     title: 'Collezioni',
@@ -4801,6 +4830,8 @@ export const it = {
       page_not_found: 'pagina non trovata',
       page_not_found_in_project: 'pagina non trovata nel progetto',
       page_not_in_project: 'pagina {id} non nel progetto',
+      page_reorder_invalid:
+        'specifica una posizione di destinazione o una pagina di riferimento per riordinare',
       page_not_ready: 'pagina non pronta',
       pages_in_active_run:
         'il riconoscimento #{run} sta già elaborando queste pagine: attendi che finisca, o annullalo, prima di avviarne un altro.',

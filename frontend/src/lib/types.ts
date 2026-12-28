@@ -172,6 +172,18 @@ export interface PageItem {
   work?: PageWork | null
   /** `null` is the declared state "no collection" (docs/COLLECTIONS.md). */
   collection_id?: number | null
+  /** Persistent 1-based manual page order within the project. */
+  sort_order?: number | null
+}
+
+export interface PageOrderItem {
+  id: number
+  sort_order: number
+}
+
+export interface PageReorderResponse {
+  items: PageOrderItem[]
+  updated: number
 }
 
 export interface TrashedPageItem {
