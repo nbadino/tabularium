@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { tn, useI18n } from '../i18n'
 import { describeError } from '../lib/errors'
+import type { XmlImportMode } from '../lib/xmlImport'
 import type { ZipDestination, ZipJob, ZipLayout, ZipPlan, ZipReport } from '../lib/zipImport'
 import {
   defaultCollectionName,
@@ -76,6 +77,8 @@ export default function ZipImportDialog({
   const [step, setStep] = useState<Step>({ kind: 'uploading', sent: 0, size: file.size })
   const [layout, setLayout] = useState<ZipLayout>('collections')
   const [selectedFolders, setSelectedFolders] = useState<Set<string> | null>(null)
+  const [importAnnotations, setImportAnnotations] = useState(true)
+  const [annotationMode, setAnnotationMode] = useState<XmlImportMode>('replace_drafts')
   const [destination, setDestination] = useState<ZipDestination>(
     collectionId != null ? { kind: 'existing', id: collectionId } : { kind: 'new', name: '' },
   )
@@ -109,6 +112,7 @@ export default function ZipImportDialog({
       const allCount = plan?.folders.length ?? 0
       const includeFolders =
         selectedFolders && selectedFolders.size < allCount ? [...selectedFolders] : undefined
+      const hasBundledXml = (plan?.xml_files ?? 0) > 0
       const report = await importZip(
         projectId,
         id,
@@ -123,6 +127,9 @@ export default function ZipImportDialog({
         includeFolders,
         {
           signal: onJobStarted ? controller.signal : undefined,
+          annotations: hasBundledXml
+            ? { import_annotations: importAnnotations, annotation_mode: annotationMode }
+            : undefined,
           onStarted: (jobId) => {
             const initial: ZipJob = {
               id: jobId,
@@ -253,7 +260,12 @@ export default function ZipImportDialog({
       announce(t('zip.uploadingLabel'), { dedupeKey: key })
     } else if (zipPhase === 'inspecting') {
       announce(t('zip.inspecting'), { dedupeKey: key })
-    } else if (zipPhase === 'extracting' || zipPhase === 'registering' || zipPhase === 'starting') {
+    } else if (
+      zipPhase === 'extracting' ||
+      zipPhase === 'registering' ||
+      zipPhase === 'annotating' ||
+      zipPhase === 'starting'
+    ) {
       announce(t('zip.importingLabel'), { dedupeKey: key })
     }
     return () => {
@@ -291,17 +303,24 @@ export default function ZipImportDialog({
           <div>
             <p className="text-[13px]">
               {step.job && step.job.total > 0
-                ? t(step.job.phase === 'extracting' ? 'zip.extracting' : 'zip.registering', {
-                    current: step.job.current,
-                    total: step.job.total,
-                  })
+                ? t(
+                    step.job.phase === 'extracting'
+                      ? 'zip.extracting'
+                      : step.job.phase === 'annotating'
+                        ? 'zip.annotating'
+                        : 'zip.registering',
+                    {
+                      current: step.job.current,
+                      total: step.job.total,
+                    },
+                  )
                 : t('zip.starting')}
             </p>
             <Bar
               value={step.job && step.job.total ? step.job.current / step.job.total : 0}
               label={t('zip.importingLabel')}
             />
-            {step.job?.phase === 'registering' && (
+            {(step.job?.phase === 'registering' || step.job?.phase === 'annotating') && (
               <p className="mt-2 text-[12px] text-[color:var(--color-ink-3)]">
                 {t('zip.inBackground')}
               </p>
@@ -310,7 +329,78 @@ export default function ZipImportDialog({
         )}
         {step.kind === 'choosing' && (
           <div className="space-y-4">
-            <p className="text-[13px]">{tn('zip.filesFound', step.plan.files)}</p>
+            {(() => {
+              const xmlCount = step.plan.xml_files ?? 0
+              const xmlFormatLabel =
+                step.plan.xml_formats && step.plan.xml_formats.length > 0
+                  ? step.plan.xml_formats.join(' / ')
+                  : 'XML'
+              return (
+                <>
+                  <div className="space-y-1">
+                    <p className="text-[13px]">
+                      {xmlCount > 0
+                        ? t('zip.filesAndXmlFound', {
+                            pages: tn('zip.pages', step.plan.files),
+                            xml: tn('zip.xmlFiles', xmlCount, { format: xmlFormatLabel }),
+                          })
+                        : tn('zip.filesFound', step.plan.files)}
+                    </p>
+                    {step.plan.has_mets && (
+                      <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                        {t('zip.metsDetected', { name: step.plan.mets_filename || 'METS.xml' })}
+                      </p>
+                    )}
+                  </div>
+                  {xmlCount > 0 && (
+                    <div className="space-y-3 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
+                      <label className="flex cursor-pointer items-center justify-between gap-3">
+                        <span className="flex items-center gap-2 text-[13px] font-medium text-[color:var(--color-ink)]">
+                          <input
+                            type="checkbox"
+                            checked={importAnnotations}
+                            onChange={(e) => setImportAnnotations(e.target.checked)}
+                          />
+                          <span>{t('zip.importAnnotations')}</span>
+                        </span>
+                        <span className="mono shrink-0 text-[12px] text-[color:var(--color-ink-2)]">
+                          {xmlCount} {xmlFormatLabel}
+                        </span>
+                      </label>
+                      {importAnnotations && (
+                        <div className="space-y-2 border-t border-[color:var(--color-rule)] pt-2.5">
+                          <div className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+                            {t('xmlImport.existingHeading')}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                            {(
+                              [
+                                ['merge', 'xmlImport.modeMergeTitle'],
+                                ['replace_drafts', 'xmlImport.modeDraftsTitle'],
+                                ['replace', 'xmlImport.modeReplaceTitle'],
+                              ] as const
+                            ).map(([value, labelKey]) => (
+                              <label
+                                key={value}
+                                className="flex cursor-pointer items-center gap-2 text-[13px]"
+                              >
+                                <input
+                                  type="radio"
+                                  name="zip-annotation-mode"
+                                  checked={annotationMode === value}
+                                  onChange={() => setAnnotationMode(value)}
+                                />
+                                <span>{t(labelKey)}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )
+            })()}
             {step.plan.needs_choice && (
               <fieldset className="space-y-3">
                 <legend className="mb-2 text-[13px]">
@@ -497,6 +587,23 @@ export function ZipSummary({ report }: { report: ZipReport }) {
         </ul>
       )}
       {report.duplicates > 0 && <p>{tn('zip.duplicates', report.duplicates)}</p>}
+      {(report.annotations_blocks_imported ?? 0) > 0 && (
+        <p className="font-medium text-[color:var(--color-ink)]">
+          {tn('zip.annotationsImported', report.annotations_blocks_imported ?? 0, {
+            pages: tn('zip.pages', report.annotations_pages_updated ?? 0),
+          })}
+        </p>
+      )}
+      {(report.annotations_unmatched ?? 0) > 0 && (
+        <p className="text-[12px] text-[color:var(--color-ink-2)]">
+          {tn('zip.annotationsUnmatched', report.annotations_unmatched ?? 0)}
+        </p>
+      )}
+      {(report.annotations_fallback_labels ?? 0) > 0 && (
+        <p className="text-[12px] text-[color:var(--color-warn)]">
+          {tn('xmlImport.fallbackWarning', report.annotations_fallback_labels ?? 0)}
+        </p>
+      )}
       {report.skipped_total > 0 && (
         <div>
           <p className="font-semibold">{tn('zip.skipped', report.skipped_total)}</p>

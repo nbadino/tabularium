@@ -274,4 +274,111 @@ describe('ZipImportDialog', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(onProgress).not.toHaveBeenCalledWith(null)
   })
+
+  it('shows bundled METS/XML options, annotating progress, and annotation totals in summary', async () => {
+    state.plan = {
+      ...report,
+      files: 24,
+      xml_files: 24,
+      has_mets: true,
+      mets_filename: 'METS.xml',
+      xml_formats: ['PAGE XML'],
+      needs_choice: false,
+    }
+    state.jobs = [
+      {
+        id: 'j1',
+        filename: 'Lloyds.zip',
+        status: 'running',
+        phase: 'annotating',
+        current: 12,
+        total: 24,
+        report: null,
+        error: null,
+      },
+      {
+        id: 'j1',
+        filename: 'Lloyds.zip',
+        status: 'done',
+        phase: 'annotating',
+        current: 24,
+        total: 24,
+        report: {
+          ...report,
+          registered: 24,
+          annotations_imported: true,
+          annotation_mode: 'merge',
+          annotations_pages_updated: 24,
+          annotations_blocks_imported: 140,
+          annotations_unmatched: 0,
+        },
+        error: null,
+      },
+    ]
+    const onImported = vi.fn()
+    render(
+      <ZipImportDialog
+        projectId={5}
+        file={file()}
+        collectionId={null}
+        onClose={() => {}}
+        onImported={onImported}
+        pollMs={10}
+      />,
+    )
+    expect(await screen.findByText(/METS\.xml rilevato/)).toBeInTheDocument()
+    expect(screen.getByText('24 PAGE XML')).toBeInTheDocument()
+    const toggle = screen.getByRole('checkbox', {
+      name: /Importa le annotazioni XML incluse come bozze/,
+    })
+    expect(toggle).toBeChecked()
+    fireEvent.click(screen.getByLabelText('Unisci alle esistenti'))
+    fireEvent.click(screen.getByRole('button', { name: 'Importa' }))
+
+    expect(await screen.findByText(/Importo le annotazioni: 12 di 24/)).toBeInTheDocument()
+    await waitFor(() => expect(onImported).toHaveBeenCalled())
+    expect(state.posts.find((p) => p.path.endsWith('/import'))?.body).toEqual({
+      layout: 'flat',
+      collection_name: 'Lloyds',
+      import_annotations: true,
+      annotation_mode: 'merge',
+    })
+    expect(screen.getByText(/140 blocchi bozza importati su 24 pagine/)).toBeInTheDocument()
+  })
+
+  it('allows unchecking bundled annotations and hides controls for image-only archives', async () => {
+    state.plan = {
+      ...report,
+      files: 2,
+      xml_files: 2,
+      has_mets: false,
+      mets_filename: null,
+      xml_formats: ['ALTO XML'],
+      needs_choice: false,
+    }
+    const onImported = vi.fn()
+    render(
+      <ZipImportDialog
+        projectId={5}
+        file={file()}
+        collectionId={null}
+        onClose={() => {}}
+        onImported={onImported}
+      />,
+    )
+    const toggle = await screen.findByRole('checkbox', {
+      name: /Importa le annotazioni XML incluse come bozze/,
+    })
+    expect(screen.queryByText(/METS\.xml rilevato/)).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(screen.queryByLabelText('Unisci alle esistenti')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Importa' }))
+    await waitFor(() => expect(onImported).toHaveBeenCalled())
+    expect(state.posts.find((p) => p.path.endsWith('/import'))?.body).toEqual({
+      layout: 'flat',
+      collection_name: 'Lloyds',
+      import_annotations: false,
+      annotation_mode: 'replace_drafts',
+    })
+  })
 })

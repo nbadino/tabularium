@@ -66,6 +66,10 @@ class ZipImportIn(BaseModel):
     ) = None
     # Optional folder filter when `layout == 'collections'` (or flat partial import).
     include_folders: list[str] | None = None
+    # Whether to import bundled PAGE/ALTO XML annotations detected in the archive.
+    import_annotations: bool = True
+    # Conflict resolution mode for bundled XML annotations on matched pages.
+    annotation_mode: Literal["merge", "replace_drafts", "replace"] = "replace_drafts"
 
 
 def _lang(request: Request) -> str:
@@ -177,6 +181,8 @@ def _run_job(job_id: str, project_id: int, upload_id: str, payload: ZipImportIn,
             collection_id=payload.collection_id,
             collection_name=payload.collection_name,
             include_folders=payload.include_folders,
+            import_annotations=payload.import_annotations,
+            annotation_mode=payload.annotation_mode,
             lang=lang,
             on_progress=progress,
         )

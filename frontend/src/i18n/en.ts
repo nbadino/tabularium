@@ -1994,6 +1994,7 @@ export const en: Dict = {
     starting: 'Starting the import…',
     extracting: 'Extracting files: {current} of {total}',
     registering: 'Creating pages: {current} of {total}',
+    annotating: 'Importing annotations: {current} of {total}',
     inBackground:
       'Pages appear in the project as they are created: you can close this window, the import goes on.',
     importingLabel: 'Importing the archive',
@@ -2018,6 +2019,21 @@ export const en: Dict = {
     filesFound: {
       one: 'The archive holds {count} file to import.',
       other: 'The archive holds {count} files to import.',
+    },
+    filesAndXmlFound: 'The archive holds {pages} and {xml}.',
+    xmlFiles: {
+      one: '{count} {format} file',
+      other: '{count} {format} files',
+    },
+    metsDetected: '{name} detected: pages will be ordered by the manifest.',
+    importAnnotations: 'Import bundled XML annotations as drafts',
+    annotationsImported: {
+      one: '{count} draft block imported across {pages}',
+      other: '{count} draft blocks imported across {pages}',
+    },
+    annotationsUnmatched: {
+      one: '{count} XML file did not match any page.',
+      other: '{count} XML files did not match any page.',
     },
     whereTitle: 'Which collection?',
     whereNew: 'New collection',
@@ -2062,6 +2078,7 @@ export const en: Dict = {
       'Upload cancelled after {sent} of {total} files. Already registered pages were kept.',
     zipImporting: 'Importing {name}: page {current} of {total}',
     zipExtracting: 'Extracting {name}: {current} of {total}',
+    zipAnnotating: 'Importing annotations from {name}: {current} of {total}',
     zipStarting: 'Starting import of {name}…',
     zipQueued: {
       one: '{count} archive waiting in queue',
