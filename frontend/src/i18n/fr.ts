@@ -2074,6 +2074,7 @@ export const fr: Dict = {
     starting: 'Démarrage de l’importation…',
     extracting: 'Extraction des fichiers : {current} sur {total}',
     registering: 'Création des pages : {current} sur {total}',
+    annotating: 'Import des annotations : {current} sur {total}',
     inBackground:
       'Les pages apparaissent dans le projet au fur et à mesure : vous pouvez fermer cette fenêtre, l’import continue.',
     importingLabel: 'Importation de l’archive',
@@ -2098,6 +2099,23 @@ export const fr: Dict = {
     filesFound: {
       one: 'L’archive contient {count} fichier à importer.',
       other: 'L’archive contient {count} fichiers à importer.',
+    },
+    filesAndXmlFound: 'L’archive contient {pages} et {xml}.',
+    xmlFiles: {
+      one: '{count} fichier {format}',
+      other: '{count} fichiers {format}',
+    },
+    metsDetected: '{name} détecté : les pages seront ordonnées selon le manifeste.',
+    importAnnotations: 'Importer les annotations XML incluses comme brouillons',
+    replaceConfirm:
+      'Les pages de l’archive déjà présentes dans le projet perdront tous leurs blocs, y compris le travail vérifié, et celles approuvées repasseront en révision.',
+    annotationsImported: {
+      one: '{count} bloc brouillon importé sur {pages}',
+      other: '{count} blocs brouillons importés sur {pages}',
+    },
+    annotationsUnmatched: {
+      one: '{count} fichier XML ne correspond à aucune page.',
+      other: '{count} fichiers XML ne correspondent à aucune page.',
     },
     whereTitle: 'Dans quelle collection ?',
     whereNew: 'Nouvelle collection',
@@ -2142,6 +2160,7 @@ export const fr: Dict = {
       'Import annulé après {sent} sur {total} fichiers. Les pages déjà enregistrées ont été conservées.',
     zipImporting: 'Import de {name} : page {current} sur {total}',
     zipExtracting: 'Extraction de {name} : {current} sur {total}',
+    zipAnnotating: 'Import des annotations de {name} : {current} sur {total}',
     zipStarting: 'Démarrage de l’import de {name}…',
     zipQueued: { one: '{count} archive en attente', other: '{count} archives en attente' },
     zipFailed: '{name} · Échec de l’import',
