@@ -142,6 +142,30 @@ def counts(run_id: int) -> dict[str, int]:
     return {str(row["state"]): int(row["n"]) for row in rows}
 
 
+# Stay comfortably below SQLite's SQLITE_MAX_VARIABLE_NUMBER (999 on older builds).
+_SQL_PARAM_CHUNK = 500
+
+
+def counts_for_runs(run_ids: list[int]) -> dict[int, dict[str, int]]:
+    """Output state counts for multiple runs in a single SQLite connection."""
+    unique_ids = list(dict.fromkeys(int(rid) for rid in run_ids))
+    if not unique_ids:
+        return {}
+    out: dict[int, dict[str, int]] = {rid: {} for rid in unique_ids}
+    with connect() as conn:
+        for start in range(0, len(unique_ids), _SQL_PARAM_CHUNK):
+            chunk = unique_ids[start : start + _SQL_PARAM_CHUNK]
+            placeholders = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                f"SELECT run_id, state, COUNT(*) AS n FROM consensus_outputs "
+                f"WHERE run_id IN ({placeholders}) GROUP BY run_id, state",
+                chunk,
+            ).fetchall()
+            for row in rows:
+                out[int(row["run_id"])][str(row["state"])] = int(row["n"])
+    return out
+
+
 def outputs_for_model(run_id: int, model_key: str) -> list[dict[str, Any]]:
     """The queued work of one model, in page order."""
     with connect() as conn:
@@ -390,3 +414,60 @@ def page_decisions(run_id: int, page_id: int, conn=None) -> list[dict[str, Any]]
         with connect() as own:
             rows = own.execute(query, (run_id, page_id)).fetchall()
     return [_decision_out(row) for row in rows]
+
+
+def standing_cluster_decisions(
+    pairs: list[tuple[int, int]],
+) -> dict[tuple[int, int], list[dict[str, Any]]]:
+    """Non-reverted cluster decisions for many (run_id, page_id) pairs in one connection.
+
+    Omits the `users` join and `before_json` because callers only derive settled cluster
+    state from `(cluster_id, reverted_by, after["resolved"])`. Chunks by disjoint page id
+    sets so `ORDER BY id` preserves decision ordering for every `(run_id, page_id)` while
+    staying below SQLite's parameter limit.
+    """
+    pair_set = {(int(run_id), int(page_id)) for run_id, page_id in pairs}
+    if not pair_set:
+        return {}
+    runs_by_page: dict[int, set[int]] = {}
+    for run_id, page_id in pair_set:
+        runs_by_page.setdefault(page_id, set()).add(run_id)
+    unique_pages = list(runs_by_page)
+    out: dict[tuple[int, int], list[dict[str, Any]]] = {}
+    with connect() as conn:
+        for start in range(0, len(unique_pages), _SQL_PARAM_CHUNK):
+            page_chunk = unique_pages[start : start + _SQL_PARAM_CHUNK]
+            run_chunk = sorted({rid for pid in page_chunk for rid in runs_by_page[pid]})
+            page_ph = ",".join("?" for _ in page_chunk)
+            if len(page_chunk) + len(run_chunk) <= _SQL_PARAM_CHUNK:
+                run_ph = ",".join("?" for _ in run_chunk)
+                query = (
+                    "SELECT run_id, page_id, cluster_id, after_json "
+                    "FROM consensus_decisions "
+                    f"WHERE page_id IN ({page_ph}) AND run_id IN ({run_ph}) "
+                    "AND cluster_id IS NOT NULL AND reverted_by IS NULL "
+                    "ORDER BY id"
+                )
+                params: list[int] = [*page_chunk, *run_chunk]
+            else:
+                query = (
+                    "SELECT run_id, page_id, cluster_id, after_json "
+                    "FROM consensus_decisions "
+                    f"WHERE page_id IN ({page_ph}) "
+                    "AND cluster_id IS NOT NULL AND reverted_by IS NULL "
+                    "ORDER BY id"
+                )
+                params = page_chunk
+            rows = conn.execute(query, params).fetchall()
+            for row in rows:
+                key = (int(row["run_id"]), int(row["page_id"]))
+                if key not in pair_set:
+                    continue
+                out.setdefault(key, []).append(
+                    {
+                        "cluster_id": int(row["cluster_id"]),
+                        "reverted_by": None,
+                        "after": json.loads(row["after_json"] or "null"),
+                    }
+                )
+    return out
