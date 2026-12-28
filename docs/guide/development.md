@@ -13,11 +13,11 @@ Run the full or fast check suite, or invoke each tool directly (matching CI):
 
 ```bash
 # backend: lint, format check, and tests
-ruff check backend scripts && ruff format --check backend scripts
+ruff check backend scripts clients && ruff format --check backend scripts clients
 cd backend && python -m pytest tests -q
 
 # frontend: lint, format check, typecheck, unit/component tests, build
-cd frontend && npm run lint && npm run format:check && npm run typecheck && npm test && npm run build
+cd frontend && npm run check && npm run typecheck && npm test && npm run build
 
 # end-to-end smoke (needs a running instance and Chromium)
 cd frontend && npm run test:e2e

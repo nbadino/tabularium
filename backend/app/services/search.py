@@ -129,7 +129,7 @@ def _notify_live(page_id: int, revision: int, actor: dict | None) -> None:
 
 def replace(
     project_id: int,
-    payload: "SearchReplaceIn",
+    payload: SearchReplaceIn,
     *,
     actor: dict | None = None,
 ) -> dict[str, Any]:
