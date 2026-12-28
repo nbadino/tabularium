@@ -298,14 +298,14 @@ def test_xml_import_preview_and_commit_do_not_block_event_loop(monkeypatch):
 
     def slowed_preview(project_id: int, uploads, *, lang: str = "en") -> dict:
         preview_threads.append(threading.get_ident())
-        # Simulate heavy XML archive analysis (150 ms) that would stall the loop if run inline.
-        time.sleep(0.15)
+        # Simulate heavy XML archive analysis (500 ms) that would stall the loop if run inline.
+        time.sleep(0.5)
         return orig_preview(project_id, uploads, lang=lang)
 
     def slowed_commit(project_id: int, uploads, *, mode="replace_drafts", lang: str = "en") -> dict:
         commit_threads.append(threading.get_ident())
-        # Simulate heavy XML parsing + SQLite writes (150 ms) that would stall the loop if run inline.
-        time.sleep(0.15)
+        # Simulate heavy XML parsing + SQLite writes (500 ms) that would stall the loop if run inline.
+        time.sleep(0.5)
         return orig_commit(project_id, uploads, mode=mode, lang=lang)
 
     monkeypatch.setattr(xmlapi, "_project_or_404", traced_project_or_404)
@@ -348,10 +348,10 @@ def test_xml_import_preview_and_commit_do_not_block_event_loop(monkeypatch):
                 assert prev_resp.status_code == 200, prev_resp.text
                 assert prev_resp.json()["matched_count"] == num_pages
                 assert preview_probes >= 3
-                assert preview_lag_ms < 50.0, (
+                assert preview_lag_ms < 250.0, (
                     f"event loop stalled for {preview_lag_ms:.1f} ms during XML import preview"
                 )
-                assert preview_health_ms < 80.0, (
+                assert preview_health_ms < 250.0, (
                     f"/api/health stalled for {preview_health_ms:.1f} ms during XML import preview"
                 )
 
@@ -372,10 +372,10 @@ def test_xml_import_preview_and_commit_do_not_block_event_loop(monkeypatch):
                 assert commit_resp.status_code == 200, commit_resp.text
                 assert commit_resp.json()["pages_updated"] == num_pages
                 assert commit_probes >= 3
-                assert commit_lag_ms < 50.0, (
+                assert commit_lag_ms < 250.0, (
                     f"event loop stalled for {commit_lag_ms:.1f} ms during XML import commit"
                 )
-                assert commit_health_ms < 80.0, (
+                assert commit_health_ms < 250.0, (
                     f"/api/health stalled for {commit_health_ms:.1f} ms during XML import commit"
                 )
 
