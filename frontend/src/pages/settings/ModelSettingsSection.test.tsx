@@ -330,4 +330,40 @@ describe('ModelSettingsSection', () => {
     expect(source).not.toMatch(/adapter_id === '/)
     expect(source).not.toMatch(/'(qwen3-vl-8b|paddleocr-vl|mineru2\.5|monkeyocrv2-parsing)'/)
   })
+
+  it('supports roving tabIndex, aria-controls/aria-labelledby, and Arrow/Home/End navigation across parameter tabs', async () => {
+    render(<ModelSettingsSection isAdmin adapterId="monkeyocrv2-parsing" destination="vast" />)
+    const essentialsTab = await screen.findByRole('tab', { name: /Essenziali/, selected: true })
+    const allTabs = screen.getAllByRole('tab')
+    expect(allTabs.length).toBeGreaterThanOrEqual(3)
+
+    expect(essentialsTab).toHaveAttribute('tabindex', '0')
+    for (const tab of allTabs.slice(1)) {
+      expect(tab).toHaveAttribute('tabindex', '-1')
+    }
+
+    const panel = screen.getByRole('tabpanel')
+    expect(essentialsTab.getAttribute('aria-controls')).toBe(panel.id)
+    expect(panel.getAttribute('aria-labelledby')).toBe(essentialsTab.id)
+
+    essentialsTab.focus()
+    fireEvent.keyDown(essentialsTab, { key: 'ArrowRight' })
+    expect(allTabs[1]).toHaveFocus()
+    expect(allTabs[1]).toHaveAttribute('aria-selected', 'true')
+    expect(allTabs[1]).toHaveAttribute('tabindex', '0')
+    expect(essentialsTab).toHaveAttribute('tabindex', '-1')
+
+    const nextPanel = screen.getByRole('tabpanel')
+    expect(allTabs[1].getAttribute('aria-controls')).toBe(nextPanel.id)
+    expect(nextPanel.getAttribute('aria-labelledby')).toBe(allTabs[1].id)
+
+    fireEvent.keyDown(allTabs[1], { key: 'End' })
+    const lastTab = allTabs[allTabs.length - 1]
+    expect(lastTab).toHaveFocus()
+    expect(lastTab).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.keyDown(lastTab, { key: 'Home' })
+    expect(essentialsTab).toHaveFocus()
+    expect(essentialsTab).toHaveAttribute('aria-selected', 'true')
+  })
 })

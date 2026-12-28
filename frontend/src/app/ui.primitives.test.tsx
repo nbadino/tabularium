@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { RadioGroup, Tabs } from './ui'
+import { Listbox, RadioGroup, Tabs } from './ui'
 
 afterEach(cleanup)
 
@@ -70,6 +70,170 @@ describe('Tabs', () => {
     fireEvent.keyDown(tabC, { key: 'ArrowLeft' })
     expect(tabA).toHaveFocus()
     expect(tabA).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('supports custom tabClassName, listEnd outside tablist, and onTabMouseDown', () => {
+    const onTabMouseDown = vi.fn((e: React.MouseEvent) => {
+      e.preventDefault()
+    })
+
+    function CustomTabs() {
+      const [tab, setTab] = useState<'one' | 'two'>('one')
+      return (
+        <Tabs
+          ariaLabel="Custom strip"
+          value={tab}
+          onChange={setTab}
+          headerClassName="custom-header"
+          listClassName="custom-list"
+          tabClassName={(_item, selected) => (selected ? 'tab-on' : 'tab-off')}
+          onTabMouseDown={onTabMouseDown}
+          listEnd={<button type="button">Export</button>}
+          items={[
+            { value: 'one', label: 'One', panel: <p>First</p> },
+            { value: 'two', label: 'Two', panel: <p>Second</p> },
+          ]}
+        />
+      )
+    }
+
+    render(<CustomTabs />)
+    const tablist = screen.getByRole('tablist', { name: 'Custom strip' })
+    const exportBtn = screen.getByRole('button', { name: 'Export' })
+    expect(tablist).not.toContainElement(exportBtn)
+    expect(tablist.parentElement).toHaveClass('custom-header')
+    expect(tablist.parentElement).toContainElement(exportBtn)
+
+    const tabOne = screen.getByRole('tab', { name: 'One' })
+    const tabTwo = screen.getByRole('tab', { name: 'Two' })
+    expect(tabOne).toHaveClass('tab-on')
+    expect(tabTwo).toHaveClass('tab-off')
+
+    const mouseDownEvt = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    tabTwo.dispatchEvent(mouseDownEvt)
+    expect(onTabMouseDown).toHaveBeenCalledTimes(1)
+    expect(mouseDownEvt.defaultPrevented).toBe(true)
+
+    fireEvent.click(tabTwo)
+    expect(tabOne).toHaveClass('tab-off')
+    expect(tabTwo).toHaveClass('tab-on')
+  })
+})
+
+describe('Listbox', () => {
+  it('implements roving tabIndex and ArrowUp/ArrowDown/Home/End keyboard selection', () => {
+    function Demo() {
+      const [val, setVal] = useState<number>(1)
+      return (
+        <Listbox
+          ariaLabel="Revisions"
+          value={val}
+          onChange={setVal}
+          optionClassName={(_opt, selected) => (selected ? 'opt-selected' : 'opt-idle')}
+          options={[
+            { value: 1, label: 'Rev 1', testId: 'opt-1' },
+            { value: 2, label: 'Rev 2', disabled: true, testId: 'opt-2' },
+            { value: 3, label: 'Rev 3', testId: 'opt-3' },
+            { value: 4, label: 'Rev 4', testId: 'opt-4' },
+          ]}
+        />
+      )
+    }
+
+    render(<Demo />)
+    const listbox = screen.getByRole('listbox', { name: 'Revisions' })
+    expect(listbox).toBeInTheDocument()
+    expect(Array.from(listbox.children).every((el) => el.getAttribute('role') === 'option')).toBe(
+      true,
+    )
+
+    const opt1 = within(listbox).getByRole('option', { name: 'Rev 1' })
+    const opt2 = within(listbox).getByRole('option', { name: 'Rev 2' })
+    const opt3 = within(listbox).getByRole('option', { name: 'Rev 3' })
+    const opt4 = within(listbox).getByRole('option', { name: 'Rev 4' })
+
+    expect(opt1).toHaveAttribute('aria-selected', 'true')
+    expect(opt1).toHaveAttribute('tabindex', '0')
+    expect(opt1).toHaveClass('opt-selected')
+    expect(opt2).toBeDisabled()
+    expect(opt2).toHaveAttribute('tabindex', '-1')
+    expect(opt3).toHaveAttribute('tabindex', '-1')
+    expect(opt4).toHaveAttribute('tabindex', '-1')
+
+    // ArrowDown skips disabled Rev 2 -> selects Rev 3.
+    opt1.focus()
+    fireEvent.keyDown(opt1, { key: 'ArrowDown' })
+    expect(opt3).toHaveFocus()
+    expect(opt3).toHaveAttribute('aria-selected', 'true')
+    expect(opt3).toHaveAttribute('tabindex', '0')
+    expect(opt1).toHaveAttribute('tabindex', '-1')
+
+    // End jumps to Rev 4; ArrowDown wraps to Rev 1.
+    fireEvent.keyDown(opt3, { key: 'End' })
+    expect(opt4).toHaveFocus()
+    expect(opt4).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.keyDown(opt4, { key: 'ArrowDown' })
+    expect(opt1).toHaveFocus()
+    expect(opt1).toHaveAttribute('aria-selected', 'true')
+
+    // ArrowUp wraps to Rev 4; Home jumps to Rev 1.
+    fireEvent.keyDown(opt1, { key: 'ArrowUp' })
+    expect(opt4).toHaveFocus()
+    expect(opt4).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.keyDown(opt4, { key: 'Home' })
+    expect(opt1).toHaveFocus()
+    expect(opt1).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('renders loading, error, and empty states outside any role="listbox"', () => {
+    const { rerender } = render(
+      <Listbox
+        ariaLabel="Revisions"
+        value={null}
+        onChange={() => {}}
+        options={[]}
+        loading
+        loadingState={<p>Loading revisions…</p>}
+        errorState={<p>Failed to load</p>}
+        emptyState={<p>No revisions yet</p>}
+      />,
+    )
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByText('Loading revisions…')).toBeInTheDocument()
+
+    rerender(
+      <Listbox
+        ariaLabel="Revisions"
+        value={null}
+        onChange={() => {}}
+        options={[]}
+        loading={false}
+        error={new Error('boom')}
+        loadingState={<p>Loading revisions…</p>}
+        errorState={<p>Failed to load</p>}
+        emptyState={<p>No revisions yet</p>}
+      />,
+    )
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByText('Failed to load')).toBeInTheDocument()
+
+    rerender(
+      <Listbox
+        ariaLabel="Revisions"
+        value={null}
+        onChange={() => {}}
+        options={[]}
+        loading={false}
+        error={null}
+        loadingState={<p>Loading revisions…</p>}
+        errorState={<p>Failed to load</p>}
+        emptyState={<p>No revisions yet</p>}
+      />,
+    )
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByText('No revisions yet')).toBeInTheDocument()
   })
 })
 

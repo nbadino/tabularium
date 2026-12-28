@@ -123,14 +123,14 @@ describe('TaggedTextEditor', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(chip).toHaveFocus()
 
-    // Reopen via chip and Apply -> restores focus to the chip.
+    // Reopen via chip and Apply -> restores focus to the chip, in an effect after the close.
     chip.focus()
     fireEvent.click(chip)
     fireEvent.click(screen.getByRole('button', { name: /Applica|Apply/i }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(chip).toHaveFocus()
     })
-    expect(chip).toHaveFocus()
 
     // Reopen via chip and Delete -> chip is removed, focus falls back to the textarea.
     chip.focus()
@@ -139,8 +139,8 @@ describe('TaggedTextEditor', () => {
     fireEvent.click(within(popoverDialog).getByRole('button', { name: /Rimuovi tag|Remove tag/i }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(textarea).toHaveFocus()
     })
-    expect(textarea).toHaveFocus()
   })
 
   it('does not steal focus during keyboard textarea selection and keeps focus in textarea on Escape', () => {
