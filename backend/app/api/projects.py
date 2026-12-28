@@ -239,7 +239,7 @@ def create_project(
 
 @router.post("/api/projects/sample", response_model=ProjectOut, status_code=201)
 def create_sample_project(
-    user: dict = Depends(authsvc.get_current_user),
+    user: CurrentUser,
 ) -> ProjectOut:
     authsvc.require_role(user, "editor")
     project_id = sample_project_svc.create_sample_project(user)
@@ -257,7 +257,7 @@ def list_projects(user: CurrentUser) -> ProjectList:
 
 
 @router.get("/api/projects/trash")
-def list_trashed_projects(user: dict = Depends(authsvc.get_current_user)) -> dict:
+def list_trashed_projects(user: CurrentUser) -> dict:
     """List soft-deleted projects the caller owns (or all trashed projects for admins)."""
     items = trashsvc.list_trashed_projects(
         user.get("id"),
@@ -796,7 +796,7 @@ def restore_project(
 def purge_project(
     project_id: int,
     user: ResourceWrite,
-    confirm: bool = Query(default=False, description="explicit confirmation required"),
+    confirm: Annotated[bool, Query(description="explicit confirmation required")] = False,
 ) -> dict:
     """Permanently delete a trashed project, its DB rows, and owned files."""
     if not confirm:
