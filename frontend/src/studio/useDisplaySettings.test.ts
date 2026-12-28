@@ -53,6 +53,7 @@ describe('useDisplaySettings', () => {
       showOverlays: false,
       overlayOpacity: OVERLAY_OPACITY_MIN,
       fontSize: FONT_SIZE_MAX,
+      textDirection: 'auto',
     })
 
     const stored = JSON.parse(localStorage.getItem(DISPLAY_STORAGE_KEY) || '{}')
@@ -143,5 +144,38 @@ describe('useDisplaySettings', () => {
     expect(result.current.settings.contrast).toBe(120)
     expect(result.current.settings.invert).toBe(true)
     expect(result.current.filter).toBe('brightness(145%) contrast(120%) invert(100%)')
+  })
+
+  it('persists textDirection, falls back on invalid values, syncs across hooks, and resets in viewing mode', () => {
+    localStorage.setItem(
+      DISPLAY_STORAGE_KEY,
+      JSON.stringify({ ...DISPLAY_DEFAULTS, textDirection: 'invalid-dir' }),
+    )
+    expect(loadDisplaySettings().textDirection).toBe('auto')
+    localStorage.clear()
+
+    const first = renderHook(() => useDisplaySettings())
+    const second = renderHook(() => useDisplaySettings())
+    expect(first.result.current.settings.textDirection).toBe('auto')
+    expect(second.result.current.settings.textDirection).toBe('auto')
+
+    act(() => {
+      first.result.current.update({ textDirection: 'rtl' })
+    })
+
+    expect(first.result.current.settings.textDirection).toBe('rtl')
+    expect(second.result.current.settings.textDirection).toBe('rtl')
+    expect(isDisplayModified(first.result.current.settings, true)).toBe(true)
+    expect(isDisplayModified(first.result.current.settings, false)).toBe(false)
+
+    const stored = JSON.parse(localStorage.getItem(DISPLAY_STORAGE_KEY) || '{}')
+    expect(stored.textDirection).toBe('rtl')
+
+    act(() => {
+      first.result.current.resetViewing(true)
+    })
+    expect(first.result.current.settings.textDirection).toBe('auto')
+    expect(second.result.current.settings.textDirection).toBe('auto')
+    expect(isDisplayModified(first.result.current.settings, true)).toBe(false)
   })
 })

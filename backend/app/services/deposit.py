@@ -340,7 +340,7 @@ def build(
     meta = get_metadata(project_id)
     if not meta["title"].strip() or not meta["creators"]:
         raise AppError(409, "deposit_incomplete")
-    found, _ = table_series.read(project_id, verified_only)
+    found, table_meta = table_series.read(project_id, verified_only)
     chosen = [s for s in found if series_ids is None or s.id in series_ids]
     if series_ids is not None and len(chosen) != len(set(series_ids)):
         raise AppError(404, "table_series_gone")
@@ -359,12 +359,11 @@ def build(
     models: Counter[str] = Counter()
     sums: Counter[str] = Counter()
     runs: dict[int, dict] = {}
-    # One reading of the project whatever the number of series.
-    for row in pagestore.project_tables(project_id, verified_only=verified_only):
-        if row["block_id"] not in target:
-            continue
+    selected_rows = [row for block_id, row in table_meta.items() if block_id in target]
+    # Read only the chosen blocks in archive order, in bounded chunks.
+    for row, raw_grid in table_series.iter_table_grids(selected_rows):
         table, shape = target[row["block_id"]]
-        grid = table_series.read_grid(row["grid_json"])
+        grid = table_series.read_grid(raw_grid)
         table.add(row, shape, grid)
         pages.add(row["page_id"])
         models[_model(row["prefill_source"], row["recognition_run_id"], runs)] += 1

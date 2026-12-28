@@ -78,27 +78,59 @@ def similar_words(word: str) -> set[str]:
     return {found for found, _, _ in close} - {word}
 
 
-_FROM = (
-    "FROM search_index JOIN blocks b ON b.id = search_index.rowid "
-    "JOIN pages p ON p.id = b.page_id "
-    "WHERE search_index MATCH ? AND p.project_id = ? AND p.deleted_at IS NULL AND p.status != 'missing'"
-)
-
-
 def find(
-    project_id: int, expression: str, *, limit: int, offset: int
+    project_id: int,
+    expression: str,
+    *,
+    limit: int,
+    offset: int,
+    collection_id: int | str | None = None,
+    status: str = "all",
+    label: str | None = None,
+    content_type: str = "all",
 ) -> tuple[list[dict[str, Any]], int, int]:
     """Matching blocks in page order, with how many blocks and pages match in all."""
+    clauses = [
+        "search_index MATCH ?",
+        "p.project_id = ?",
+        "p.deleted_at IS NULL",
+        "p.status != 'missing'",
+    ]
+    params: list[Any] = [expression, project_id]
+    if collection_id == "none":
+        clauses.append("p.collection_id IS NULL")
+    elif isinstance(collection_id, int):
+        clauses.append("p.collection_id = ?")
+        params.append(collection_id)
+    if status == "draft":
+        clauses.append("b.confirmed = 0")
+    elif status == "confirmed":
+        clauses.append("b.confirmed = 1")
+    if label:
+        clauses.append("b.label = ?")
+        params.append(label)
+    if content_type == "text":
+        clauses.append("t.block_id IS NULL")
+    elif content_type == "table":
+        clauses.append("t.block_id IS NOT NULL")
+
+    from_where = (
+        "FROM search_index JOIN blocks b ON b.id = search_index.rowid "
+        "JOIN pages p ON p.id = b.page_id "
+        "LEFT JOIN tables t ON t.block_id = b.id "
+        f"WHERE {' AND '.join(clauses)}"
+    )
     with connect() as conn:
         blocks, pages = conn.execute(
-            f"SELECT COUNT(*), COUNT(DISTINCT p.id) {_FROM}", (expression, project_id)
+            f"SELECT COUNT(*), COUNT(DISTINCT p.id) {from_where}", params
         ).fetchone()
         rows = conn.execute(
             "SELECT b.id AS block_id, b.page_id, b.label, b.points, b.content, b.confirmed, "
-            "b.prefill_source, (SELECT grid_json FROM tables WHERE block_id = b.id) AS grid_json, "
-            f"p.rel_path, p.pdf_page, p.page_no, p.status, p.width, p.height {_FROM} "
-            "ORDER BY COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, p.id, b.order_idx, b.id LIMIT ? OFFSET ?",
-            (expression, project_id, limit, offset),
+            "b.prefill_source, t.grid_json, "
+            f"p.rel_path, p.pdf_page, p.page_no, p.status, p.width, p.height {from_where} "
+            "ORDER BY COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, p.id, "
+            "b.order_idx, b.id LIMIT ? OFFSET ?",
+            [*params, limit, offset],
         ).fetchall()
     items = []
     for row in rows:

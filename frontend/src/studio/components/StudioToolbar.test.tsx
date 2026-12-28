@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import StudioToolbar, { type StudioToolbarProps } from './StudioToolbar'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 const baseProps: StudioToolbarProps = {
   pageId: 1,
@@ -48,5 +51,19 @@ describe('StudioToolbar', () => {
     expect(consensusBtn).not.toHaveClass('btn-primary')
 
     expect(container.querySelectorAll('.btn-primary')).toHaveLength(0)
+  })
+
+  it('stops data-fit at 5 levels when toolbar controls wrap onto multiple rows', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body)
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.getAttribute('role') === 'toolbar' ? 0 : 36
+    })
+
+    const { container } = render(<StudioToolbar {...baseProps} />)
+    const bar = container.querySelector('.studio-bar')
+
+    expect(bar).toHaveAttribute('data-fit', '1 2 3 4 5')
   })
 })

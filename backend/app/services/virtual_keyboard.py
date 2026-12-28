@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -15,8 +14,6 @@ from ..schemas import (
 )
 
 SETTINGS_KEY = "virtual_keyboard"
-
-_ALT_SHORTCUT_RE = re.compile(r"^alt\+([a-z0-9])$", re.IGNORECASE)
 
 DEFAULT_VIRTUAL_KEYBOARD_GROUPS: list[dict[str, Any]] = [
     {
@@ -65,21 +62,6 @@ DEFAULT_VIRTUAL_KEYBOARD_GROUPS: list[dict[str, Any]] = [
         ],
     }
 ]
-
-
-def normalize_alt_shortcut(raw: str | None) -> str | None:
-    """Validate and normalize an optional Alt+<key> shortcut."""
-    if raw is None:
-        return None
-    cleaned = raw.strip()
-    if not cleaned:
-        return None
-    match = _ALT_SHORTCUT_RE.match(cleaned)
-    if not match:
-        raise ValueError(
-            "Shortcut must use Alt plus a single letter or digit (e.g. Alt+S or Alt+1)."
-        )
-    return f"Alt+{match.group(1).upper()}"
 
 
 def default_virtual_keyboard() -> VirtualKeyboardOut:
