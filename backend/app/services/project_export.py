@@ -14,13 +14,23 @@ from ..adapters import exports as exportstore
 from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
 from ..errors import AppError
-from . import export_formats, run_documents, searchable_pdf
+from . import docx_export, export_formats, run_documents, searchable_pdf
 from . import pages as pagesvc
 from . import recognition as recognitionsvc
 
 log = logging.getLogger(__name__)
 
-PROJECT_EXPORT_FORMATS = ("page_zip", "alto_zip", "pdf", "markdown", "text", "csv", "json")
+PROJECT_EXPORT_FORMATS = (
+    "page_zip",
+    "alto_zip",
+    "tei_xml",
+    "docx",
+    "pdf",
+    "markdown",
+    "text",
+    "csv",
+    "json",
+)
 _UNSAFE_RE = re.compile(r"[^\w.\- ]+", re.UNICODE)
 
 
@@ -37,11 +47,25 @@ def export_project(
     approved_only: bool = False,
     include_mets: bool = True,
     include_images: bool = False,
+    page_ids: str | None = None,
+    labels: str | None = None,
+    tag_mode: str = "all",
+    tag_types: str | None = None,
+    page_breaks: bool = True,
+    line_breaks: bool = False,
+    include_page_headers: bool = True,
     lang: str | None = None,
 ) -> tuple[Any, str]:
     """Build a project-level export in `fmt` and return `(payload_or_stream, filename)`."""
     if fmt not in PROJECT_EXPORT_FORMATS:
         raise AppError(422, "export_invalid")
+
+    try:
+        wanted_page_ids = export_formats.parse_export_page_ids(page_ids)
+        wanted_labels = export_formats.parse_export_labels(labels)
+        allowed_tag_types = export_formats.parse_export_tag_filter(tag_mode, tag_types)
+    except ValueError as exc:
+        raise AppError(422, "export_invalid") from exc
 
     project = projectstore.get(project_id)
     if project is None:
@@ -71,11 +95,32 @@ def export_project(
     items: list[dict[str, Any]] = []
     for item in raw_data.values():
         page = item["page"]
-        if collection is not None and of_page.get(int(page["id"])) != wanted:
+        pid = int(page["id"])
+        if collection is not None and of_page.get(pid) != wanted:
             continue
         if approved_only and str(page.get("status") or "") not in {"approved", "exported"}:
             continue
-        items.append(item)
+        if wanted_page_ids is not None and pid not in wanted_page_ids:
+            continue
+        blocks = item["blocks"]
+        if wanted_labels is not None:
+            blocks = [b for b in blocks if str(b.get("label") or "") in wanted_labels]
+        kept_ids = {int(b["id"]) for b in blocks if b.get("id") is not None}
+        tables = {bid: grid for bid, grid in (item.get("tables") or {}).items() if bid in kept_ids}
+        tags = {
+            bid: export_formats.filter_block_tags(btags, allowed_tag_types)
+            for bid, btags in (item.get("tags") or {}).items()
+            if bid in kept_ids
+        }
+        items.append(
+            {
+                "page": page,
+                "blocks": blocks,
+                "tables": tables,
+                "tags": tags,
+                "comments": item.get("comments") or {},
+            }
+        )
 
     if not items:
         raise AppError(400, "export_no_pages")
@@ -90,6 +135,7 @@ def export_project(
             include_mets=include_mets,
             include_images=include_images,
             title=project_name,
+            allowed_tag_types=allowed_tag_types,
         )
         return stream, f"{stem}-page.zip"
 
@@ -102,6 +148,26 @@ def export_project(
             title=project_name,
         )
         return stream, f"{stem}-alto.zip"
+
+    if fmt == "tei_xml":
+        xml_bytes = export_formats.build_tei_xml(
+            items,
+            title=project_name,
+            source_description=project_name,
+            allowed_tag_types=allowed_tag_types,
+        )
+        return xml_bytes, f"{stem}-tei.xml"
+
+    if fmt == "docx":
+        stream = docx_export.stream_docx(
+            items,
+            title=project_name,
+            page_breaks=page_breaks,
+            line_breaks=line_breaks,
+            include_page_headers=include_page_headers,
+            allowed_tag_types=allowed_tag_types,
+        )
+        return stream, f"{stem}.docx"
 
     grids: dict[int, dict[str, Any]] = {}
     exported_pages: list[dict[str, Any]] = []

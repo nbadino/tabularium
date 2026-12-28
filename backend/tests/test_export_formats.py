@@ -432,3 +432,423 @@ def test_recognition_run_export_supports_page_and_alto_zip(tmp_path):
                     names = set(zf.namelist())
                     assert f"page_{p1_id}.xml" in names
                     assert "METS.xml" in names
+
+
+def test_tei_xml_emits_header_facsimile_structure_and_overlapping_standoff_tags():
+    from app.services.export_formats import TEI_NS, build_tei_xml
+
+    items = [
+        {
+            "page": {"id": 10, "width": 1000, "height": 1500, "rel_path": "folio_01.png"},
+            "blocks": [
+                {
+                    "id": 1,
+                    "label": "Title",
+                    "order_idx": 1,
+                    "points": "[[40,20],[600,80]]",
+                    "content": "Codex Diplomaticus",
+                },
+                {
+                    "id": 2,
+                    "label": "Text",
+                    "order_idx": 2,
+                    "points": "[[40,100],[800,300]]",
+                    "content": "Anno Dni 1450\nSecond line",
+                },
+                {
+                    "id": 3,
+                    "label": "List-item",
+                    "order_idx": 3,
+                    "points": "[[40,320],[500,360]]",
+                    "content": "First item",
+                },
+                {
+                    "id": 4,
+                    "label": "Table",
+                    "order_idx": 4,
+                    "points": "[[40,400],[800,600]]",
+                    "content": "",
+                },
+            ],
+            "tables": {
+                4: {
+                    "rows": 2,
+                    "cols": 2,
+                    "header_rows": 1,
+                    "cells": [
+                        {"r": 0, "c": 0, "text": "Year"},
+                        {"r": 0, "c": 1, "text": "Total"},
+                        {"r": 1, "c": 0, "text": "1450"},
+                        {"r": 1, "c": 1, "text": "42"},
+                    ],
+                }
+            },
+            "tags": {
+                2: [
+                    # Overlapping unclear [0, 8) ("Anno Dni") and abbreviation [5, 8) ("Dni")
+                    # plus superscript [9, 13) ("1450"), strikethrough [14, 20) ("Second"), gap [21, 25) ("line")
+                    {
+                        "id": 1,
+                        "tag_type": "unclear",
+                        "start_offset": 0,
+                        "end_offset": 8,
+                        "attrs": {"reason": "faded"},
+                    },
+                    {
+                        "id": 2,
+                        "tag_type": "abbreviation",
+                        "start_offset": 5,
+                        "end_offset": 8,
+                        "attrs": {"expansion": "Domini"},
+                    },
+                    {
+                        "id": 3,
+                        "tag_type": "superscript",
+                        "start_offset": 9,
+                        "end_offset": 13,
+                        "attrs": {},
+                    },
+                    {
+                        "id": 4,
+                        "tag_type": "strikethrough",
+                        "start_offset": 14,
+                        "end_offset": 20,
+                        "attrs": {},
+                    },
+                    {
+                        "id": 5,
+                        "tag_type": "gap",
+                        "start_offset": 21,
+                        "end_offset": 25,
+                        "attrs": {"reason": "torn"},
+                    },
+                ]
+            },
+        }
+    ]
+
+    xml_bytes = build_tei_xml(items, title="Codex Test")
+    root = ET.fromstring(xml_bytes)
+    ns = {"t": TEI_NS}
+
+    assert root.tag == f"{{{TEI_NS}}}TEI"
+    assert root.find("t:teiHeader/t:fileDesc/t:titleStmt/t:title", ns).text == "Codex Test"
+    surfaces = root.findall("t:facsimile/t:surface", ns)
+    assert len(surfaces) == 1
+    assert len(surfaces[0].findall("t:zone", ns)) == 4
+
+    body = root.find("t:text/t:body", ns)
+    assert body is not None
+    pb = body.find("t:pb", ns)
+    assert pb is not None
+    assert pb.get("n") == "1"
+    assert pb.get("facs") == "#facs_p10"
+
+    assert body.find("t:head", ns).text == "Codex Diplomaticus"
+    assert body.find("t:list/t:item", ns).text == "First item"
+    tbl = body.find("t:table", ns)
+    assert tbl is not None
+    rows = tbl.findall("t:row", ns)
+    assert len(rows) == 2
+    assert rows[0].get("role") == "label"
+
+    para = body.find("t:p", ns)
+    assert para is not None
+    assert para.find(".//t:unclear", ns) is not None
+    assert para.find(".//t:abbr", ns).text == "Dni"
+    assert para.find(".//t:expan", ns).text == "Domini"
+    assert para.find(".//t:hi[@rend='superscript']", ns).text == "1450"
+    assert para.find(".//t:del[@rend='strikethrough']", ns).text == "Second"
+    assert para.find(".//t:gap[@reason='torn']", ns).text == "line"
+    assert para.find(".//t:lb", ns) is not None
+
+
+def test_tei_xml_handles_partially_overlapping_standoff_tags_without_losing_text():
+    from app.services.export_formats import TEI_NS, build_tei_xml
+
+    items = [
+        {
+            "page": {"id": 1, "width": 500, "height": 500, "rel_path": "p1.png"},
+            "blocks": [
+                {
+                    "id": 1,
+                    "label": "Text",
+                    "order_idx": 1,
+                    "points": "[[0,0],[100,100]]",
+                    "content": "abcdefghi",
+                }
+            ],
+            "tables": {},
+            "tags": {
+                1: [
+                    {
+                        "id": 1,
+                        "tag_type": "unclear",
+                        "start_offset": 0,
+                        "end_offset": 6,
+                        "attrs": {},
+                    },
+                    {
+                        "id": 2,
+                        "tag_type": "strikethrough",
+                        "start_offset": 3,
+                        "end_offset": 9,
+                        "attrs": {},
+                    },
+                ]
+            },
+        }
+    ]
+    root = ET.fromstring(build_tei_xml(items, title="Overlap"))
+    ns = {"t": TEI_NS}
+    para = root.find("t:text/t:body/t:p", ns)
+    assert "".join(para.itertext()) == "abcdefghi"
+    assert para.find(".//t:unclear", ns) is not None
+    assert para.find(".//t:del", ns) is not None
+
+
+def test_docx_export_builds_valid_ooxml_with_structure_layout_flags_and_tags():
+    from app.services.docx_export import W_NS, stream_docx
+
+    items = [
+        {
+            "page": {"id": 1, "width": 800, "height": 1200, "rel_path": "f1.png"},
+            "blocks": [
+                {"id": 1, "label": "Title", "order_idx": 1, "content": "Chapter One"},
+                {"id": 2, "label": "Text", "order_idx": 2, "content": "Line A\nLine B"},
+                {"id": 3, "label": "Table", "order_idx": 3, "content": ""},
+            ],
+            "tables": {
+                3: {
+                    "rows": 2,
+                    "cols": 2,
+                    "header_rows": 1,
+                    "cells": [
+                        {"r": 0, "c": 0, "text": "Col1"},
+                        {"r": 0, "c": 1, "text": "Col2"},
+                        {"r": 1, "c": 0, "text": "Val1"},
+                        {"r": 1, "c": 1, "text": "Val2"},
+                    ],
+                }
+            },
+            "tags": {
+                2: [
+                    {
+                        "id": 1,
+                        "tag_type": "unclear",
+                        "start_offset": 0,
+                        "end_offset": 4,
+                        "attrs": {},
+                    },
+                    {
+                        "id": 2,
+                        "tag_type": "strikethrough",
+                        "start_offset": 2,
+                        "end_offset": 6,
+                        "attrs": {},
+                    },
+                    {
+                        "id": 3,
+                        "tag_type": "superscript",
+                        "start_offset": 7,
+                        "end_offset": 11,
+                        "attrs": {},
+                    },
+                ]
+            },
+        },
+        {
+            "page": {"id": 2, "width": 800, "height": 1200, "rel_path": "f2.png"},
+            "blocks": [{"id": 4, "label": "List-item", "order_idx": 1, "content": "Entry one"}],
+            "tables": {},
+            "tags": {},
+        },
+    ]
+
+    raw = b"".join(
+        stream_docx(
+            items,
+            title="Test Doc",
+            page_breaks=True,
+            line_breaks=True,
+            include_page_headers=True,
+        )
+    )
+    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        names = set(zf.namelist())
+        assert {
+            "[Content_Types].xml",
+            "_rels/.rels",
+            "docProps/core.xml",
+            "word/_rels/document.xml.rels",
+            "word/styles.xml",
+            "word/document.xml",
+        }.issubset(names)
+        doc = ET.fromstring(zf.read("word/document.xml"))
+        ns = {"w": W_NS}
+        body_text = "".join(doc.itertext())
+        assert "Chapter One" in body_text
+        assert "f1.png" in body_text
+        assert "f2.png" in body_text
+        assert "Val2" in body_text
+        assert "Entry one" in body_text
+        assert doc.find(".//w:tbl", ns) is not None
+        assert doc.find(".//w:br[@w:type='page']", ns) is not None
+        assert doc.find(".//w:strike", ns) is not None
+        assert doc.find(".//w:vertAlign[@w:val='superscript']", ns) is not None
+        assert "[Line?]" in body_text or ("[" in body_text and "?]" in body_text)
+
+    # Disabling page breaks and page headers omits both
+    raw_compact = b"".join(
+        stream_docx(
+            items,
+            title="Test Doc",
+            page_breaks=False,
+            line_breaks=False,
+            include_page_headers=False,
+        )
+    )
+    with zipfile.ZipFile(io.BytesIO(raw_compact)) as zf:
+        doc = ET.fromstring(zf.read("word/document.xml"))
+        ns = {"w": W_NS}
+        assert doc.find(".//w:br[@w:type='page']", ns) is None
+        assert "f1.png" not in "".join(doc.itertext())
+
+
+def test_project_and_run_export_api_tei_docx_and_filters(tmp_path):
+    from app.adapters import runs as runstore
+    from app.services.docx_export import W_NS
+    from app.services.export_formats import TEI_NS
+
+    with TestClient(app) as client:
+        pid, p1_id, p2_id, _col_a_id = _seed_project(client, tmp_path)
+
+        # Fetch block IDs on p1 and add standoff tags to its Text block
+        p1_blocks = client.get(f"/api/pages/{p1_id}/annotations").json()["items"]
+        text_block = next(b for b in p1_blocks if b["label"] == "Text")
+        bid = text_block["id"]
+
+        for tag_payload in (
+            {"tag_type": "unclear", "start_offset": 0, "end_offset": 5, "attrs": {}},
+            {
+                "tag_type": "abbreviation",
+                "start_offset": 6,
+                "end_offset": 9,
+                "attrs": {"expansion": "numero"},
+            },
+            {"tag_type": "strikethrough", "start_offset": 10, "end_offset": 13, "attrs": {}},
+        ):
+            tr = client.post(f"/api/blocks/{bid}/tags", json=tag_payload)
+            assert tr.status_code == 201, tr.text
+
+        # 1. Project TEI-XML with page_ids, labels, and selected tag_types
+        r_tei = client.get(
+            f"/api/projects/{pid}/export",
+            params={
+                "format": "tei_xml",
+                "page_ids": str(p1_id),
+                "labels": "Text",
+                "tag_mode": "selected",
+                "tag_types": "unclear,abbreviation",
+            },
+        )
+        assert r_tei.status_code == 200, r_tei.text
+        assert r_tei.headers["content-type"].startswith("application/xml")
+        tei_root = ET.fromstring(r_tei.content)
+        tns = {"t": TEI_NS}
+        assert len(tei_root.findall("t:text/t:body/t:pb", tns)) == 1
+        assert tei_root.find("t:text/t:body/t:table", tns) is None  # Table excluded by labels=Text
+        assert tei_root.find(".//t:unclear", tns) is not None
+        assert tei_root.find(".//t:abbr", tns) is not None
+        assert tei_root.find(".//t:del", tns) is None  # strikethrough excluded
+
+        # 2. Project DOCX with tag_mode=none and page_ids
+        r_docx = client.get(
+            f"/api/projects/{pid}/export",
+            params={
+                "format": "docx",
+                "page_ids": f"{p1_id},{p2_id}",
+                "labels": "Text,Table",
+                "tag_mode": "none",
+                "page_breaks": "false",
+                "include_page_headers": "true",
+            },
+        )
+        assert r_docx.status_code == 200, r_docx.text
+        assert "wordprocessingml" in r_docx.headers["content-type"]
+        with zipfile.ZipFile(io.BytesIO(r_docx.content)) as zf:
+            doc_xml = ET.fromstring(zf.read("word/document.xml"))
+            wns = {"w": W_NS}
+            assert doc_xml.find(".//w:tbl", wns) is not None
+            assert doc_xml.find(".//w:strike", wns) is None
+            assert doc_xml.find(".//w:br[@w:type='page']", wns) is None
+
+        # 3. Validation errors
+        assert (
+            client.get(
+                f"/api/projects/{pid}/export",
+                params={"format": "tei_xml", "page_ids": "abc"},
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                f"/api/projects/{pid}/export",
+                params={"format": "tei_xml", "tag_mode": "selected", "tag_types": "unknown_tag"},
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                f"/api/projects/{pid}/export",
+                params={"format": "tei_xml", "page_ids": "999999"},
+            ).status_code
+            == 400
+        )
+
+        # 4. Recognition run export: TEI-XML and DOCX with filters and reviewed standoff tags
+        run_id = runstore.create(
+            pid,
+            [p1_id, p2_id],
+            engine="ocr",
+            mode="replace_drafts",
+            model_mode="native",
+            stop_policy="none",
+            owner_id=None,
+            model_name="ocr",
+            adapter_id="ocr",
+            provider="local",
+            endpoint=None,
+        )
+        for item in runstore.items_for_run(run_id):
+            runstore.mark_item(
+                item["id"],
+                "finished",
+                result_json=json.dumps({"summary": {"detected": 1}, "blocks": []}),
+                ended_at="t",
+            )
+
+        rr_tei = client.get(
+            f"/api/projects/{pid}/recognition-runs/{run_id}/export",
+            params={
+                "format": "tei_xml",
+                "scope": "reviewed",
+                "page_ids": str(p1_id),
+                "labels": "Text",
+                "tag_mode": "selected",
+                "tag_types": "unclear",
+            },
+        )
+        assert rr_tei.status_code == 200, rr_tei.text
+        rr_root = ET.fromstring(rr_tei.content)
+        assert len(rr_root.findall("t:text/t:body/t:pb", tns)) == 1
+        assert rr_root.find(".//t:unclear", tns) is not None
+        assert rr_root.find(".//t:abbr", tns) is None
+
+        rr_docx = client.get(
+            f"/api/projects/{pid}/recognition-runs/{run_id}/export",
+            params={"format": "docx", "scope": "reviewed", "page_ids": str(p1_id)},
+        )
+        assert rr_docx.status_code == 200, rr_docx.text
+        with zipfile.ZipFile(io.BytesIO(rr_docx.content)) as zf:
+            assert "word/document.xml" in zf.namelist()

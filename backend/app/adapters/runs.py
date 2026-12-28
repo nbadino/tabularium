@@ -461,6 +461,41 @@ def table_grids(block_ids: list[int]) -> dict[int, dict[str, Any]]:
     return out
 
 
+def block_tags(block_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+    """Standoff inline tags for each block id, ordered by offset."""
+    out: dict[int, list[dict[str, Any]]] = {}
+    if not block_ids:
+        return out
+    with connect() as conn:
+        for start in range(0, len(block_ids), 500):
+            chunk = block_ids[start : start + 500]
+            marks = ",".join("?" * len(chunk))
+            rows = conn.execute(
+                f"SELECT * FROM block_tags WHERE block_id IN ({marks}) "
+                "ORDER BY start_offset, end_offset, id",
+                chunk,
+            ).fetchall()
+            for row in rows:
+                try:
+                    attrs = json.loads(row["attrs_json"] or "{}")
+                    if not isinstance(attrs, dict):
+                        attrs = {}
+                except (TypeError, ValueError):
+                    attrs = {}
+                out.setdefault(int(row["block_id"]), []).append(
+                    {
+                        "id": int(row["id"]),
+                        "tag_type": str(row["tag_type"]),
+                        "start_offset": int(row["start_offset"]),
+                        "end_offset": int(row["end_offset"]),
+                        "attrs": attrs,
+                        "author": str(row["author"] or "local"),
+                        "created_at": str(row["created_at"]),
+                    }
+                )
+    return out
+
+
 def _now() -> str:
     from datetime import UTC, datetime
 
