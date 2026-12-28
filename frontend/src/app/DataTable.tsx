@@ -15,6 +15,8 @@ export interface DataTableProps extends Omit<TableHTMLAttributes<HTMLTableElemen
   captionVisible?: boolean
   /** Wrapper element class (defaults to `overflow-x-auto`; pass `null` to omit the wrapper). */
   wrapperClassName?: string | null
+  /** Apply scroll-padding-top to the scroll wrapper so a sticky thead does not obscure focused rows. */
+  stickyHeader?: boolean
   children: ReactNode
 }
 
@@ -22,6 +24,7 @@ export function DataTable({
   caption,
   captionVisible = false,
   wrapperClassName = 'overflow-x-auto',
+  stickyHeader = false,
   children,
   ...tableProps
 }: DataTableProps) {
@@ -40,7 +43,11 @@ export function DataTable({
     </table>
   )
   if (wrapperClassName === null) return table
-  return <div className={wrapperClassName}>{table}</div>
+  const resolvedWrapperClassName =
+    stickyHeader && !wrapperClassName.includes('scroll-pad-sticky-thead')
+      ? `${wrapperClassName} scroll-pad-sticky-thead`.trim()
+      : wrapperClassName
+  return <div className={resolvedWrapperClassName}>{table}</div>
 }
 
 export interface ThProps extends ThHTMLAttributes<HTMLTableCellElement> {
