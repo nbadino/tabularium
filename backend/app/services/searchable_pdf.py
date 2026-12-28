@@ -603,6 +603,7 @@ def write_pages_pdf(
     grids: dict[int, dict[str, Any]] | None = None,
     *,
     title: str = "",
+    page_rows: dict[int, dict[str, Any]] | None = None,
 ) -> Iterator[bytes]:
     """Load source page images lazily and stream a searchable PDF."""
     from ..adapters import pages as pagestore  # noqa: PLC0415
@@ -610,7 +611,11 @@ def write_pages_pdf(
 
     resolved_grids = grids or {}
     page_list = list(pages)
-    pages_by_id = pagestore.get_many([int(page["page_id"]) for page in page_list])
+    pages_by_id = (
+        page_rows
+        if page_rows is not None
+        else pagestore.get_many([int(page["page_id"]) for page in page_list])
+    )
 
     def page_inputs() -> Iterator[PdfPageInput]:
         for page in page_list:

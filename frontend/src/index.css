@@ -203,6 +203,26 @@
     color: var(--color-ink-3);
     opacity: 1;
   }
+
+  /* Disclosure summaries meet WCAG 2.2 SC 2.5.8 (W3C C42) 24px minimum height while preserving
+     vertical alignment and a clear disclosure marker for native <details> elements. A
+     `list-none` summary draws its own. */
+  details > summary {
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+  }
+  details:not(.menu-unfold) > summary:not(.list-none)::before {
+    content: "▸";
+    display: inline-block;
+    margin-inline-end: 6px;
+    font-size: 0.85em;
+    line-height: 1;
+    transition: transform 120ms ease;
+  }
+  details:not(.menu-unfold)[open] > summary:not(.list-none)::before {
+    transform: rotate(90deg);
+  }
 }
 
 @layer components {
@@ -653,9 +673,11 @@
     cursor: not-allowed;
   }
 
-  /* 24x24px interactive checkbox target (WCAG 2.2 SC 2.5.8 / C42) with a crisp 14px painted box
-     so native keyboard and screen-reader semantics stay intact across browsers. */
-  .check-target {
+  /* 24x24px interactive checkbox and radio targets (WCAG 2.2 SC 2.5.8 / C42) with crisp 14px
+     painted indicators so native keyboard and screen-reader semantics stay intact across browsers. */
+  .check-target,
+  input[type="checkbox"],
+  input[type="radio"] {
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -673,7 +695,12 @@
     background: transparent;
     cursor: pointer;
   }
-  .check-target::before {
+  input[type="radio"] {
+    border-radius: 999px;
+  }
+  .check-target::before,
+  input[type="checkbox"]::before,
+  input[type="radio"]::before {
     content: "";
     width: 14px;
     height: 14px;
@@ -684,14 +711,23 @@
       background-color 120ms ease,
       border-color 120ms ease;
   }
-  .check-target:hover:not(:disabled)::before {
+  input[type="radio"]::before {
+    border-radius: 999px;
+  }
+  .check-target:hover:not(:disabled)::before,
+  input[type="checkbox"]:hover:not(:disabled)::before,
+  input[type="radio"]:hover:not(:disabled)::before {
     border-color: var(--color-ink);
   }
-  .check-target:checked::before {
+  .check-target:checked::before,
+  input[type="checkbox"]:checked::before,
+  .check-target:indeterminate::before,
+  input[type="checkbox"]:indeterminate::before {
     border-color: var(--color-sig);
     background: var(--color-sig);
   }
-  .check-target:checked::after {
+  .check-target:checked::after,
+  input[type="checkbox"]:checked::after {
     content: "";
     position: absolute;
     width: 4px;
@@ -701,9 +737,66 @@
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
   }
-  .check-target:disabled {
+  .check-target:indeterminate::after,
+  input[type="checkbox"]:indeterminate::after {
+    content: "";
+    position: absolute;
+    width: 8px;
+    height: 2px;
+    background: #ffffff;
+  }
+  input[type="radio"]:checked::before {
+    border-color: var(--color-sig);
+    background: var(--color-sheet);
+  }
+  input[type="radio"]:checked::after {
+    content: "";
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-sig);
+  }
+  .check-target:disabled,
+  input[type="checkbox"]:disabled,
+  input[type="radio"]:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+  @media (forced-colors: active) {
+    .check-target::before,
+    input[type="checkbox"]::before,
+    input[type="radio"]::before {
+      border-color: ButtonText;
+      background: Canvas;
+    }
+    .check-target:checked::before,
+    input[type="checkbox"]:checked::before,
+    .check-target:indeterminate::before,
+    input[type="checkbox"]:indeterminate::before {
+      border-color: Highlight;
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+    .check-target:checked::after,
+    input[type="checkbox"]:checked::after {
+      border-color: HighlightText;
+      forced-color-adjust: none;
+    }
+    .check-target:indeterminate::after,
+    input[type="checkbox"]:indeterminate::after {
+      background: HighlightText;
+      forced-color-adjust: none;
+    }
+    input[type="radio"]:checked::before {
+      border-color: Highlight;
+      background: Canvas;
+      forced-color-adjust: none;
+    }
+    input[type="radio"]:checked::after {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
   }
 
   /* ---- status badges: word + sign, never colour alone --------------------- */

@@ -113,7 +113,7 @@ def update_user(
             and payload.role not in (None, "admin")
             and admin["id"] != target["id"]
         ):
-            _guard_demote(conn, target["id"])
+            _guard_demote(conn)
         user = usersvc.update_user(
             conn,
             user_id,
@@ -167,14 +167,14 @@ def delete_user(user_id: int, admin: AdminUser) -> None:
         if target["id"] == admin["id"]:
             raise AppError(400, "self_delete")
         if target["role"] == "admin":
-            _guard_demote(conn, target["id"])
+            _guard_demote(conn)
         if userstore.owned_projects(user_id, conn):
             raise AppError(409, "transfer_ownership_first")
         usersvc.delete_user(conn, user_id)
         auditsvc.record(conn, admin, "user.deleted", resource_type="user", resource_id=user_id)
 
 
-def _guard_demote(conn, user_id: int) -> None:
+def _guard_demote(conn) -> None:
     """Refuse to take the admin role away from the instance's last administrator."""
     if usersvc.count_admins(conn) <= 1:
         raise AppError(400, "last_admin")

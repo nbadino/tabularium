@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { Menu, Modal } from './ui'
+import { Drawer, Menu, Modal, Popover } from './ui'
 
 afterEach(cleanup)
 
@@ -238,4 +238,136 @@ it('handles stacked modals with top-of-stack Escape and ref-counted inert', () =
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(container).not.toHaveAttribute('inert')
+})
+
+it('Drawer moves focus inside, traps Tab, marks siblings inert, and supports stacked Modal Escape', () => {
+  function Demo() {
+    const [drawerOpen, setDrawerOpen] = useState(false)
+    const [confirmOpen, setConfirmOpen] = useState(false)
+    return (
+      <>
+        <main>
+          <button type="button" onClick={() => setDrawerOpen(true)}>
+            Apri cassetto
+          </button>
+        </main>
+        {drawerOpen && (
+          <Drawer title="Cassetto" onClose={() => setDrawerOpen(false)}>
+            <button type="button" onClick={() => setConfirmOpen(true)}>
+              Elimina
+            </button>
+            <button type="button">Altro</button>
+          </Drawer>
+        )}
+        {confirmOpen && (
+          <Modal title="Conferma" onClose={() => setConfirmOpen(false)}>
+            <button type="button">Procedi</button>
+          </Modal>
+        )}
+      </>
+    )
+  }
+  const { container } = render(<Demo />)
+  const opener = screen.getByRole('button', { name: 'Apri cassetto' })
+  opener.focus()
+  fireEvent.click(opener)
+
+  const drawer = screen.getByRole('dialog', { name: 'Cassetto' })
+  expect(drawer).toHaveAttribute('aria-modal', 'true')
+  expect(container).toHaveAttribute('inert')
+
+  const deleteBtn = screen.getByRole('button', { name: 'Elimina' })
+  const otherBtn = screen.getByRole('button', { name: 'Altro' })
+  const closeBtn = screen.getByRole('button', { name: 'Chiudi' })
+  expect(deleteBtn).toHaveFocus()
+
+  // Tab cycles within the drawer without escaping to background.
+  otherBtn.focus()
+  fireEvent.keyDown(document, { key: 'Tab' })
+  expect(closeBtn).toHaveFocus()
+  fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
+  expect(otherBtn).toHaveFocus()
+
+  // Open stacked Modal over Drawer; first Escape closes only the Modal.
+  deleteBtn.focus()
+  fireEvent.click(deleteBtn)
+  expect(screen.getByRole('dialog', { name: 'Conferma' })).toBeInTheDocument()
+  expect(drawer.parentElement).toHaveAttribute('inert')
+
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: 'Conferma' })).not.toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: 'Cassetto' })).toBeInTheDocument()
+  expect(drawer.parentElement).not.toHaveAttribute('inert')
+  expect(container).toHaveAttribute('inert')
+  expect(deleteBtn).toHaveFocus()
+
+  // Second Escape closes the Drawer and restores inert + trigger focus.
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(container).not.toHaveAttribute('inert')
+  expect(opener).toHaveFocus()
+})
+
+it('Popover stays non-modal, closes on outside click without hijacking focus, and uses fallbackFocusRef when trigger unmounts', () => {
+  function Demo() {
+    const [open, setOpen] = useState(false)
+    const [showTrigger, setShowTrigger] = useState(true)
+    const wrapperRef = useRef<HTMLDivElement>(null)
+    const fallbackRef = useRef<HTMLButtonElement>(null)
+    return (
+      <>
+        <button ref={fallbackRef} type="button">
+          Fallback
+        </button>
+        <button type="button">Fuori</button>
+        <div ref={wrapperRef}>
+          {showTrigger && (
+            <button type="button" onClick={() => setOpen(true)}>
+              Apri popover
+            </button>
+          )}
+          {open && (
+            <Popover
+              ariaLabel="Opzioni rapide"
+              onClose={() => setOpen(false)}
+              outsideClickRef={wrapperRef}
+              fallbackFocusRef={fallbackRef}
+            >
+              <button type="button">Voce A</button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowTrigger(false)
+                  setOpen(false)
+                }}
+              >
+                Rimuovi trigger
+              </button>
+            </Popover>
+          )}
+        </div>
+      </>
+    )
+  }
+  const { container } = render(<Demo />)
+  const opener = screen.getByRole('button', { name: 'Apri popover' })
+  opener.focus()
+  fireEvent.click(opener)
+
+  expect(screen.getByRole('dialog', { name: 'Opzioni rapide' })).toBeInTheDocument()
+  expect(container).not.toHaveAttribute('inert')
+  expect(screen.getByRole('button', { name: 'Voce A' })).toHaveFocus()
+
+  // Outside click closes popover without stealing focus back to opener.
+  const outside = screen.getByRole('button', { name: 'Fuori' })
+  fireEvent.mouseDown(outside)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(opener).not.toHaveFocus()
+
+  // Reopen, remove trigger while closing -> focus falls back to fallbackRef.
+  opener.focus()
+  fireEvent.click(opener)
+  fireEvent.click(screen.getByRole('button', { name: 'Rimuovi trigger' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Fallback' })).toHaveFocus()
 })

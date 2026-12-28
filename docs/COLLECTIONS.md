@@ -98,7 +98,7 @@ Checked on the central directory **before** extracting, then again while writing
 | Zip bomb | Limits: archive ≤ 2 GB, ≤ 5,000 entries, ≤ 4 GB uncompressed in total, ≤ 200 MB per file, compression ratio ≤ 100:1 per file. Declared sizes are checked first; the bytes actually written are counted while streaming, so a lying header stops at the limit. Exceeding a global limit refuses the whole archive with a clear message; nothing is imported. |
 | Encrypted entries | Skipped and reported. |
 | Nested archives | Not opened: skipped and reported. |
-| Non-image files | Skipped and reported by name (first 50 names, then a count). PDFs follow the existing PDF handling (one page per PDF page). |
+| Non-image files | Skipped and reported by name (first 50 names, then a count), except bundled annotations (below). PDFs follow the existing PDF handling (one page per PDF page). |
 | System clutter | `__MACOSX/`, `.DS_Store`, `Thumbs.db`, `desktop.ini` and dot-files are ignored and counted, not listed as errors. |
 
 The limits are declared once in `config.py` (R8), with environment overrides.
@@ -124,6 +124,15 @@ archive can go into the same collection by typing its name or choosing it from t
 If a collection with the folder's name already exists in the project, the pages are added to
 it (re-importing a type adds to it, it does not create *Registri (2)*). The summary says which
 collections were created and which already existed.
+
+### Bundled annotations
+
+PAGE and ALTO XML files are imported as drafts, only onto images of the same archive: the pairing
+of a METS manifest first (every manifest in the archive counts), then the image with the same name
+in the same folder, then a file name that occurs once in the archive. An ambiguous or missing
+image leaves the XML unmatched, and the summary counts it; pages already in the project are
+touched only when the archive holds the same file again. Overwriting all blocks asks for
+confirmation (R9).
 
 ### Summary
 

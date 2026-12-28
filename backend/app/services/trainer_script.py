@@ -139,7 +139,6 @@ def prepare_training_files(
     project_id: int,
     destination_dir: Path | None = None,
     adapter_id: str = "monkeyocrv2-parsing",
-    train_type: str = "lora",
     *,
     images_prefix: str | None = None,
 ) -> tuple[Path, Path]:
@@ -288,7 +287,7 @@ def _attention(flag: str, *, packing: bool | None, padding_free: bool | None) ->
     return "\n".join(lines) + "\n"
 
 
-def _dataset_args(cfg: dict, *, remote: bool, train_file: Path, val_file: Path) -> tuple[str, str]:
+def _dataset_args(*, remote: bool, train_file: Path, val_file: Path) -> tuple[str, str]:
     if remote:
         return "dataset/train.jsonl", "dataset/val.jsonl"
     return str(train_file), str(val_file)
@@ -316,7 +315,7 @@ def _ms_swift_script(
     train_type = str(cfg.get("train_type") or "lora")
     flags = recipe.flags
     model_ref = str(cfg.get("model_path") or "").strip() or str(cfg.get("model") or recipe.hf_repo)
-    train_arg, val_arg = _dataset_args(cfg, remote=remote, train_file=train_file, val_file=val_file)
+    train_arg, val_arg = _dataset_args(remote=remote, train_file=train_file, val_file=val_file)
     out_dir = _output_dir(cfg, recipe, run_dir, train_type, remote=remote)
     if remote:
         # The script does `cd` into the toolchain's repo: paths relative to the synchronised
@@ -503,9 +502,7 @@ def _llamafactory_yaml(cfg: dict, recipe: recipes.TrainRecipe, train_type: str) 
     return "\n".join(lines) + "\n"
 
 
-def _llama_factory_script(
-    cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path, val_file: Path
-) -> str:
+def _llama_factory_script(cfg: dict, recipe: recipes.TrainRecipe) -> str:
     remote = str(cfg.get("executor", "local")).strip().lower() in {"ssh", "vast", "runpod"}
     train_type = str(cfg.get("train_type") or "lora")
     workdir = _workdir(cfg, remote=remote, toolchain="llama-factory", adapter_id=recipe.adapter_id)
@@ -553,7 +550,7 @@ def _paddleformers_script(
             f"official doc: {recipe.official_doc}"
         )
     workdir = _workdir(cfg, remote=remote, toolchain="paddleformers", adapter_id=recipe.adapter_id)
-    train_arg, val_arg = _dataset_args(cfg, remote=remote, train_file=train_file, val_file=val_file)
+    train_arg, val_arg = _dataset_args(remote=remote, train_file=train_file, val_file=val_file)
     out_dir = _output_dir(cfg, recipe, run_dir, train_type, remote=remote)
     flags = recipe.flags
     pre_alloc = flags.get("pre_alloc_memory") or {}
@@ -625,9 +622,7 @@ Engine().run()
 """
 
 
-def _paddlex_script(
-    cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path, val_file: Path
-) -> str:
+def _paddlex_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path) -> str:
     """check_dataset -> evaluate the official weights -> train -> evaluate best_model.
 
     Both evaluations use the vendor's metric on the same val split, so the run says what
@@ -722,11 +717,11 @@ def generate_script(cfg: dict, run_dir: Path, train_file: Path, val_file: Path) 
     if recipe.toolchain == "ms-swift":
         return _ms_swift_script(effective, recipe, run_dir, train_file, val_file)
     if recipe.toolchain == "llama-factory":
-        return _llama_factory_script(effective, recipe, run_dir, train_file, val_file)
+        return _llama_factory_script(effective, recipe)
     if recipe.toolchain == "paddleformers":
         return _paddleformers_script(effective, recipe, run_dir, train_file, val_file)
     if recipe.toolchain == "paddlex":
-        return _paddlex_script(effective, recipe, run_dir, train_file, val_file)
+        return _paddlex_script(effective, recipe, run_dir, train_file)
     raise NotImplementedError(
         f"toolchain '{recipe.toolchain}' not run by this generator (data view "
         f"'{recipe.data_view}'); official doc: {recipe.official_doc}"

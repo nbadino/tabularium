@@ -15,89 +15,142 @@ from typing import Any
 from ..db import connect
 
 
-def pages_with_blocks(project_id: int) -> dict[int, dict[str, Any]]:
-    """Pages with at least one block: {page_id: {"page", "blocks", "tables"}}.
+def pages_with_blocks(
+    project_id: int,
+    *,
+    approved_only: bool = False,
+    collection_id: int | str | None = None,
+) -> dict[int, dict[str, Any]]:
+    """Pages with at least one block: {page_id: {"page", "blocks", "tables", "tags", "comments"}}.
 
     `tables` is `{block_id: grid}` as stored; the caller decides what provenance to
-    stamp on the cells.
+    stamp on the cells. Optional `approved_only` and `collection_id` (`"none"` for
+    unassigned pages, or a numeric collection id) push filtering into SQL.
     """
-    page_data: dict[int, dict[str, Any]] = {}
+    page_clauses = ["p.project_id = ?", "p.deleted_at IS NULL", "p.status != 'missing'"]
+    params: list[Any] = [project_id]
+    if approved_only:
+        page_clauses.append("p.status IN ('approved', 'exported')")
+    if collection_id == "none":
+        page_clauses.append("p.collection_id IS NULL")
+    elif collection_id is not None:
+        page_clauses.append("p.collection_id = ?")
+        params.append(int(collection_id))
+
+    page_where = " AND ".join(page_clauses)
+    # On an approved page the truth is what a person approved: a model draft
+    # that arrived later (a recognition re-run) is not confirmed and is not
+    # part of it. Otherwise evaluation and the dataset would take it for gold,
+    # and the model would be measured and trained on its own output.
+    block_filter = (
+        "NOT (p.status IN ('approved', 'exported') "
+        "AND b.prefill_source IS NOT NULL AND b.confirmed = 0)"
+    )
+    joined_where = f"{page_where} AND {block_filter}"
+    query_params = tuple(params)
+
     with connect() as conn:
         pages = conn.execute(
-            "SELECT * FROM pages WHERE project_id=? AND deleted_at IS NULL AND status != 'missing' ORDER BY id",
-            (project_id,),
+            f"SELECT p.* FROM pages p WHERE {page_where} ORDER BY p.id",
+            query_params,
         ).fetchall()
-        for page in pages:
-            # On an approved page the truth is what a person approved: a model draft
-            # that arrived later (a recognition re-run) is not confirmed and is not
-            # part of it. Otherwise evaluation and the dataset would take it for gold,
-            # and the model would be measured and trained on its own output.
-            gold = page["status"] in {"approved", "exported"}
-            blocks = conn.execute(
-                "SELECT * FROM blocks WHERE page_id=? "
-                + ("AND NOT (prefill_source IS NOT NULL AND confirmed=0) " if gold else "")
-                + "ORDER BY COALESCE(order_idx, 2147483647), id",
-                (page["id"],),
-            ).fetchall()
-            if not blocks:
-                continue
-            block_ids = [block["id"] for block in blocks]
-            placeholders = ",".join("?" for _ in blocks)
-            tables: dict[int, dict[str, Any]] = {}
-            for row in conn.execute(
-                "SELECT * FROM tables WHERE block_id IN (" + placeholders + ")",
-                block_ids,
-            ).fetchall():
-                try:
-                    tables[row["block_id"]] = json.loads(row["grid_json"] or "{}")
-                except (TypeError, ValueError):
-                    tables[row["block_id"]] = {}
-            tags: dict[int, list[dict[str, Any]]] = {}
-            for row in conn.execute(
-                "SELECT * FROM block_tags WHERE block_id IN (" + placeholders + ") "
-                "ORDER BY start_offset, end_offset, id",
-                block_ids,
-            ).fetchall():
-                try:
-                    attrs = json.loads(row["attrs_json"] or "{}")
-                    if not isinstance(attrs, dict):
-                        attrs = {}
-                except (TypeError, ValueError):
+        if not pages:
+            return {}
+
+        blocks_by_page: dict[int, list[dict[str, Any]]] = {}
+        for row in conn.execute(
+            "SELECT b.* FROM blocks b "
+            "JOIN pages p ON p.id = b.page_id "
+            f"WHERE {joined_where} "
+            "ORDER BY b.page_id, COALESCE(b.order_idx, 2147483647), b.id",
+            query_params,
+        ).fetchall():
+            blocks_by_page.setdefault(int(row["page_id"]), []).append(dict(row))
+        if not blocks_by_page:
+            return {}
+
+        tables_by_page: dict[int, dict[int, dict[str, Any]]] = {}
+        for row in conn.execute(
+            "SELECT t.block_id, t.grid_json, b.page_id FROM tables t "
+            "JOIN blocks b ON b.id = t.block_id "
+            "JOIN pages p ON p.id = b.page_id "
+            f"WHERE {joined_where}",
+            query_params,
+        ).fetchall():
+            try:
+                grid = json.loads(row["grid_json"] or "{}")
+            except (TypeError, ValueError):
+                grid = {}
+            tables_by_page.setdefault(int(row["page_id"]), {})[int(row["block_id"])] = grid
+
+        tags_by_page: dict[int, dict[int, list[dict[str, Any]]]] = {}
+        for row in conn.execute(
+            "SELECT bt.id, bt.block_id, bt.tag_type, bt.start_offset, bt.end_offset, "
+            "bt.attrs_json, bt.author, bt.created_at, b.page_id "
+            "FROM block_tags bt "
+            "JOIN blocks b ON b.id = bt.block_id "
+            "JOIN pages p ON p.id = b.page_id "
+            f"WHERE {joined_where} "
+            "ORDER BY bt.start_offset, bt.end_offset, bt.id",
+            query_params,
+        ).fetchall():
+            try:
+                attrs = json.loads(row["attrs_json"] or "{}")
+                if not isinstance(attrs, dict):
                     attrs = {}
-                tags.setdefault(int(row["block_id"]), []).append(
-                    {
-                        "id": int(row["id"]),
-                        "tag_type": str(row["tag_type"]),
-                        "start_offset": int(row["start_offset"]),
-                        "end_offset": int(row["end_offset"]),
-                        "attrs": attrs,
-                        "author": str(row["author"] or "local"),
-                        "created_at": str(row["created_at"]),
-                    }
-                )
-            comments: dict[int, list[dict[str, Any]]] = {}
-            for row in conn.execute(
-                "SELECT * FROM block_comments WHERE block_id IN (" + placeholders + ") "
-                "ORDER BY created_at, id",
-                block_ids,
-            ).fetchall():
-                comments.setdefault(int(row["block_id"]), []).append(
-                    {
-                        "id": int(row["id"]),
-                        "author": str(row["author"] or "local"),
-                        "body": str(row["body"]),
-                        "resolved": bool(row["resolved"]),
-                        "created_at": str(row["created_at"]),
-                        "resolved_at": row["resolved_at"],
-                    }
-                )
-            page_data[page["id"]] = {
-                "page": dict(page),
-                "blocks": [dict(block) for block in blocks],
-                "tables": tables,
-                "tags": tags,
-                "comments": comments,
-            }
+            except (TypeError, ValueError):
+                attrs = {}
+            tags_by_page.setdefault(int(row["page_id"]), {}).setdefault(
+                int(row["block_id"]), []
+            ).append(
+                {
+                    "id": int(row["id"]),
+                    "tag_type": str(row["tag_type"]),
+                    "start_offset": int(row["start_offset"]),
+                    "end_offset": int(row["end_offset"]),
+                    "attrs": attrs,
+                    "author": str(row["author"] or "local"),
+                    "created_at": str(row["created_at"]),
+                }
+            )
+
+        comments_by_page: dict[int, dict[int, list[dict[str, Any]]]] = {}
+        for row in conn.execute(
+            "SELECT bc.id, bc.block_id, bc.author, bc.body, bc.resolved, "
+            "bc.created_at, bc.resolved_at, b.page_id "
+            "FROM block_comments bc "
+            "JOIN blocks b ON b.id = bc.block_id "
+            "JOIN pages p ON p.id = b.page_id "
+            f"WHERE {joined_where} "
+            "ORDER BY bc.created_at, bc.id",
+            query_params,
+        ).fetchall():
+            comments_by_page.setdefault(int(row["page_id"]), {}).setdefault(
+                int(row["block_id"]), []
+            ).append(
+                {
+                    "id": int(row["id"]),
+                    "author": str(row["author"] or "local"),
+                    "body": str(row["body"]),
+                    "resolved": bool(row["resolved"]),
+                    "created_at": str(row["created_at"]),
+                    "resolved_at": row["resolved_at"],
+                }
+            )
+
+    page_data: dict[int, dict[str, Any]] = {}
+    for page in pages:
+        pid = int(page["id"])
+        page_blocks = blocks_by_page.get(pid)
+        if not page_blocks:
+            continue
+        page_data[pid] = {
+            "page": dict(page),
+            "blocks": page_blocks,
+            "tables": tables_by_page.get(pid, {}),
+            "tags": tags_by_page.get(pid, {}),
+            "comments": comments_by_page.get(pid, {}),
+        }
     return page_data
 
 

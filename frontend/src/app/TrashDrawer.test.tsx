@@ -1,5 +1,9 @@
+// @vitest-environment jsdom
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import '@testing-library/jest-dom/vitest'
 import { setLocale } from '../i18n'
 import * as api from '../lib/api'
 import { ConfirmProvider } from './confirm'
@@ -111,5 +115,138 @@ describe('TrashDrawer', () => {
       expect(api.apiDelete).toHaveBeenCalledWith('/projects/42/purge?confirm=true')
       expect(onChanged).toHaveBeenCalled()
     })
+  })
+
+  it('PageTrashDrawer traps focus, marks background inert, and Escape closes stacked useConfirm before the drawer', async () => {
+    function Host() {
+      const [open, setOpen] = useState(false)
+      return (
+        <ConfirmProvider>
+          <main>
+            <button type="button" onClick={() => setOpen(true)}>
+              Open trash
+            </button>
+          </main>
+          {open && (
+            <PageTrashDrawer
+              projectId={7}
+              items={[
+                {
+                  id: 10,
+                  project_id: 7,
+                  rel_path: '1848-03-15_p01.jpg',
+                  source_kind: 'image',
+                  pdf_page: null,
+                  width: 1000,
+                  height: 1400,
+                  status: 'annotated',
+                  blocks: 21,
+                  deleted_at: '2026-12-14T10:00:00+00:00',
+                  deleted_by: 1,
+                  deleted_by_name: 'admin',
+                  days_remaining: 3,
+                },
+              ]}
+              loading={false}
+              retentionDays={14}
+              canEdit={true}
+              onClose={() => setOpen(false)}
+              onChanged={vi.fn()}
+            />
+          )}
+        </ConfirmProvider>
+      )
+    }
+
+    const { container } = render(<Host />)
+    const trigger = screen.getByRole('button', { name: 'Open trash' })
+    trigger.focus()
+    fireEvent.click(trigger)
+
+    const drawer = screen.getByRole('dialog', { name: 'Trash' })
+    expect(drawer).toHaveAttribute('aria-modal', 'true')
+    expect(container).toHaveAttribute('inert')
+    expect(screen.getByRole('button', { name: 'Restore all' })).toHaveFocus()
+
+    // Trigger useConfirm modal from inside the drawer.
+    const purgeBtn = screen.getByRole('button', { name: 'Delete permanently' })
+    purgeBtn.focus()
+    fireEvent.click(purgeBtn)
+
+    const confirmDialog = screen.getByRole('dialog', { name: 'Delete page permanently' })
+    expect(confirmDialog).toBeInTheDocument()
+
+    // First Escape closes only the confirmation modal and returns focus inside the drawer.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Delete page permanently' }),
+      ).not.toBeInTheDocument()
+    })
+    expect(screen.getByRole('dialog', { name: 'Trash' })).toBeInTheDocument()
+    expect(container).toHaveAttribute('inert')
+    expect(purgeBtn).toHaveFocus()
+
+    // Second Escape closes the drawer, clears inert, and restores trigger focus.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(container).not.toHaveAttribute('inert')
+    expect(trigger).toHaveFocus()
+  })
+
+  it('ProjectTrashDrawer Escape closes stacked purge Modal before closing the drawer', () => {
+    function Host() {
+      const [open, setOpen] = useState(false)
+      return (
+        <ConfirmProvider>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open project trash
+          </button>
+          {open && (
+            <ProjectTrashDrawer
+              items={[
+                {
+                  id: 42,
+                  name: 'Gazzetta 1848',
+                  created_at: '2026-01-01T00:00:00',
+                  owner_id: 1,
+                  owner_name: 'admin',
+                  deleted_at: '2026-12-20T10:00:00+00:00',
+                  deleted_by: 1,
+                  deleted_by_name: 'admin',
+                  pages_count: 14,
+                  days_remaining: 10,
+                },
+              ]}
+              loading={false}
+              retentionDays={14}
+              onClose={() => setOpen(false)}
+              onChanged={vi.fn()}
+            />
+          )}
+        </ConfirmProvider>
+      )
+    }
+
+    const { container } = render(<Host />)
+    const trigger = screen.getByRole('button', { name: 'Open project trash' })
+    trigger.focus()
+    fireEvent.click(trigger)
+
+    expect(container).toHaveAttribute('inert')
+    const purgeBtn = screen.getByRole('button', { name: 'Delete permanently' })
+    purgeBtn.focus()
+    fireEvent.click(purgeBtn)
+
+    expect(screen.getByPlaceholderText('Gazzetta 1848')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByPlaceholderText('Gazzetta 1848')).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Trash' })).toBeInTheDocument()
+    expect(purgeBtn).toHaveFocus()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(container).not.toHaveAttribute('inert')
+    expect(trigger).toHaveFocus()
   })
 })
