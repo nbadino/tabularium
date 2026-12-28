@@ -1,5 +1,5 @@
 /** Collapsible Quality Audit panel: draw, blind reading, settling, and Wilson CI report. */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { tn, useI18n } from '../i18n'
 import { apiFetchBlob, apiGet, apiPost } from '../lib/api'
 import type {
@@ -125,7 +125,7 @@ function AuditCrop({
   }
   return (
     <div className="space-y-1">
-      <div className="max-h-56 overflow-auto rounded border border-[color:var(--color-rule)] bg-[color:var(--color-paper)] p-1">
+      <div className="max-h-56 overflow-auto rounded border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] p-1">
         <img src={url} alt={t('qualityAudit.cropAlt')} className="max-w-full" />
       </div>
       {scope != null && (
@@ -228,12 +228,27 @@ function QualityAuditBody({
   // Settle controls
   const [applyCorrection, setApplyCorrection] = useState<boolean>(false)
 
+  const genRef = useRef(0)
+  const prevSeriesKeyRef = useRef<string | null>(null)
+  const seriesKey = `${projectId}:${seriesId}`
+
   useEffect(() => {
     setScopeVerified(verifiedOnly)
   }, [verifiedOnly])
 
   useEffect(() => {
-    let alive = true
+    genRef.current += 1
+    const reqGen = genRef.current
+    const seriesChanged = prevSeriesKeyRef.current !== seriesKey
+    prevSeriesKeyRef.current = seriesKey
+    if (seriesChanged) {
+      setListData(null)
+      setReadingText('')
+      setIllegible(false)
+      setApplyCorrection(false)
+      setBusy(false)
+      setStep('read')
+    }
     setLoading(true)
     setError(null)
     setActive(null)
@@ -248,43 +263,47 @@ function QualityAuditBody({
           )
     Promise.all([listPromise, accessPromise])
       .then(([res, editable]) => {
-        if (!alive) return
+        if (genRef.current !== reqGen) return
         setListData(res)
         setCanEdit(editable)
       })
       .catch((e) => {
-        if (alive) setError(e)
+        if (genRef.current === reqGen) setError(e)
       })
       .finally(() => {
-        if (alive) setLoading(false)
+        if (genRef.current === reqGen) setLoading(false)
       })
     return () => {
-      alive = false
+      genRef.current += 1
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, seriesId, canEditOverride, retry])
+  }, [projectId, seriesId, seriesKey, canEditOverride, retry])
 
   const openExisting = async (auditId: number) => {
+    const reqGen = genRef.current
     setBusy(true)
     setError(null)
     try {
       const detail = await apiGet<QualityAuditDetail>(
         `/projects/${projectId}/quality-audits/${auditId}`,
       )
+      if (genRef.current !== reqGen) return
       setActive(detail)
       setStep(detail.closed ? 'report' : detail.cells.some((c) => !c.is_read) ? 'read' : 'settle')
     } catch (e) {
-      setError(e)
+      if (genRef.current === reqGen) setError(e)
     } finally {
-      setBusy(false)
+      if (genRef.current === reqGen) setBusy(false)
     }
   }
 
   const refreshList = async () => {
+    const reqGen = genRef.current
     try {
       const res = await apiGet<QualityAuditListResponse>(
         `/projects/${projectId}/quality-audits?series_id=${encodeURIComponent(seriesId)}`,
       )
+      if (genRef.current !== reqGen) return
       setListData(res)
     } catch {
       // Keep active view visible if background list refresh fails.
@@ -292,9 +311,12 @@ function QualityAuditBody({
   }
 
   const handleDraw = async () => {
+    const reqGen = genRef.current
     const parsedSize = Math.max(1, Math.min(50000, Number.parseInt(customSize, 10) || sizeChoice))
     const parsedSeed =
-      seedInput.trim() === '' ? null : Math.max(0, Number.parseInt(seedInput.trim(), 10) || 0)
+      seedInput.trim() === ''
+        ? null
+        : Math.max(0, Math.min(2147483647, Number.parseInt(seedInput.trim(), 10) || 0))
     setBusy(true)
     setError(null)
     try {
@@ -306,15 +328,16 @@ function QualityAuditBody({
         seed: parsedSeed,
         stratify,
       })
+      if (genRef.current !== reqGen) return
       setActive(detail)
       setReadingText('')
       setIllegible(false)
       setStep('read')
       void refreshList()
     } catch (e) {
-      setError(e)
+      if (genRef.current === reqGen) setError(e)
     } finally {
-      setBusy(false)
+      if (genRef.current === reqGen) setBusy(false)
     }
   }
 
@@ -336,6 +359,7 @@ function QualityAuditBody({
 
   const handleSubmitReading = async () => {
     if (!active || !currentBlindCell) return
+    const reqGen = genRef.current
     setBusy(true)
     setError(null)
     try {
@@ -346,6 +370,7 @@ function QualityAuditBody({
           illegible,
         },
       )
+      if (genRef.current !== reqGen) return
       setActive(updated)
       setReadingText('')
       setIllegible(false)
@@ -353,14 +378,15 @@ function QualityAuditBody({
         setStep('settle')
       }
     } catch (e) {
-      setError(e)
+      if (genRef.current === reqGen) setError(e)
     } finally {
-      setBusy(false)
+      if (genRef.current === reqGen) setBusy(false)
     }
   }
 
   const handleSettle = async (cellId: number, verdict: QualityAuditSettlement) => {
     if (!active) return
+    const reqGen = genRef.current
     setBusy(true)
     setError(null)
     const shouldApply = verdict === 'dataset_wrong' && applyCorrection
@@ -372,30 +398,33 @@ function QualityAuditBody({
           apply_correction: shouldApply,
         },
       )
+      if (genRef.current !== reqGen) return
       setActive(updated)
       if (shouldApply && onCorrected) onCorrected()
     } catch (e) {
-      setError(e)
+      if (genRef.current === reqGen) setError(e)
     } finally {
-      setBusy(false)
+      if (genRef.current === reqGen) setBusy(false)
     }
   }
 
   const handleClose = async () => {
     if (!active) return
+    const reqGen = genRef.current
     setBusy(true)
     setError(null)
     try {
       const updated = await apiPost<QualityAuditDetail>(
         `/projects/${projectId}/quality-audits/${active.id}/close`,
       )
+      if (genRef.current !== reqGen) return
       setActive(updated)
       setStep('report')
       void refreshList()
     } catch (e) {
-      setError(e)
+      if (genRef.current === reqGen) setError(e)
     } finally {
-      setBusy(false)
+      if (genRef.current === reqGen) setBusy(false)
     }
   }
 
@@ -479,7 +508,7 @@ function QualityAuditBody({
                 <progress className="h-2 w-full" max={Math.max(1, totalCount)} value={readCount} />
               </div>
               {currentBlindCell ? (
-                <div className="space-y-3 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-paper)] p-3">
+                <div className="space-y-3 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] p-3">
                   <div className="flex flex-wrap items-center gap-2 text-[12px]">
                     <span className="font-semibold">
                       {t('qualityAudit.contextRow', {
@@ -490,11 +519,6 @@ function QualityAuditBody({
                     {currentBlindCell.issue_date && (
                       <span className="text-[color:var(--color-ink-2)]">
                         {t('qualityAudit.contextDate', { date: currentBlindCell.issue_date })}
-                      </span>
-                    )}
-                    {currentBlindCell.is_empty && (
-                      <span className="text-[color:var(--color-ink-3)]">
-                        {t('qualityAudit.contextEmptyNote')}
                       </span>
                     )}
                   </div>
@@ -577,7 +601,7 @@ function QualityAuditBody({
                   {disagreements.map((cell) => (
                     <li
                       key={cell.id}
-                      className="space-y-2 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-paper)] p-3 text-[12px]"
+                      className="space-y-2 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] p-3 text-[12px]"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold">
@@ -590,13 +614,13 @@ function QualityAuditBody({
                           <div className="text-[11px] text-[color:var(--color-ink-3)]">
                             {t('qualityAudit.settleDataset')}
                           </div>
-                          <code className="mono">{cell.text_at_draw ?? ''}</code>
+                          <code className="mono">{cell.text_at_draw || '∅'}</code>
                         </div>
                         <div className="rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2">
                           <div className="text-[11px] text-[color:var(--color-ink-3)]">
                             {t('qualityAudit.settleBlind')}
                           </div>
-                          <code className="mono">{cell.reading ?? ''}</code>
+                          <code className="mono">{cell.reading || '∅'}</code>
                         </div>
                       </div>
                       <AuditCrop projectId={projectId} auditId={active.id} cellId={cell.id} />
@@ -661,7 +685,7 @@ function QualityAuditBody({
                       {tn('qualityAudit.staleWarning', active.changed_since_draw)}
                     </div>
                   )}
-                  <div className="rounded border border-[color:var(--color-rule)] bg-[color:var(--color-paper)] p-3">
+                  <div className="rounded border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] p-3">
                     {active.report.performed && active.report.headline ? (
                       <p className="text-[14px] font-semibold">{active.report.headline}</p>
                     ) : (
@@ -874,6 +898,7 @@ function QualityAuditBody({
                   <input
                     type="number"
                     min={0}
+                    max={2147483647}
                     className="fld !w-28 text-[12px]"
                     placeholder={t('qualityAudit.seedPlaceholder')}
                     value={seedInput}

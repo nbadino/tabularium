@@ -98,8 +98,8 @@ const UNREAD_AUDIT: QualityAuditDetail = {
     {
       id: 1,
       audit_id: 10,
-      stratum: '__nonempty__',
-      is_empty: false,
+      stratum: null,
+      is_empty: null,
       block_id: 5,
       page_id: 2,
       r: 1,
@@ -117,8 +117,8 @@ const UNREAD_AUDIT: QualityAuditDetail = {
     {
       id: 2,
       audit_id: 10,
-      stratum: '__nonempty__',
-      is_empty: false,
+      stratum: null,
+      is_empty: null,
       block_id: 5,
       page_id: 2,
       r: 2,
@@ -341,5 +341,93 @@ describe('QualityAuditPanel', () => {
     expect(screen.getByText(/older than the data: 1 sampled cell changed/i)).toBeInTheDocument()
     expect(screen.getByText('By column')).toBeInTheDocument()
     expect(screen.getByText('By period')).toBeInTheDocument()
+  })
+
+  it('hides empty-stratum hints during blind reading, renders ∅ for blank settle strings, caps seed input, and ignores stale series responses', async () => {
+    let resolveS1!: (val: QualityAuditListResponse) => void
+    calls.onGet = (url) => {
+      if (url.includes('series_id=s1')) {
+        return new Promise<QualityAuditListResponse>((resolve) => {
+          resolveS1 = resolve
+        })
+      }
+      return LIST_RESPONSE
+    }
+    calls.onPost = () => ({
+      ...UNREAD_AUDIT,
+      cells: [
+        {
+          ...UNREAD_AUDIT.cells[0],
+          is_empty: true,
+          stratum: '__empty__',
+        },
+      ],
+    })
+
+    const { rerender } = render(
+      <QualityAuditPanel
+        projectId={3}
+        seriesId="s1"
+        verifiedOnly={false}
+        continuations={true}
+        defaultOpen={true}
+        canEditOverride={true}
+      />,
+    )
+
+    rerender(
+      <QualityAuditPanel
+        projectId={3}
+        seriesId="s2"
+        verifiedOnly={false}
+        continuations={true}
+        defaultOpen={true}
+        canEditOverride={true}
+      />,
+    )
+    expect(await screen.findByText('What each size buys (95% Wilson)')).toBeInTheDocument()
+
+    // Seed input enforces max 2147483647.
+    expect(screen.getByPlaceholderText('Random')).toHaveAttribute('max', '2147483647')
+
+    // Late list response for s1 must never populate s2.
+    resolveS1({
+      ...LIST_RESPONSE,
+      items: [
+        {
+          ...UNREAD_AUDIT,
+          id: 999,
+          read_count: 0,
+          total_drawn: 2,
+        },
+      ],
+    })
+    await waitFor(() => expect(screen.queryByText('#999')).not.toBeInTheDocument())
+
+    // Empty-stratum hint must stay hidden during blind reading even if present in payload.
+    fireEvent.click(screen.getByRole('button', { name: 'Draw sample and start' }))
+    expect(await screen.findByText('0 of 1 cells read')).toBeInTheDocument()
+    expect(screen.queryByText(/empty-cells stratum/i)).not.toBeInTheDocument()
+
+    // Blank strings in Settle mode display ∅.
+    calls.onPost = () => ({
+      ...UNREAD_AUDIT,
+      cells: [
+        {
+          ...UNREAD_AUDIT.cells[0],
+          is_read: true,
+          stratum: '__empty__',
+          is_empty: true,
+          text_at_draw: '',
+          reading: '',
+          matches: false,
+          digits_differ: false,
+          disagreement: true,
+        },
+      ],
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Submit & next' }))
+    const empties = await screen.findAllByText('∅')
+    expect(empties.length).toBe(2)
   })
 })

@@ -398,3 +398,66 @@ def test_value_layer_enforces_project_auth_and_returns_404_for_foreign_project(
             ).status_code
             == 404
         )
+
+
+def test_manual_override_numeric_validation_and_rowspan_dedup(project):
+    grid = {
+        "rows": 3,
+        "cols": 2,
+        "header_rows": 1,
+        "cells": [
+            {"r": 0, "c": 0, "text": "Tons"},
+            {"r": 0, "c": 1, "text": "Freight"},
+            {"r": 1, "c": 0, "rowspan": 2, "text": "l5O"},
+            {"r": 1, "c": 1, "text": "bad"},
+            {"r": 2, "c": 1, "text": "£2"},
+        ],
+    }
+    _, block_id = _add_table(project, "span.png", grid)
+    with TestClient(app) as client:
+        sid = _series_id(client, project)
+        vr_url = f"/api/projects/{project}/table-series/{sid}/value-rules"
+        saved = client.put(
+            vr_url,
+            json={
+                "rules": {
+                    "Tons": {"type": "number"},
+                    "Freight": {"type": "money", "unit": "gbp"},
+                }
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        # Rowspan cell (1, 0) appears in 2 data rows but must be counted once.
+        l5o = next(g for g in saved.json()["unread"] if g["text"] == "l5O")
+        assert l5o["count"] == 1
+        assert len(l5o["samples"]) == 1
+        assert saved.json()["unread_total"] == 2
+
+        cv_url = f"/api/projects/{project}/blocks/{block_id}/cell-values"
+        bad = client.put(
+            cv_url,
+            json={"r": 1, "c": 0, "value": "not-a-number", "text_at_decision": "l5O"},
+        )
+        assert bad.status_code == 422
+        assert bad.json()["code"] == "value_manual_not_numeric"
+
+        ok_frac = client.put(
+            cv_url,
+            json={"r": 1, "c": 0, "value": "12 1/2", "text_at_decision": "l5O"},
+        )
+        assert ok_frac.status_code == 200, ok_frac.text
+        ok_money = client.put(
+            cv_url,
+            json={"r": 1, "c": 1, "value": "£1 2s. 6d.", "text_at_decision": "bad"},
+        )
+        assert ok_money.status_code == 200, ok_money.text
+
+        pq_tbl = pq.read_table(
+            io.BytesIO(
+                client.get(
+                    f"/api/projects/{project}/table-series/{sid}/export?format=parquet"
+                ).content
+            )
+        )
+        assert pq_tbl.to_pydict()["Tons_value"] == [12.5, 12.5]
+        assert pq_tbl.to_pydict()["Freight_value"] == [1.125, 2.0]

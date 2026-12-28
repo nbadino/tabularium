@@ -1,5 +1,5 @@
 /** Collapsible Value Layer panel: per-column parsing rules and unread cell overrides. */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPut } from '../lib/api'
@@ -25,6 +25,7 @@ interface Props {
   continuations: boolean
   defaultOpen?: boolean
   canEditOverride?: boolean
+  refreshKey?: number
   onChanged: () => void
 }
 
@@ -50,6 +51,7 @@ export default function ValueRulesPanel({
   continuations,
   defaultOpen = false,
   canEditOverride,
+  refreshKey = 0,
   onChanged,
 }: Props) {
   const { t } = useI18n()
@@ -62,6 +64,7 @@ export default function ValueRulesPanel({
           verifiedOnly={verifiedOnly}
           continuations={continuations}
           canEditOverride={canEditOverride}
+          refreshKey={refreshKey}
           onChanged={onChanged}
         />
       </Collapsible>
@@ -75,6 +78,7 @@ function ValueRulesBody({
   verifiedOnly,
   continuations,
   canEditOverride,
+  refreshKey = 0,
   onChanged,
 }: Omit<Props, 'defaultOpen'>) {
   const { t } = useI18n()
@@ -92,9 +96,23 @@ function ValueRulesBody({
 
   const query = `verified_only=${verifiedOnly}&continuations=${continuations}`
   const rulesPath = `/projects/${projectId}/table-series/${seriesId}/value-rules?${query}`
+  const scopeKey = `${projectId}:${rulesPath}`
+  const genRef = useRef(0)
+  const prevScopeRef = useRef<string | null>(null)
 
   useEffect(() => {
-    let alive = true
+    genRef.current += 1
+    const reqGen = genRef.current
+    const scopeChanged = prevScopeRef.current !== scopeKey
+    prevScopeRef.current = scopeKey
+    if (scopeChanged) {
+      setData(null)
+      setDrafts({})
+      setSaving(false)
+    }
+    setManualInputs({})
+    setManualSaved({})
+    setManualBusy({})
     setLoading(true)
     setError(null)
     const rulesPromise = apiGet<SeriesValueRules>(rulesPath)
@@ -106,22 +124,22 @@ function ValueRulesBody({
           )
     Promise.all([rulesPromise, accessPromise])
       .then(([res, editable]) => {
-        if (!alive) return
+        if (genRef.current !== reqGen) return
         setData(res)
         setDrafts(res.rules)
         setCanEdit(editable)
       })
       .catch((e) => {
-        if (alive) setError(e)
+        if (genRef.current === reqGen) setError(e)
       })
       .finally(() => {
-        if (alive) setLoading(false)
+        if (genRef.current === reqGen) setLoading(false)
       })
     return () => {
-      alive = false
+      genRef.current += 1
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, rulesPath, canEditOverride, retry])
+  }, [projectId, rulesPath, scopeKey, canEditOverride, retry, refreshKey])
 
   const typeLabel = (value: ValueRuleType) => {
     if (value === 'text') return t('valueRules.typeText')
@@ -141,17 +159,19 @@ function ValueRulesBody({
   }
 
   const saveRules = async (nextRules: Record<string, DraftRule>) => {
+    const reqGen = genRef.current
     setSaving(true)
     setError(null)
     try {
       const res = await apiPut<SeriesValueRules>(rulesPath, { rules: nextRules })
+      if (genRef.current !== reqGen) return
       setData(res)
       setDrafts(res.rules)
       onChanged()
     } catch (e) {
-      setError(e)
+      if (genRef.current === reqGen) setError(e)
     } finally {
-      setSaving(false)
+      if (genRef.current === reqGen) setSaving(false)
     }
   }
 
@@ -161,6 +181,7 @@ function ValueRulesBody({
     const key = sampleKey(sample)
     const val = (manualInputs[key] ?? '').trim()
     if (!val) return
+    const reqGen = genRef.current
     setManualBusy((prev) => ({ ...prev, [key]: true }))
     setError(null)
     try {
@@ -170,14 +191,18 @@ function ValueRulesBody({
         value: val,
         text_at_decision: rawText,
       })
+      if (genRef.current !== reqGen) return
       setManualSaved((prev) => ({ ...prev, [key]: true }))
       const refreshed = await apiGet<SeriesValueRules>(rulesPath)
+      if (genRef.current !== reqGen) return
       setData(refreshed)
       onChanged()
     } catch (e) {
-      setError(e)
+      if (genRef.current === reqGen) setError(e)
     } finally {
-      setManualBusy((prev) => ({ ...prev, [key]: false }))
+      if (genRef.current === reqGen) {
+        setManualBusy((prev) => ({ ...prev, [key]: false }))
+      }
     }
   }
 
@@ -453,7 +478,7 @@ function ValueRulesBody({
                     {data.unread.map((group) => (
                       <li
                         key={group.text}
-                        className="rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-paper)] p-2.5 text-[12px]"
+                        className="rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] p-2.5 text-[12px]"
                       >
                         <div className="mb-1.5 flex flex-wrap items-center gap-2">
                           <code className="mono rounded bg-[color:var(--color-fill)] px-1.5 py-0.5 font-semibold">
@@ -473,7 +498,7 @@ function ValueRulesBody({
                               <li key={key} className="flex flex-wrap items-center gap-2">
                                 {sample.page_id != null && (
                                   <Link
-                                    className="text-[color:var(--color-accent)] underline"
+                                    className="text-[color:var(--color-sig-text)] underline"
                                     to={projectPath(projectId, 'studio', {
                                       page: sample.page_id,
                                       block: sample.block_id,

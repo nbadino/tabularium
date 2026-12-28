@@ -32,6 +32,7 @@ export default function TableSeriesPage() {
   const [errorSource, setErrorSource] = useState<'list' | 'preview' | 'export' | null>(null)
   const [depositOpen, setDepositOpen] = useState(false)
   const [includeRulesXlsx, setIncludeRulesXlsx] = useState(true)
+  const [rulesRefreshKey, setRulesRefreshKey] = useState(0)
   const selected = items?.find((item) => item.id === selectedId) ?? null
   const selectedIdRef = useRef<string | null>(selectedId)
   selectedIdRef.current = selectedId
@@ -303,6 +304,7 @@ export default function TableSeriesPage() {
                 seriesId={selected.id}
                 verifiedOnly={verifiedOnly}
                 continuations={continuations}
+                refreshKey={rulesRefreshKey}
                 onChanged={() => {
                   bundledPreviewRef.current = null
                   setPreviewRetry((n) => n + 1)
@@ -316,6 +318,7 @@ export default function TableSeriesPage() {
                 onCorrected={() => {
                   bundledPreviewRef.current = null
                   setPreviewRetry((n) => n + 1)
+                  setRulesRefreshKey((n) => n + 1)
                 }}
               />
               <h2 className="lbl">{t('tableSeries.preview')}</h2>

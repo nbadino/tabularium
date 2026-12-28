@@ -209,6 +209,39 @@ def _require_block_in_project(project_id: int, block_id: int) -> None:
         raise AppError(404, "block_not_found")
 
 
+def _column_rule_for_cell(
+    project_id: int, block_id: int, r: int, c: int, grid: dict[str, Any]
+) -> tuple[str, domain.ColumnRule] | None:
+    project_rules = load_project_rules(project_id)
+    if not project_rules:
+        return None
+    from . import table_series
+
+    found, _ = table_series.read(project_id, verified_only=False)
+    for series in found:
+        columns = series_domain.column_names(
+            series.titles, series.tables[0].cols, table_series.ORIGIN
+        )
+        for shape in series.tables + series.continuations:
+            if shape.block_id != block_id:
+                continue
+            if r < shape.header_rows:
+                return None
+            phantom = {int(col) for col in grid.get("phantom_cols") or []}
+            if c in phantom:
+                return None
+            keep = [col for col in range(int(grid.get("cols") or 0)) if col not in phantom]
+            if c not in keep:
+                return None
+            idx = keep.index(c)
+            if idx >= len(columns):
+                return None
+            col_name = columns[idx]
+            rule = project_rules.get(col_name)
+            return (col_name, rule) if rule is not None else None
+    return None
+
+
 def set_manual_value(
     project_id: int,
     block_id: int,
@@ -231,18 +264,29 @@ def set_manual_value(
     if not (0 <= r < rows_count and 0 <= c < cols_count):
         raise AppError(400, "cell_outside_grid")
 
+    col_rule = _column_rule_for_cell(project_id, block_id, r, c, grid)
+    if col_rule is not None:
+        col_name, rule = col_rule
+        if rule.type in ("number", "money", "quantity"):
+            if domain.parse_manual_numeric(value, rule) is None:
+                raise AppError(
+                    422,
+                    "value_manual_not_numeric",
+                    params={"column": col_name, "type": rule.type},
+                )
+
     current_text = ""
     for cell in grid.get("cells") or []:
         if int(cell.get("r") or 0) == r and int(cell.get("c") or 0) == c:
             current_text = str(cell.get("text") or "")
             break
 
-    if text_at_decision is None or " ".join(text_at_decision.split()) == " ".join(
-        current_text.split()
-    ):
-        recorded_text = current_text
+    norm_current = " ".join(current_text.split())
+    if text_at_decision is None:
+        recorded_text = norm_current
     else:
-        recorded_text = text_at_decision
+        norm_decision = " ".join(text_at_decision.split())
+        recorded_text = norm_current if norm_decision == norm_current else norm_decision
 
     return cellvaluestore.upsert(block_id, r, c, value, recorded_text, user_id)
 

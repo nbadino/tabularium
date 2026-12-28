@@ -191,4 +191,80 @@ describe('ValueRulesPanel', () => {
     })
     expect(onChanged).toHaveBeenCalledTimes(3)
   })
+
+  it('clears stale state on series change, ignores out-of-order responses, and reloads on refreshKey', async () => {
+    let resolveS1!: (val: SeriesValueRules) => void
+    calls.onGet = (url) => {
+      if (url.includes('/table-series/s1/')) {
+        return new Promise<SeriesValueRules>((resolve) => {
+          resolveS1 = resolve
+        })
+      }
+      return {
+        series_id: 's2',
+        columns: ['City'],
+        rules: {},
+        suggestions: {},
+        unread: [],
+        unread_total: 0,
+      }
+    }
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <ValueRulesPanel
+          projectId={3}
+          seriesId="s1"
+          verifiedOnly={false}
+          continuations={true}
+          defaultOpen={true}
+          canEditOverride={true}
+          refreshKey={0}
+          onChanged={() => {}}
+        />
+      </MemoryRouter>,
+    )
+
+    rerender(
+      <MemoryRouter>
+        <ValueRulesPanel
+          projectId={3}
+          seriesId="s2"
+          verifiedOnly={false}
+          continuations={true}
+          defaultOpen={true}
+          canEditOverride={true}
+          refreshKey={0}
+          onChanged={() => {}}
+        />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('City')).toBeInTheDocument()
+
+    // Late response for s1 must never overwrite s2.
+    resolveS1(RULED_RESPONSE)
+    await waitFor(() => expect(screen.queryByText('l5O')).not.toBeInTheDocument())
+    expect(screen.getByText('City')).toBeInTheDocument()
+
+    const beforeCount = calls.gets.filter((u) => u.includes('/table-series/s2/')).length
+    rerender(
+      <MemoryRouter>
+        <ValueRulesPanel
+          projectId={3}
+          seriesId="s2"
+          verifiedOnly={false}
+          continuations={true}
+          defaultOpen={true}
+          canEditOverride={true}
+          refreshKey={1}
+          onChanged={() => {}}
+        />
+      </MemoryRouter>,
+    )
+    await waitFor(() =>
+      expect(calls.gets.filter((u) => u.includes('/table-series/s2/')).length).toBeGreaterThan(
+        beforeCount,
+      ),
+    )
+  })
 })

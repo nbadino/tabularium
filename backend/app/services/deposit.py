@@ -336,29 +336,30 @@ def _write_pages(path: Path, project_id: int, page_ids: set[int]) -> list[dict[s
     return list(volumes.values())
 
 
-def _write_audit_csv(path: Path, audit_id: int, cells: list[dict[str, Any]]) -> None:
-    """Write frozen sample evidence of the closed quality audit."""
+def _write_audit_csv(path: Path, audit_entries: list[tuple[int, list[dict[str, Any]]]]) -> None:
+    """Write frozen sample evidence of all matched closed quality audits."""
     with path.open("w", encoding="utf-8", newline="") as out:
         writer = csv.writer(out)
         writer.writerow([name for name, _, _ in AUDIT_COLUMNS])
-        for cell in cells:
-            writer.writerow(
-                [
-                    audit_id,
-                    cell["stratum"],
-                    cell["block_id"],
-                    cell["page_id"],
-                    cell["r"],
-                    cell["c"],
-                    cell["column_name"],
-                    cell.get("issue_date") or "",
-                    cell["text_at_draw"],
-                    "" if cell.get("reading") is None else cell["reading"],
-                    "true" if cell.get("illegible") else "false",
-                    cell.get("verdict") or "",
-                    cell.get("read_at") or "",
-                ]
-            )
+        for audit_id, cells in audit_entries:
+            for cell in cells:
+                writer.writerow(
+                    [
+                        audit_id,
+                        cell["stratum"],
+                        cell["block_id"],
+                        cell["page_id"],
+                        cell["r"],
+                        cell["c"],
+                        cell["column_name"],
+                        cell.get("issue_date") or "",
+                        cell["text_at_draw"],
+                        "" if cell.get("reading") is None else cell["reading"],
+                        "true" if cell.get("illegible") else "false",
+                        cell.get("verdict") or "",
+                        cell.get("read_at") or "",
+                    ]
+                )
 
 
 def _sha256(path: Path) -> str:
@@ -421,25 +422,59 @@ def _citation(meta: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _readme_audit_lines(audit_meta: dict[str, Any]) -> list[str]:
-    if not audit_meta.get("audit_id"):
-        return [f"- {NO_AUDIT}"]
+def _readme_one_audit(entry: dict[str, Any], deposit_verified_only: bool) -> list[str]:
     lines: list[str] = []
-    if audit_meta.get("performed") and audit_meta.get("headline"):
-        line = f"- {audit_meta['headline']}"
-        if audit_meta.get("illegible_count"):
-            share = float(audit_meta.get("illegible_share") or 0.0) * 100.0
-            line += f" ({audit_meta['illegible_count']} illegible, {share:.1f} % of sample)."
+    table_ref = entry.get("table") or entry.get("series_key") or "unknown table"
+    prefix = f"`{table_ref}` (series `{entry['series_key']}`, audit #{entry['audit_id']})"
+    if entry.get("performed") and entry.get("headline"):
+        line = f"- Audited {prefix}: {entry['headline']}"
+        if entry.get("illegible_count"):
+            share = float(entry.get("illegible_share") or 0.0) * 100.0
+            line += f" ({entry['illegible_count']} illegible, {share:.1f} % of sample)."
         lines.append(line)
-        if audit_meta.get("stale"):
-            n = int(audit_meta.get("changed_since_audit") or 0)
+        if entry.get("stale"):
+            n = int(entry.get("changed_since_audit") or 0)
             lines.append(
-                f"- Warning: this audit is older than the data ({n} sampled cell(s) changed "
-                "since the audit was drawn)."
+                f"- Warning: audit #{entry['audit_id']} is older than the data ({n} sampled "
+                "cell(s) changed since the audit was drawn)."
             )
     else:
-        reason = audit_meta.get("reason") or NO_AUDIT
-        lines.append(f"- Audit #{audit_meta['audit_id']} closed with no readable cells ({reason}).")
+        reason = entry.get("reason") or NO_AUDIT
+        lines.append(
+            f"- Audit #{entry['audit_id']} for {prefix} closed with no readable cells ({reason})."
+        )
+    audit_verified_only = bool((entry.get("scope") or {}).get("verified_only", False))
+    if audit_verified_only != deposit_verified_only:
+        if audit_verified_only:
+            lines.append(
+                f"- Warning: scope mismatch — audit #{entry['audit_id']} sampled verified tables "
+                "only, while this deposit includes unverified tables."
+            )
+        else:
+            lines.append(
+                f"- Warning: scope mismatch — audit #{entry['audit_id']} sampled all tables "
+                "(including unverified), while this deposit contains verified tables only."
+            )
+    return lines
+
+
+def _readme_audit_lines(audit_meta: dict[str, Any]) -> list[str]:
+    entries = audit_meta.get("series_audits") or []
+    if not audit_meta.get("audit_id") and not entries:
+        return [f"- {NO_AUDIT}"]
+    deposit_verified_only = bool(
+        (audit_meta.get("deposit_scope") or {}).get("verified_only", False)
+    )
+    lines: list[str] = []
+    if entries:
+        for entry in entries:
+            lines.extend(_readme_one_audit(entry, deposit_verified_only))
+    else:
+        lines.extend(_readme_one_audit(audit_meta, deposit_verified_only))
+    unaudited = audit_meta.get("unaudited_tables") or []
+    if unaudited:
+        names = ", ".join(f"`{name}`" for name in unaudited)
+        lines.append(f"- Not audited in this package: {names}.")
     lines.append("- Full sample evidence is included in `audit.csv`.")
     if note := audit_meta.get("unrecognized_rows_note"):
         lines.append(f"- {note}")
@@ -585,43 +620,78 @@ def build(
     volumes = _write_pages(base / "pages.csv", project_id, pages)
 
     described = {name: meta["columns"].get(name) or {} for t in tables for name in t.columns}
-    audit_info = quality_audit.deposit_summary(project_id, [s.id for s in chosen])
+    table_files_by_series = {
+        series.id: f"tables/{table.name}.csv" for series, table in zip(chosen, tables)
+    }
+    audit_infos = quality_audit.deposit_summaries(project_id, [s.id for s in chosen])
     error_rate_audit: dict[str, Any]
-    if audit_info is None:
+    if not audit_infos:
         error_rate_audit = {"performed": False, "reason": NO_AUDIT}
     else:
-        audit_row = audit_info["audit"]
-        report = audit_info["report"]
-        changed_since_audit = int(audit_info["changed_since_audit"])
-        error_rate_audit = {
-            "performed": bool(report["performed"]),
-            "audit_id": int(audit_row["id"]),
-            "series_key": str(audit_row["series_key"]),
-            "seed": int(audit_row["seed"]),
-            "size": int(audit_row["size"]),
-            "population": int(audit_row["population"]),
-            "closed_at": audit_row["closed_at"],
-            "error_rate": report["rate"],
-            "ci_95": report["ci_95"],
-            "digits_error_rate": report["digits_error_rate"],
-            "digits_ci_95": report["digits_ci_95"],
-            "checked_nonempty": report["checked_nonempty"],
-            "wrong_nonempty": report["wrong_nonempty"],
-            "illegible_count": report["illegible_count"],
-            "illegible_share": report["illegible_share"],
-            "ambiguous_count": report["ambiguous_count"],
-            "empty_checked": report["empty_checked"],
-            "empty_missed": report["empty_missed"],
-            "empty_missed_rate": report["empty_missed_rate"],
-            "changed_since_audit": changed_since_audit,
-            "stale": changed_since_audit > 0,
-            "by_column": report["by_column"],
-            "by_period": report["by_period"],
-            "headline": report["headline"],
-            "unrecognized_rows_note": report["unrecognized_rows_note"],
+        deposit_scope = {
+            "verified_only": bool(verified_only),
+            "continuations": bool(continuations),
         }
-        if not report["performed"]:
-            error_rate_audit["reason"] = report["reason"]
+        series_audits: list[dict[str, Any]] = []
+        matched_series_ids: set[str] = set()
+        for info in audit_infos:
+            audit_row = info["audit"]
+            report = info["report"]
+            changed_since_audit = int(info["changed_since_audit"])
+            series_key = str(audit_row["series_key"])
+            matched_series_ids.add(series_key)
+            scope = dict(audit_row.get("scope") or {})
+            audit_verified_only = bool(scope.get("verified_only", False))
+            entry: dict[str, Any] = {
+                "performed": bool(report["performed"]),
+                "audit_id": int(audit_row["id"]),
+                "series_key": series_key,
+                "table": table_files_by_series.get(series_key),
+                "scope": scope,
+                "scope_mismatch": audit_verified_only != bool(verified_only),
+                "seed": int(audit_row["seed"]),
+                "size": int(audit_row["size"]),
+                "population": int(audit_row["population"]),
+                "closed_at": audit_row["closed_at"],
+                "error_rate": report["rate"],
+                "ci_95": report["ci_95"],
+                "digits_error_rate": report["digits_error_rate"],
+                "digits_ci_95": report["digits_ci_95"],
+                "checked_nonempty": report["checked_nonempty"],
+                "wrong_nonempty": report["wrong_nonempty"],
+                "illegible_count": report["illegible_count"],
+                "illegible_share": report["illegible_share"],
+                "ambiguous_count": report["ambiguous_count"],
+                "empty_checked": report["empty_checked"],
+                "empty_missed": report["empty_missed"],
+                "empty_missed_rate": report["empty_missed_rate"],
+                "changed_since_audit": changed_since_audit,
+                "stale": changed_since_audit > 0,
+                "by_column": report["by_column"],
+                "by_period": report["by_period"],
+                "headline": report["headline"],
+                "unrecognized_rows_note": report["unrecognized_rows_note"],
+            }
+            if not report["performed"]:
+                entry["reason"] = report["reason"]
+            series_audits.append(entry)
+
+        primary = max(
+            series_audits,
+            key=lambda e: (str(e["closed_at"] or ""), int(e["audit_id"])),
+        )
+        audited_tables = [table_files_by_series[s.id] for s in chosen if s.id in matched_series_ids]
+        unaudited_tables = [
+            table_files_by_series[s.id] for s in chosen if s.id not in matched_series_ids
+        ]
+        error_rate_audit = {
+            **primary,
+            "deposit_scope": deposit_scope,
+            "scope_mismatch": any(bool(e["scope_mismatch"]) for e in series_audits),
+            "audited_tables": audited_tables,
+            "unaudited_tables": unaudited_tables,
+            "series_audits": series_audits,
+        }
 
     made = {
         "software": f"Tabularium {config.VERSION}",
@@ -646,9 +716,11 @@ def build(
             {"primaryKey": "page_id"},
         )
     ]
-    if audit_info is not None:
+    if audit_infos:
         audit_csv = base / "audit.csv"
-        _write_audit_csv(audit_csv, int(audit_info["audit"]["id"]), audit_info["cells"])
+        _write_audit_csv(
+            audit_csv, [(int(info["audit"]["id"]), info["cells"]) for info in audit_infos]
+        )
         resources.append(
             _resource(
                 audit_csv,

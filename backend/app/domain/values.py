@@ -92,6 +92,10 @@ _COMMA_DEC_RE = re.compile(r"^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+
 _DOT_GROUP_DEC_RE = re.compile(r"^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$")
 _DOT_FRAC_PREFIX_RE = re.compile(r"^(\d{1,3}(?:\.\d{3})+)(\s.*|[½¼¾⅕⅛⅜⅝⅞⅓⅔⁰¹²³⁴⁵⁶⁷⁸⁹].*)$")
 _COMMA_GROUP_ONLY_RE = re.compile(r"^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})$")
+_COMMA_FRAC_PREFIX_RE = re.compile(
+    r"^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})"
+    r"(?:\s+\d+\s*/\s*\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+⁄[₀₁₂₃₄₅₆₇₈₉]+|\s*[½¼¾⅕⅛⅜⅝⅞⅓⅔]+)$"
+)
 _COMMA_SHORT_DEC_RE = re.compile(r"^\d+,\d{1,2}$")
 _DOT_AMBIGUOUS_RE = re.compile(r"^[1-9]\d{0,2}\.\d{3}$")
 _DOT_MULTI_GROUP_RE = re.compile(r"^\d{1,3}(?:\.\d{3}){2,}$")
@@ -387,6 +391,11 @@ def _parse_unsigned_number(s: str, thousands_sep: str) -> Fraction | None:
     if not s or is_value_nil(s):
         return None
     if thousands_sep == "comma":
+        if "," in s:
+            if "." in s and "/" not in s:
+                return Fraction(s.replace(",", "")) if _COMMA_DEC_RE.fullmatch(s) else None
+            if not (_COMMA_GROUP_ONLY_RE.fullmatch(s) or _COMMA_FRAC_PREFIX_RE.fullmatch(s)):
+                return None
         parsed = number(s)
         if parsed is not None:
             return parsed
@@ -633,16 +642,34 @@ def parse_date(
     return None, None
 
 
-def _parse_manual_value(raw_value: str, rule: ColumnRule) -> Fraction | str:
-    """Keep manual overrides exact as ``Fraction`` when numeric columns parse cleanly."""
-    if rule.type in ("number", "money", "quantity"):
+def parse_manual_numeric(raw_value: str, rule: ColumnRule) -> Fraction | None:
+    """Parse a manual override into an exact ``Fraction`` for numeric, money, or quantity rules."""
+    if rule.type == "money":
+        val, _ = parse_money(
+            raw_value, target_unit=rule.unit or "gbp", thousands_sep=rule.thousands_sep
+        )
+        if val is not None:
+            return val
+    elif rule.type == "quantity":
+        val, _ = parse_quantity(raw_value, target_unit=rule.unit, thousands_sep=rule.thousands_sep)
+        if val is not None:
+            return val
+    else:
         parsed = parse_number(raw_value, thousands_sep=rule.thousands_sep)
         if parsed is not None:
             return parsed
-        try:
-            return Fraction(raw_value.strip())
-        except (ValueError, ZeroDivisionError):
-            pass
+    try:
+        return Fraction(raw_value.strip())
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
+def _parse_manual_value(raw_value: str, rule: ColumnRule) -> Fraction | str:
+    """Keep manual overrides exact as ``Fraction`` when numeric columns parse cleanly."""
+    if rule.type in ("number", "money", "quantity"):
+        parsed = parse_manual_numeric(raw_value, rule)
+        if parsed is not None:
+            return parsed
     return raw_value
 
 
@@ -713,8 +740,9 @@ def evaluate_rows(
             stale_manual = False
             override = manual.get((row.block_id, r, c))
             if override is not None:
-                expected = str(override.get("text_at_decision", ""))
-                if raw_text == expected:
+                expected = " ".join(str(override.get("text_at_decision", "")).split())
+                actual = " ".join(raw_text.split())
+                if actual == expected:
                     val = _parse_manual_value(str(override["value"]), rule)
                     cell = EvaluatedCell(
                         block_id=row.block_id,
@@ -846,14 +874,21 @@ def summarize_unread(
 ) -> list[dict[str, Any]]:
     """Group unread cells by raw transcription text, most frequent first."""
     groups: dict[str, list[EvaluatedCell]] = defaultdict(list)
+    seen: set[tuple[int, int, int]] = set()
     for item in evaluated_rows:
         if isinstance(item, EvaluatedCell):
             if item.rule == "unread":
-                groups[item.raw].append(item)
+                key = (item.block_id, item.r, item.c)
+                if key not in seen:
+                    seen.add(key)
+                    groups[item.raw].append(item)
         else:
             for cell in item.values():
                 if cell.rule == "unread":
-                    groups[cell.raw].append(cell)
+                    key = (cell.block_id, cell.r, cell.c)
+                    if key not in seen:
+                        seen.add(key)
+                        groups[cell.raw].append(cell)
     ordered = sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))
     return [
         {

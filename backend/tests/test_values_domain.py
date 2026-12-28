@@ -239,3 +239,54 @@ def test_phase_c_manual_override_stale_detection_suggestions_and_unread_summary(
         "Weight": "quantity",
         "Sailed": "date",
     }
+
+
+def test_review_edge_cases_comma_grouping_manual_parsing_whitespace_and_rowspan():
+    # Reject invalid comma grouping under thousands_sep="comma"
+    assert v.parse_number("12,5", thousands_sep="comma") is None
+    assert v.parse_number("1,20", thousands_sep="comma") is None
+    assert v.parse_number("1234,567", thousands_sep="comma") is None
+    assert v.parse_number("12,5½", thousands_sep="comma") is None
+    assert v.parse_number("1,200½", thousands_sep="comma") == Fraction(2401, 2)
+    assert v.parse_number("125,419⁹⁄₂₀", thousands_sep="comma") == Fraction(125419) + Fraction(
+        9, 20
+    )
+    assert v.parse_number("1,200.50", thousands_sep="comma") == Fraction(2401, 2)
+    assert v.parse_number("3,72,958", thousands_sep="comma") == Fraction(372958)
+
+    # Manual numeric overrides accept £ s. d. and quantity strings with target unit
+    assert v.parse_manual_numeric("£1 2s. 6d.", v.ColumnRule(type="money", unit="gbp")) == Fraction(
+        9, 8
+    )
+    assert v.parse_manual_numeric(
+        "3 cwt. 2 qrs.", v.ColumnRule(type="quantity", unit="cwt")
+    ) == Fraction(7, 2)
+    assert v.parse_manual_numeric("3 cwt.", v.ColumnRule(type="quantity", unit=None)) is None
+    assert v.parse_manual_numeric("not-a-number", v.ColumnRule(type="number")) is None
+    assert v.parse_manual_numeric(
+        "12.5", v.ColumnRule(type="number", thousands_sep="dot")
+    ) == Fraction(25, 2)
+
+    # Whitespace-only cells must not trigger false staleness
+    rule = v.ColumnRule(type="number")
+    ws_rows = [_row(1, 2, [""], raw_cells=[""])]
+    ws_res = v.evaluate_rows(
+        ["Tons"],
+        {"Tons": rule},
+        ws_rows,
+        {(1, 1, 0): {"value": "0", "text_at_decision": "   "}},
+    )
+    assert ws_res[0]["Tons"].rule == "manual"
+    assert ws_res[0]["Tons"].value == Fraction(0)
+    assert ws_res[0]["Tons"].stale_manual is False
+
+    # Rowspan unread cell repeating the same (block_id, r, c) counts once
+    span_rows = [
+        _row(1, 2, ["bad"], coords=[(1, 0)]),
+        _row(1, 3, ["bad"], coords=[(1, 0)]),
+    ]
+    span_eval = v.evaluate_rows(["Tons"], {"Tons": rule}, span_rows)
+    span_summary = v.summarize_unread(span_eval)
+    assert len(span_summary) == 1
+    assert span_summary[0]["count"] == 1
+    assert len(span_summary[0]["samples"]) == 1

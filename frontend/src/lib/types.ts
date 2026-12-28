@@ -1737,8 +1737,8 @@ export interface QualityAuditReport {
 export interface QualityAuditCell {
   id: number
   audit_id: number
-  stratum: string
-  is_empty: boolean
+  stratum: string | null
+  is_empty: boolean | null
   block_id: number
   page_id: number
   r: number

@@ -154,9 +154,11 @@ def test_blindness_invariant_unfinished_gate_correction_and_training_exclusion(p
         body = created.json()
         audit_id = body["id"]
 
-        # Blindness: unread cells NEVER expose text_at_draw, current_text, or matches.
+        # Blindness: unread cells NEVER expose text_at_draw, current_text, stratum, is_empty, or matches.
         for cell in body["cells"]:
             assert cell["text_at_draw"] is None
+            assert cell["stratum"] is None
+            assert cell["is_empty"] is None
             assert "current_text" not in cell
             assert "matches" not in cell
             assert "disagreement" not in cell
@@ -200,14 +202,26 @@ def test_blindness_invariant_unfinished_gate_correction_and_training_exclusion(p
                 json={"reading": reading, "illegible": False},
             )
             assert r.status_code == 200, r.text
-            # Just-read cell reveals text_at_draw and match info; remaining unread cells stay blind.
+            # Re-reading an already-read cell is rejected (blindness invariant).
+            reread = client.post(
+                f"/api/projects/{project}/quality-audits/{audit_id}/cells/{cell['id']}/read",
+                json={"reading": "changed", "illegible": False},
+            )
+            assert reread.status_code == 409
+            assert reread.json()["code"] == "audit_cell_already_read"
+
+            # Just-read cell reveals text_at_draw, stratum, is_empty, and match info; unread stay blind.
             updated = r.json()["cells"]
             mine = next(c for c in updated if c["id"] == cell["id"])
             assert mine["text_at_draw"] is not None
+            assert mine["stratum"] is not None
+            assert mine["is_empty"] is False
             assert "matches" in mine
             for other in updated:
                 if not other["is_read"]:
                     assert other["text_at_draw"] is None
+                    assert other["stratum"] is None
+                    assert other["is_empty"] is None
                     assert "matches" not in other
                     assert "current_text" not in other
 
@@ -228,6 +242,14 @@ def test_blindness_invariant_unfinished_gate_correction_and_training_exclusion(p
         assert s_cell["text_at_draw"] == "120"
         assert settled.json()["changed_since_draw"] == 1
         assert settled.json()["stale"] is True
+
+        # Table API round-trip must return HTTP 200 with source="manual" (not invalid "human").
+        tbl_get = client.get(f"/api/blocks/{block1}/table")
+        assert tbl_get.status_code == 200, tbl_get.text
+        api_cell = next(c for c in tbl_get.json()["grid"]["cells"] if c["r"] == 1 and c["c"] == 1)
+        assert api_cell["text"] == "125"
+        assert api_cell["source"] == "manual"
+        assert api_cell["verified"] is True
 
         # Underlying table grid WAS corrected to "125" and stale cell_values entry dropped.
         with connect() as conn:
@@ -461,3 +483,156 @@ def test_quality_audit_auth_and_self_annotation_warning(monkeypatch, project):
             == 404
         )
         assert block_id > 0
+
+
+def test_audit_live_notify_and_soft_deleted_page_guard(project, monkeypatch):
+    from app.services import live as livesvc
+
+    published: list[tuple[int, dict]] = []
+    monkeypatch.setattr(
+        livesvc.hub, "publish", lambda page_id, payload: published.append((page_id, payload))
+    )
+
+    page_live, block_live = _add_table(project, "live.png", [["Port", "Tons"], ["Havre", "100"]])
+    page_del, block_del = _add_table(project, "del.png", [["Port", "Tons"], ["Genoa", "200"]])
+    with TestClient(app) as client:
+        sid = _series_id(client, project)
+        created = client.post(
+            f"/api/projects/{project}/quality-audits",
+            json={"series_id": sid, "size": 4, "seed": 21},
+        ).json()
+        audit_id = created["id"]
+        cells = created["cells"]
+
+        live_num = next(c for c in cells if c["block_id"] == block_live and c["c"] == 1)
+        del_num = next(c for c in cells if c["block_id"] == block_del and c["c"] == 1)
+        illegible_cell = next(c for c in cells if c["block_id"] == block_live and c["c"] == 0)
+
+        # Illegible cell cannot be re-read either.
+        ill = client.post(
+            f"/api/projects/{project}/quality-audits/{audit_id}/cells/{illegible_cell['id']}/read",
+            json={"reading": None, "illegible": True},
+        )
+        assert ill.status_code == 200
+        ill_again = client.post(
+            f"/api/projects/{project}/quality-audits/{audit_id}/cells/{illegible_cell['id']}/read",
+            json={"reading": "Havre", "illegible": False},
+        )
+        assert ill_again.status_code == 409
+        assert ill_again.json()["code"] == "audit_cell_already_read"
+
+        # Read both numeric cells with disagreements.
+        client.post(
+            f"/api/projects/{project}/quality-audits/{audit_id}/cells/{live_num['id']}/read",
+            json={"reading": "105", "illegible": False},
+        )
+        client.post(
+            f"/api/projects/{project}/quality-audits/{audit_id}/cells/{del_num['id']}/read",
+            json={"reading": "205", "illegible": False},
+        )
+
+        # Applying a correction on the active page emits a live WS notification.
+        s1 = client.post(
+            f"/api/projects/{project}/quality-audits/{audit_id}/cells/{live_num['id']}/settle",
+            json={"verdict": "dataset_wrong", "apply_correction": True},
+        )
+        assert s1.status_code == 200
+        assert any(
+            pid == page_live and payload.get("type") == "annotations_changed"
+            for pid, payload in published
+        )
+
+        # Soft-deleting page_del makes its cells count as changed since draw and prevents mutation.
+        with connect() as conn:
+            conn.execute(
+                "UPDATE pages SET deleted_at='2026-12-28T12:00:00Z' WHERE id=?", (page_del,)
+            )
+        s2 = client.post(
+            f"/api/projects/{project}/quality-audits/{audit_id}/cells/{del_num['id']}/settle",
+            json={"verdict": "dataset_wrong", "apply_correction": True},
+        )
+        assert s2.status_code == 200
+        # 1 modified live cell + 2 cells on soft-deleted page_del = 3 changed_since_draw.
+        assert s2.json()["changed_since_draw"] == 3
+        assert s2.json()["stale"] is True
+        with connect() as conn:
+            grid = json.loads(
+                conn.execute(
+                    "SELECT grid_json FROM tables WHERE block_id=?", (block_del,)
+                ).fetchone()["grid_json"]
+            )
+            stored = next(c["text"] for c in grid["cells"] if c["r"] == 1 and c["c"] == 1)
+            assert stored == "200"
+
+
+def _close_matching_audit(client: TestClient, project: int, audit: dict, lookup: dict) -> None:
+    audit_id = audit["id"]
+    for cell in audit["cells"]:
+        key = (cell["block_id"], cell["r"], cell["c"])
+        r = client.post(
+            f"/api/projects/{project}/quality-audits/{audit_id}/cells/{cell['id']}/read",
+            json={"reading": lookup[key], "illegible": False},
+        )
+        assert r.status_code == 200, r.text
+    closed = client.post(f"/api/projects/{project}/quality-audits/{audit_id}/close")
+    assert closed.status_code == 200, closed.text
+
+
+def test_deposit_multi_series_and_scope_mismatch(project):
+    _, b1 = _add_table(project, "s1.png", [["Port", "Tons"], ["Havre", "100"]])
+    _, b2 = _add_table(project, "s2.png", [["Name", "Age"], ["Ada", "36"]])
+    _add_table(project, "s3.png", [["City", "Code"], ["Paris", "75"]])
+
+    lookup = {
+        (b1, 1, 0): "Havre",
+        (b1, 1, 1): "100",
+        (b2, 1, 0): "Ada",
+        (b2, 1, 1): "36",
+    }
+    with TestClient(app) as client:
+        series_items = client.get(f"/api/projects/{project}/table-series").json()["items"]
+        sid1 = next(i["id"] for i in series_items if "Port" in i["columns"])
+        sid2 = next(i["id"] for i in series_items if "Name" in i["columns"])
+
+        a1 = client.post(
+            f"/api/projects/{project}/quality-audits",
+            json={"series_id": sid1, "verified_only": True, "size": 2, "seed": 1},
+        ).json()
+        _close_matching_audit(client, project, a1, lookup)
+
+        a2 = client.post(
+            f"/api/projects/{project}/quality-audits",
+            json={"series_id": sid2, "verified_only": False, "size": 2, "seed": 2},
+        ).json()
+        _close_matching_audit(client, project, a2, lookup)
+
+        assert client.put(f"/api/projects/{project}/deposit", json=META).status_code == 200
+        pkg = client.get(
+            f"/api/projects/{project}/deposit/package", params={"verified_only": False}
+        )
+        assert pkg.status_code == 200, pkg.text
+        zf = zipfile.ZipFile(io.BytesIO(pkg.content))
+        files = {name.split("/", 1)[1]: zf.read(name) for name in zf.namelist()}
+        dp = json.loads(files["datapackage.json"])
+        audit_meta = dp["provenance"]["error_rate_audit"]
+
+        assert audit_meta["performed"] is True
+        assert audit_meta["deposit_scope"]["verified_only"] is False
+        assert audit_meta["scope_mismatch"] is True
+        assert len(audit_meta["series_audits"]) == 2
+        assert {e["audit_id"] for e in audit_meta["series_audits"]} == {a1["id"], a2["id"]}
+        assert {e["series_key"] for e in audit_meta["series_audits"]} == {sid1, sid2}
+        assert len(audit_meta["audited_tables"]) == 2
+        assert len(audit_meta["unaudited_tables"]) == 1
+        assert "city-code" in audit_meta["unaudited_tables"][0]
+
+        audit_rows = list(csv.DictReader(io.StringIO(files["audit.csv"].decode("utf-8"))))
+        assert len(audit_rows) == 4
+        assert {int(row["audit_id"]) for row in audit_rows} == {a1["id"], a2["id"]}
+
+        readme = files["README.md"].decode()
+        assert "scope mismatch" in readme
+        assert "Not audited in this package" in readme
+        for tbl in audit_meta["audited_tables"]:
+            assert tbl in readme
+        assert audit_meta["unaudited_tables"][0] in readme

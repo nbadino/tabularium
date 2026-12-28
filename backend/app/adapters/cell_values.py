@@ -114,9 +114,9 @@ def reconcile_block(
         to_delete: list[tuple[int, int, int]] = []
         for row in existing:
             r, c = int(row["r"]), int(row["c"])
-            expected = str(row["text_at_decision"])
+            expected = " ".join(str(row["text_at_decision"]).split())
             in_bounds = 0 <= r < rows_count and 0 <= c < cols_count
-            current = texts.get((r, c), "") if in_bounds else None
+            current = " ".join(texts.get((r, c), "").split()) if in_bounds else None
             if not in_bounds or current != expected:
                 to_delete.append((block_id, r, c))
                 dropped.append(

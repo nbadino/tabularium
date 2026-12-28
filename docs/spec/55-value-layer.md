@@ -30,9 +30,9 @@ arithmetic table checks and value derivation share one implementation.
   - `nil_meaning`: `"zero" | "missing" | null` — **no default**: when `null`, printed blanks,
     dashes, dots, and `nil` markers stay `unread` (except empty `""` cells in `text` columns,
     which stay `""` with `rule="text"`).
-  - `thousands_sep`: `"comma"` (default, supporting Anglo and Indian grouping), `"dot"`
-    (dot thousands, comma decimal), or `"auto"` (cautious inference; ambiguous `"1.200"` stays
-    `unread`).
+  - `thousands_sep`: `"comma"` (default, accepting only valid Anglo or Indian grouping or no commas;
+    malformed comma strings such as `"12,5"` or `"1,20"` stay `unread`), `"dot"` (dot thousands,
+    comma decimal), or `"auto"` (cautious inference; ambiguous `"1.200"` stays `unread`).
   - `ditto`: `bool` (default `false`). When enabled, copies the value of the nearest preceding row
     in the same printed table (`block_id`) for `do.`, `do`, `ditto`, `"`, `„`, `,,`, `„ „`, `id.`,
     and `idem`. A ditto pointing at an `unread` cell or the first row of a table stays `unread`.
@@ -48,7 +48,15 @@ arithmetic table checks and value derivation share one implementation.
   decided_at)` (schema v39, `ON DELETE CASCADE` on `blocks(id)`). Owned by
   `backend/app/adapters/cell_values.py`.
   - Physical coordinates `(r, c)` map through `domain/table_series.py::data_rows_with_coords`,
-    accounting for `phantom_cols` and `rowspan` origins.
+    accounting for `phantom_cols` and `rowspan` origins. `summarize_unread` deduplicates by
+    `(block_id, r, c)` so a cell spanning multiple rows is counted once.
+  - Manual overrides targeting a `number`, `money`, or `quantity` column must parse as an exact
+    numeric `Fraction` (accepting plain numbers, fractions, `£ s. d.`, and configured quantity
+    units); otherwise `PUT .../cell-values` returns `422 value_manual_not_numeric` so CSV, XLSX,
+    and Parquet stay consistent.
+  - `text_at_decision` is normalized with collapsed whitespace (`" ".join(text.split())`) across
+    `set_manual_value`, `reconcile_block`, and `evaluate_rows` so whitespace-only differences never
+    trigger false staleness.
   - Saving a table via `PUT /api/blocks/{block_id}/table` calls `cell_values.reconcile_block` in
     the same transaction and deletes any manual value whose `text_at_decision` no longer matches
     the cell text or lies out of bounds.

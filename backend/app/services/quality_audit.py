@@ -16,6 +16,7 @@ from ..domain import table_series as series_domain
 from ..errors import AppError
 from . import audit as auditsvc
 from . import dataset_builder, table_series
+from . import live as livesvc
 from . import pages as pagesvc
 from . import revisions as revisionsvc
 
@@ -25,6 +26,30 @@ def _user_id(actor: dict[str, Any] | None) -> int | None:
         return None
     raw = actor.get("id")
     return int(raw) if raw is not None else None
+
+
+def _notify_live(
+    page_id: int | None, revision: int | None, action: str, actor: dict[str, Any] | None
+) -> None:
+    """Publish a live annotation update so open Studio tabs resync after an audit correction."""
+    if page_id is None or revision is None:
+        return
+    try:
+        livesvc.hub.publish(
+            int(page_id),
+            {
+                "type": "annotations_changed",
+                "page_id": int(page_id),
+                "revision": int(revision),
+                "action": action,
+                "author": {
+                    "id": (actor or {}).get("id"),
+                    "username": (actor or {}).get("username"),
+                },
+            },
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _cell_text_from_grid(grid: dict[str, Any], r: int, c: int) -> str:
@@ -38,7 +63,7 @@ def _count_changed_since_draw(cells: Sequence[dict[str, Any]]) -> int:
     block_ids = sorted({int(c["block_id"]) for c in cells})
     if not block_ids:
         return 0
-    raw_grids = pagestore.table_grids_by_block_ids(block_ids)
+    raw_grids = pagestore.active_table_grids_by_block_ids(block_ids)
     parsed = {bid: table_series.read_grid(raw) for bid, raw in raw_grids.items()}
     changed = 0
     for cell in cells:
@@ -56,8 +81,8 @@ def _count_changed_since_draw(cells: Sequence[dict[str, Any]]) -> int:
 def _serialize_cell(cell: dict[str, Any]) -> dict[str, Any]:
     """Serialize one sampled cell while strictly enforcing the blindness invariant.
 
-    Unread cells always return ``text_at_draw=None`` and omit comparison fields so the dataset's
-    text (and whether it matches) can never leak before the blind reading is submitted.
+    Unread cells return ``text_at_draw=None``, ``stratum=None``, ``is_empty=None``, and omit
+    comparison fields so neither the dataset text nor stratum/emptiness leaks before reading.
     """
     illegible = bool(cell["illegible"])
     reading = cell["reading"]
@@ -65,8 +90,8 @@ def _serialize_cell(cell: dict[str, Any]) -> dict[str, Any]:
     base: dict[str, Any] = {
         "id": int(cell["id"]),
         "audit_id": int(cell["audit_id"]),
-        "stratum": str(cell["stratum"]),
-        "is_empty": str(cell["stratum"]) == domain.EMPTY_STRATUM,
+        "stratum": str(cell["stratum"]) if is_read else None,
+        "is_empty": (str(cell["stratum"]) == domain.EMPTY_STRATUM) if is_read else None,
         "block_id": int(cell["block_id"]),
         "page_id": int(cell["page_id"]),
         "r": int(cell["r"]),
@@ -331,6 +356,8 @@ def record_reading(
     cell = auditstore.get_cell(audit_id, cell_id)
     if cell is None:
         raise AppError(404, "audit_cell_not_found")
+    if cell["reading"] is not None or bool(cell["illegible"]):
+        raise AppError(409, "audit_cell_already_read")
 
     if illegible:
         stored_reading: str | None = None
@@ -342,7 +369,7 @@ def record_reading(
         comp = domain.compare_readings(str(cell["text_at_draw"]), stored_reading)
         verdict = "match" if comp.matches else None
 
-    auditstore.record_reading(
+    saved = auditstore.record_reading(
         cell_id,
         audit_id,
         reading=stored_reading,
@@ -350,10 +377,13 @@ def record_reading(
         verdict=verdict,
         reader_id=_user_id(actor),
     )
+    if saved is None:
+        raise AppError(409, "audit_cell_already_read")
     return get_audit(project_id, audit_id, actor=actor)
 
 
 def _apply_cell_correction(
+    project_id: int,
     block_id: int,
     r: int,
     c: int,
@@ -362,10 +392,17 @@ def _apply_cell_correction(
     actor: dict[str, Any] | None,
 ) -> None:
     """Update the table cell text in place without altering the audit's ``text_at_draw``."""
+    page_id: int | None = None
+    revision: int | None = None
     with annotationstore.writing() as writer:
         block = writer.block(block_id)
         table = writer.table(block_id)
         if block is None or table is None:
+            return
+        page = writer.page(int(block["page_id"]))
+        if page is None or page.get("deleted_at") is not None:
+            return
+        if int(page["project_id"]) != int(project_id):
             return
         grid = table_series.read_grid(table.get("grid_json"))
         cells = list(grid.get("cells") or [])
@@ -373,7 +410,7 @@ def _apply_cell_correction(
         for entry in cells:
             if int(entry.get("r") or 0) == r and int(entry.get("c") or 0) == c:
                 entry["text"] = new_text
-                entry["source"] = "human"
+                entry["source"] = "manual"
                 entry["verified"] = True
                 found = True
                 break
@@ -388,7 +425,7 @@ def _apply_cell_correction(
                         "rowspan": 1,
                         "colspan": 1,
                         "text": new_text,
-                        "source": "human",
+                        "source": "manual",
                         "verified": True,
                     }
                 )
@@ -396,12 +433,13 @@ def _apply_cell_correction(
         writer.mark_edited(block_id)
         writer.upsert_table(block_id, grid)
         cellvaluestore.reconcile_block(block_id, grid, conn=writer.conn)
-        writer.bump_revision(int(block["page_id"]))
-        revision = writer.revision(int(block["page_id"]))
+        page_id = int(block["page_id"])
+        writer.bump_revision(page_id)
+        revision = int(writer.revision(page_id))
         revisionsvc.record_snapshot(
             writer.conn,
-            int(block["page_id"]),
-            revision=int(revision),
+            page_id,
+            revision=revision,
             actor=actor,
             trigger="autosave",
         )
@@ -412,6 +450,7 @@ def _apply_cell_correction(
             resource_type="block",
             resource_id=block_id,
         )
+    _notify_live(page_id, revision, "table", actor)
 
 
 def settle_cell(
@@ -442,6 +481,7 @@ def settle_cell(
     auditstore.record_verdict(cell_id, audit_id, verdict=verdict)
     if apply_correction and verdict == "dataset_wrong":
         _apply_cell_correction(
+            project_id,
             int(cell["block_id"]),
             int(cell["r"]),
             int(cell["c"]),
@@ -479,17 +519,25 @@ def close_audit(
     return get_audit(project_id, audit_id, actor=actor)
 
 
-def deposit_summary(project_id: int, series_ids: Sequence[str]) -> dict[str, Any] | None:
-    """Latest closed audit matching ``series_ids`` with current staleness count for deposits."""
-    audit = auditstore.latest_closed_for_series(project_id, series_ids)
-    if audit is None:
-        return None
-    cells = auditstore.list_cells(int(audit["id"]))
-    report = domain.compute_report(cells, audit.get("strata_counts") or {}, closed=True)
-    changed = _count_changed_since_draw(cells)
-    return {
-        "audit": audit,
-        "cells": cells,
-        "report": report,
-        "changed_since_audit": changed,
-    }
+def deposit_summaries(project_id: int, series_ids: Sequence[str]) -> list[dict[str, Any]]:
+    """Latest closed audit per matching series in ``series_ids``, with current staleness counts."""
+    audits_by_series = auditstore.latest_closed_for_series(project_id, series_ids)
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for series_id in series_ids:
+        if series_id in seen or series_id not in audits_by_series:
+            continue
+        seen.add(series_id)
+        audit = audits_by_series[series_id]
+        cells = auditstore.list_cells(int(audit["id"]))
+        report = domain.compute_report(cells, audit.get("strata_counts") or {}, closed=True)
+        changed = _count_changed_since_draw(cells)
+        out.append(
+            {
+                "audit": audit,
+                "cells": cells,
+                "report": report,
+                "changed_since_audit": changed,
+            }
+        )
+    return out

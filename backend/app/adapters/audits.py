@@ -167,7 +167,7 @@ def record_reading(
         cursor = conn.execute(
             "UPDATE quality_audit_cells "
             "SET reading=?, illegible=?, verdict=?, reader_id=?, read_at=? "
-            "WHERE id=? AND audit_id=?",
+            "WHERE id=? AND audit_id=? AND reading IS NULL AND illegible=0",
             (reading, 1 if illegible else 0, verdict, reader_id, read_at, cell_id, audit_id),
         )
         if cursor.rowcount == 0:
@@ -233,20 +233,28 @@ def audited_page_ids(project_id: int) -> set[int]:
     return {int(row["page_id"]) for row in rows}
 
 
-def latest_closed_for_series(project_id: int, series_keys: Sequence[str]) -> dict[str, Any] | None:
-    """Return the most recently closed quality audit matching any of ``series_keys``."""
-    keys = [k for k in series_keys if k]
+def latest_closed_for_series(
+    project_id: int, series_keys: Sequence[str]
+) -> dict[str, dict[str, Any]]:
+    """Return the most recently closed quality audit for each matching key in ``series_keys``."""
+    keys = list(dict.fromkeys(k for k in series_keys if k))
     if not keys:
-        return None
+        return {}
     placeholders = ",".join("?" for _ in keys)
+    out: dict[str, dict[str, Any]] = {}
     with connect() as conn:
-        row = conn.execute(
+        rows = conn.execute(
             "SELECT * FROM quality_audits "
             f"WHERE project_id=? AND closed_at IS NOT NULL AND series_key IN ({placeholders}) "
-            "ORDER BY closed_at DESC, id DESC LIMIT 1",
+            "ORDER BY closed_at DESC, id DESC",
             (project_id, *keys),
-        ).fetchone()
-    return _decode_audit(row) if row is not None else None
+        ).fetchall()
+    for row in rows:
+        decoded = _decode_audit(row)
+        key = str(decoded["series_key"])
+        if key not in out:
+            out[key] = decoded
+    return out
 
 
 def user_touched_pages(project_id: int, user_id: int, page_ids: Sequence[int]) -> set[int]:

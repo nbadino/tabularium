@@ -674,7 +674,6 @@ export const fr: Dict = {
     allReadHint: 'Toutes les cellules ont été lues. Arbitrez les désaccords pour clôturer l’audit.',
     contextRow: 'Ligne {r}, colonne « {col} »',
     contextDate: 'Date du numéro : {date}',
-    contextEmptyNote: '(issue de la strate des cellules vides)',
     cropLoading: 'Chargement du recadrage…',
     cropUnavailable: 'Recadrage du scan indisponible pour ce bloc.',
     cropAlt: 'Recadrage du scan de la cellule échantillonnée',
@@ -4871,6 +4870,8 @@ export const fr: Dict = {
       archive_dir_missing: "le dossier source n'existe pas",
       auth_disabled: "l'authentification est désactivée",
       audit_already_closed: 'cet audit de qualité est déjà clôturé',
+      audit_cell_already_read:
+        'cette cellule a déjà été lue à l’aveugle et ne peut pas être écrasée',
       audit_cell_not_disagreement: 'cette cellule ne présente pas de désaccord à trancher',
       audit_cell_not_found: 'cellule d’audit introuvable',
       audit_empty_series: 'la série sélectionnée ne contient aucune cellule à échantillonner',
@@ -5145,6 +5146,8 @@ export const fr: Dict = {
       username_invalid: "nom d'utilisateur invalide (3-40 caractères, lettres, chiffres, . _ -)",
       username_taken: "ce nom d'utilisateur existe déjà",
       validation_error: 'les données envoyées ne respectent pas le format attendu',
+      value_manual_not_numeric:
+        'la valeur manuelle pour la colonne {column} ({type}) doit être numérique',
       value_rule_invalid_unit: 'unité non prise en charge pour la règle : {unit}',
       vast_key_missing: 'Clé API Vast.ai non configurée : ajoutez-la dans Modèles → Cloud.',
       vast_key_required: 'La clé API Vast.ai est obligatoire.',

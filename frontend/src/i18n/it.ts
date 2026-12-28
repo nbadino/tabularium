@@ -668,7 +668,6 @@ export const it = {
       'Tutte le celle sono state lette. Passa alla risoluzione delle discrepanze per chiudere l’audit.',
     contextRow: 'Riga {r}, colonna “{col}”',
     contextDate: 'Data fascicolo: {date}',
-    contextEmptyNote: '(cella estratta dallo strato delle celle vuote)',
     cropLoading: 'Caricamento ritaglio…',
     cropUnavailable: 'Ritaglio dello scan non disponibile per questo blocco.',
     cropAlt: 'Ritaglio dello scan per la cella in verifica',
@@ -4817,6 +4816,8 @@ export const it = {
       archive_dir_missing: 'la cartella archivio non esiste',
       auth_disabled: 'autenticazione disattivata',
       audit_already_closed: 'questo audit di qualità è già chiuso',
+      audit_cell_already_read:
+        'questa cella è già stata letta alla cieca e non può essere sovrascritta',
       audit_cell_not_disagreement: 'questa cella non presenta una discrepanza da risolvere',
       audit_cell_not_found: 'cella dell’audit non trovata',
       audit_empty_series: 'la serie selezionata non contiene celle da campionare',
@@ -5087,6 +5088,8 @@ export const it = {
       username_invalid: 'nome utente non valido (3-40 caratteri, lettere, cifre, . _ -)',
       username_taken: 'nome utente già esistente',
       validation_error: 'i dati inviati non rispettano il formato atteso',
+      value_manual_not_numeric:
+        'il valore manuale per la colonna {column} ({type}) deve essere numerico',
       value_rule_invalid_unit: 'unità non supportata per la regola: {unit}',
       vast_key_missing: 'API Key di Vast.ai non configurata: aggiungila in Modelli → Cloud.',
       vast_key_required: 'API Key di Vast.ai obbligatoria.',
