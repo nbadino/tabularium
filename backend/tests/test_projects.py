@@ -450,7 +450,7 @@ def test_sample_project_requires_editor_role(monkeypatch):
 
 
 def test_project_soft_delete_restore_purge_and_expiry(tmp_path: Path):
-    from datetime import datetime, timedelta, timezone
+    from datetime import UTC, datetime, timedelta
 
     from app.services import pages as pagesvc
     from app.services import trash as trashsvc
@@ -471,7 +471,7 @@ def test_project_soft_delete_restore_purge_and_expiry(tmp_path: Path):
         # Soft-delete one page earlier so we can verify project restore preserves it in page Trash.
         earlier_page_id = pages[0]["id"]
         assert client.delete(f"/api/pages/{earlier_page_id}").status_code == 200
-        earlier_ts = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat(timespec="seconds")
+        earlier_ts = (datetime.now(UTC) - timedelta(hours=2)).isoformat(timespec="seconds")
         with connect() as conn:
             conn.execute("UPDATE pages SET deleted_at=? WHERE id=?", (earlier_ts, earlier_page_id))
 
@@ -513,7 +513,7 @@ def test_project_soft_delete_restore_purge_and_expiry(tmp_path: Path):
         # 14-day expiry automatically purges expired trashed projects.
         pid_exp = client.post("/api/projects", json={"name": "Expired Proj"}).json()["id"]
         assert client.delete(f"/api/projects/{pid_exp}?confirm=true").status_code == 200
-        old_ts = (datetime.now(timezone.utc) - timedelta(days=15)).isoformat(timespec="seconds")
+        old_ts = (datetime.now(UTC) - timedelta(days=15)).isoformat(timespec="seconds")
         with connect() as conn:
             conn.execute("UPDATE projects SET deleted_at=? WHERE id=?", (old_ts, pid_exp))
         summary = trashsvc.purge_expired_trash()

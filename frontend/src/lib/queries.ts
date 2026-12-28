@@ -51,6 +51,23 @@ export const queryKeys = {
   vastInstancesPoll: ['cloud', 'vast', 'instances-poll'] as const,
   vastProvisionLog: (host: string, port: number) =>
     ['cloud', 'vast', 'provision-log', host, port] as const,
+  reviewQueue: (projectId: number, queryString: string) =>
+    ['review-queue', projectId, queryString] as const,
+  evaluationStatus: (projectId: number) => ['evaluation-status', projectId] as const,
+  evaluationLocalStart: (adapterId: string, url: string, model: string) =>
+    ['evaluation-local-start', adapterId, url, model] as const,
+  trainingAutoJob: (projectId: number, jobId: string) =>
+    ['training-auto-job', projectId, jobId] as const,
+  trainingStatus: (projectId: number, runId: string | null) =>
+    ['training-status', projectId, runId] as const,
+  trainingPrepareCheckpoint: (projectId: number, runId: string) =>
+    ['training-prepare-checkpoint', projectId, runId] as const,
+  trainingVastRental: (instanceId: number | string) =>
+    ['training-vast-rental', String(instanceId)] as const,
+  pageConsensus: (pageId: number, projectId: number | '') =>
+    ['page-consensus', pageId, projectId] as const,
+  iiifImportJob: (projectId: number, jobId: string) =>
+    ['iiif-import-job', projectId, jobId] as const,
 }
 
 /**

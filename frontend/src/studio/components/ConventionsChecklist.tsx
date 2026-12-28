@@ -69,19 +69,19 @@ export default function ConventionsChecklist({
           <ul className="space-y-1">
             {items.map((item) => (
               <li key={item.id}>
-                <label className="flex cursor-pointer items-start gap-2 text-[12px]">
+                <label className="flex cursor-pointer items-start gap-1.5 text-[12px]">
                   <input
                     type="checkbox"
                     checked={item.checked}
                     onChange={() => void toggle(item.id)}
-                    className="mt-0.5 shrink-0"
+                    className="shrink-0"
                   />
                   <span
-                    className={
+                    className={`pt-[3px] ${
                       item.checked
                         ? 'text-[color:var(--color-ink)]'
                         : 'text-[color:var(--color-ink-2)]'
-                    }
+                    }`}
                   >
                     {labelOf(item)}
                   </span>

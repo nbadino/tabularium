@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import tempfile
 import threading
 from collections import OrderedDict
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -251,7 +254,6 @@ def maybe_auto_deskew(
 
 def peek_page_image_for_prefetch(
     page,
-    threshold: float = 0.10,
     *,
     may_transform: bool = True,
 ) -> Image.Image | None:
@@ -484,10 +486,12 @@ def _decoded_source(page: sqlite3.Row) -> Image.Image | None:
     """
     path = _source_file(page)
     if path is None:
-        img = _load_source_image(page)
-        if img is not None:
-            img.load()
-        return img
+        opened = _load_source_image(page)
+        if opened is None:
+            return None
+        with opened:
+            opened.load()
+            return opened.copy()
     try:
         st = path.stat()
     except OSError:
@@ -543,36 +547,110 @@ def _level_path(page_id: int, level: int) -> Path:
     return config.ROOT_DIR / "tiles" / f"p{page_id}" / f"z{level}" / "_level.jpg"
 
 
-def ensure_tile(page: sqlite3.Row, level: int, x: int, y: int) -> Path:
-    """Generate a JPEG tile on demand, cached per page/level."""
-    if not (0 <= level <= 8 and x >= 0 and y >= 0):
-        raise AppError(400, "tile_invalid")
-    out = tile_path(page["id"], level, x, y)
-    if out.exists():
-        return out
-    img = _load_source_image(page)
-    if img is None:
-        raise source_missing(page)
-    # level 0 is the most detailed view; every next level halves it.
-    scale = 2**level
-    width = max(1, (img.width + scale - 1) // scale)
-    height = max(1, (img.height + scale - 1) // scale)
+_tile_level_locks_guard = threading.Lock()
+_tile_level_locks: dict[tuple[int, int], tuple[threading.Lock, int]] = {}
+
+
+@contextmanager
+def _tile_level_lock(page_id: int, level: int):
+    """Per-(page_id, level) mutex that evicts itself once the last waiter finishes."""
+    key = (page_id, level)
+    with _tile_level_locks_guard:
+        entry = _tile_level_locks.get(key)
+        if entry is None:
+            lock = threading.Lock()
+            _tile_level_locks[key] = (lock, 1)
+        else:
+            lock, waiters = entry
+            _tile_level_locks[key] = (lock, waiters + 1)
+    try:
+        with lock:
+            yield
+    finally:
+        with _tile_level_locks_guard:
+            cur_lock, waiters = _tile_level_locks[key]
+            if waiters <= 1:
+                del _tile_level_locks[key]
+            else:
+                _tile_level_locks[key] = (cur_lock, waiters - 1)
+
+
+def _save_jpeg_atomic(image: Image.Image, target: Path) -> None:
+    """Write a JPEG to a unique temporary file in the target directory and publish via os.replace."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(
+        prefix=f".{target.stem}-", suffix=".jpg.tmp", dir=target.parent
+    )
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            image.save(stream, "JPEG", quality=86, optimize=True)
+        os.replace(temporary, target)
+    finally:
+        try:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+        except OSError:
+            pass
+
+
+def _crop_and_save_tile(level_img: Image.Image, out: Path, x: int, y: int) -> Path:
+    width, height = level_img.size
     max_x = (width + TILE_SIZE - 1) // TILE_SIZE
     max_y = (height + TILE_SIZE - 1) // TILE_SIZE
     if x >= max_x or y >= max_y:
         raise AppError(404, "tile_out_image")
-    level_file = _level_path(page["id"], level)
-    if level_file.exists():
-        resized = Image.open(level_file)
-    else:
-        resized = img.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
-        level_file.parent.mkdir(parents=True, exist_ok=True)
-        resized.save(level_file, "JPEG", quality=86, optimize=True)
     left, top = x * TILE_SIZE, y * TILE_SIZE
-    tile = resized.crop((left, top, min(left + TILE_SIZE, width), min(top + TILE_SIZE, height)))
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tile.save(out, "JPEG", quality=86, optimize=True)
+    tile = level_img.crop((left, top, min(left + TILE_SIZE, width), min(top + TILE_SIZE, height)))
+    _save_jpeg_atomic(tile, out)
     return out
+
+
+def ensure_tile(page: sqlite3.Row, level: int, x: int, y: int) -> Path:
+    """Generate a JPEG tile on demand, cached per page/level."""
+    if not (0 <= level <= 8 and x >= 0 and y >= 0):
+        raise AppError(400, "tile_invalid")
+    page_id = int(page["id"])
+    out = tile_path(page_id, level, x, y)
+    if out.exists():
+        return out
+
+    level_file = _level_path(page_id, level)
+    if level_file.exists():
+        try:
+            with Image.open(level_file) as level_img:
+                return _crop_and_save_tile(level_img, out, x, y)
+        except FileNotFoundError:
+            pass
+
+    built_level_img: Image.Image | None = None
+    with _tile_level_lock(page_id, level):
+        if out.exists():
+            return out
+        if not level_file.exists():
+            img = _decoded_source(page)
+            if img is None:
+                raise source_missing(page)
+            # level 0 is the most detailed view; every next level halves it.
+            scale = 2**level
+            width = max(1, (img.width + scale - 1) // scale)
+            height = max(1, (img.height + scale - 1) // scale)
+            max_x = (width + TILE_SIZE - 1) // TILE_SIZE
+            max_y = (height + TILE_SIZE - 1) // TILE_SIZE
+            if x >= max_x or y >= max_y:
+                raise AppError(404, "tile_out_image")
+            level_img = img if img.mode == "RGB" else img.convert("RGB")
+            if level > 0 and level_img.size != (width, height):
+                level_img = level_img.resize((width, height), Image.Resampling.LANCZOS)
+            _save_jpeg_atomic(level_img, level_file)
+            built_level_img = level_img
+
+    if built_level_img is not None:
+        return _crop_and_save_tile(built_level_img, out, x, y)
+
+    if out.exists():
+        return out
+    with Image.open(level_file) as level_img:
+        return _crop_and_save_tile(level_img, out, x, y)
 
 
 def _confirm_page_content(conn, page_id: int, *, confirmed_only: bool = False) -> dict:
@@ -749,7 +827,7 @@ def approve_page(
         page = pagestore.get(page_id)
         if page is None:
             raise AppError(404, "page_not_found")
-        gold = _gold_pages(conn, page["project_id"])
+        gold = _gold_pages(page["project_id"])
         if page_id in gold:
             if not pagestore.has_passing_review(page_id, conn):
                 readiness["errors"].append(msg("gold_review", lang))
@@ -851,7 +929,7 @@ def approve_pages(
     }
 
 
-def _gold_pages(conn, project_id: int) -> set[int]:
+def _gold_pages(project_id: int) -> set[int]:
     """Pages protected by the study protocol: they need a passing review to approve."""
     from ..adapters import projects as projectstore  # noqa: PLC0415
 

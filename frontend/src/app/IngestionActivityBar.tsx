@@ -197,7 +197,9 @@ export default function IngestionActivityBar({
                 ? t(
                     job.phase === 'extracting'
                       ? 'ingestion.zipExtracting'
-                      : 'ingestion.zipImporting',
+                      : job.phase === 'annotating'
+                        ? 'ingestion.zipAnnotating'
+                        : 'ingestion.zipImporting',
                     {
                       name,
                       current: job.current,

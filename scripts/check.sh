@@ -2,7 +2,7 @@
 # One command, one truth. This is the "definition of done" in AGENTS.md.
 #
 #   scripts/check.sh          everything CI runs (backend, frontend, invariants)
-#   scripts/check.sh --fast   invariants only: seconds, run it before every commit
+#   scripts/check.sh --fast   invariants + Ruff + Biome + ShellCheck (needs frontend/node_modules; skips full pytest/frontend tests/build)
 #   scripts/check.sh --docs   strict MkDocs build (requires mkdocs + mkdocs-material)
 set -euo pipefail
 
@@ -28,7 +28,7 @@ if [[ "$DOCS" -eq 1 ]]; then
   elif [[ -x "$ROOT/backend/.venv/bin/mkdocs" ]]; then
     MKDOCS="$ROOT/backend/.venv/bin/mkdocs"
   else
-    echo 'mkdocs not found: install with `pip install "mkdocs<2" "mkdocs-material==9.*"`' >&2
+    echo 'mkdocs not found: install with: pip install "mkdocs<2" "mkdocs-material==9.*"' >&2
     exit 2
   fi
   step "docs build"
@@ -50,7 +50,7 @@ step "surface invariants"
 (cd "$ROOT/backend" && "$PY" -m pytest tests/test_model_surface.py tests/test_model_specs.py -q)
 
 step "python lint & format (ruff)"
-(cd "$ROOT" && "$PY" -m ruff check backend scripts && "$PY" -m ruff format --check backend scripts)
+(cd "$ROOT" && "$PY" -m ruff check backend scripts clients && "$PY" -m ruff format --check backend scripts clients)
 
 if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
   echo "frontend/node_modules not found: run scripts/setup_frontend.sh" >&2
@@ -58,7 +58,23 @@ if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
 fi
 
 step "frontend lint & format (biome)"
-(cd "$ROOT/frontend" && npm run --silent lint && npm run --silent format:check)
+(cd "$ROOT/frontend" && npm run --silent check)
+
+if command -v shellcheck >/dev/null 2>&1; then
+  SHELLCHECK="$(command -v shellcheck)"
+elif [[ -x "$ROOT/backend/.venv/bin/shellcheck" ]]; then
+  SHELLCHECK="$ROOT/backend/.venv/bin/shellcheck"
+else
+  echo 'shellcheck not found: install system shellcheck or run "pip install shellcheck-py" (or "scripts/setup_backend.sh")' >&2
+  exit 2
+fi
+
+step "shell scripts (bash -n & shellcheck)"
+(
+  cd "$ROOT"
+  git ls-files -z '*.sh' | xargs -0 -n 1 bash -n
+  git ls-files -z '*.sh' | xargs -0 "$SHELLCHECK"
+)
 
 if [[ "$FAST" -eq 1 ]]; then
   printf '\nfast check: OK\n'

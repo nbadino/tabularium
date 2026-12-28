@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 from ..adapters import annotations as annotationstore
@@ -20,20 +21,40 @@ if TYPE_CHECKING:
 MAX_REPLACE_BLOCKS = 500
 
 
-def _bbox(points: list) -> list[float] | None:
+def _bbox(points: list | str | None) -> list[float] | None:
+    if isinstance(points, str):
+        points = json.loads(points or "[]")
     if not points:
         return None
     xs, ys = [float(p[0]) for p in points], [float(p[1]) for p in points]
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
-def search(project_id: int, query: str, *, fuzzy: bool, limit: int, offset: int) -> dict[str, Any]:
+def search(
+    project_id: int,
+    query: str,
+    *,
+    fuzzy: bool,
+    limit: int,
+    offset: int,
+    collection_id: int | str | None = None,
+    status: str = "all",
+    label: str | None = None,
+    content_type: str = "all",
+) -> dict[str, Any]:
     index.refresh()
     terms = search_text.parse_query(query, index.similar_words if fuzzy else None)
     if not terms:
         return {"items": [], "blocks": 0, "pages": 0}
     rows, blocks, pages = index.find(
-        project_id, search_text.expression(terms), limit=limit, offset=offset
+        project_id,
+        search_text.expression(terms),
+        limit=limit,
+        offset=offset,
+        collection_id=collection_id,
+        status=status,
+        label=label,
+        content_type=content_type,
     )
     items = []
     for row in rows:
@@ -108,7 +129,7 @@ def _notify_live(page_id: int, revision: int, actor: dict | None) -> None:
 
 def replace(
     project_id: int,
-    payload: "SearchReplaceIn",
+    payload: SearchReplaceIn,
     *,
     actor: dict | None = None,
 ) -> dict[str, Any]:
@@ -116,48 +137,61 @@ def replace(
     if not payload.find:
         raise AppError(400, "search_replace_empty_find")
 
+    pattern = search_text.compile_replace_pattern(
+        payload.find,
+        case_sensitive=payload.case_sensitive,
+        whole_word=payload.whole_word,
+    )
+    use_trigram = (
+        payload.block_ids is None and len(payload.find) >= 3 and "\x00" not in payload.find
+    )
+
     if payload.dry_run:
-        rows = index.candidates_for_replace(
-            project_id,
-            collection_id=payload.collection_id,
-            status=payload.status,
-            include_tables=payload.include_tables,
-            block_ids=payload.block_ids,
-        )
+        if use_trigram:
+            index.refresh()
         items: list[dict[str, Any]] = []
         matched_pages: set[int] = set()
         total_blocks = 0
         total_replacements = 0
         truncated = False
-        for row in rows:
-            grid = row["grid"]
-            found, pcount, rcount = search_text.replace_passages(
-                str(row["content"] or ""),
-                grid,
-                payload.find,
-                payload.replace,
-                case_sensitive=payload.case_sensitive,
-                whole_word=payload.whole_word,
-                include_tables=payload.include_tables,
-            )
-            if rcount == 0:
-                continue
-            total_blocks += 1
-            total_replacements += rcount
-            matched_pages.add(int(row["page_id"]))
-            if len(items) < MAX_REPLACE_BLOCKS:
-                items.append(
-                    _replace_item(
-                        row,
-                        grid=grid,
-                        passages=found,
-                        passage_count=pcount,
-                        replacement_count=rcount,
-                        annotation_revision=int(row["annotation_revision"]),
-                    )
+        with index.iter_candidates_for_replace(
+            project_id,
+            collection_id=payload.collection_id,
+            status=payload.status,
+            include_tables=payload.include_tables,
+            block_ids=payload.block_ids,
+            find=payload.find,
+        ) as rows:
+            for row in rows:
+                grid = row["grid"]
+                found, pcount, rcount = search_text.replace_passages(
+                    str(row["content"] or ""),
+                    grid,
+                    payload.find,
+                    payload.replace,
+                    case_sensitive=payload.case_sensitive,
+                    whole_word=payload.whole_word,
+                    include_tables=payload.include_tables,
+                    pattern=pattern,
                 )
-            else:
-                truncated = True
+                if rcount == 0:
+                    continue
+                total_blocks += 1
+                total_replacements += rcount
+                matched_pages.add(int(row["page_id"]))
+                if len(items) < MAX_REPLACE_BLOCKS:
+                    items.append(
+                        _replace_item(
+                            row,
+                            grid=grid,
+                            passages=found,
+                            passage_count=pcount,
+                            replacement_count=rcount,
+                            annotation_revision=int(row["annotation_revision"]),
+                        )
+                    )
+                else:
+                    truncated = True
         return {
             "dry_run": True,
             "blocks": total_blocks,
@@ -167,6 +201,48 @@ def replace(
             "items": items,
         }
 
+    # --- Prefilter before opening the write connection on unfiltered apply ---
+    target_block_ids = payload.block_ids
+    if target_block_ids is None:
+        if use_trigram:
+            index.refresh()
+        matched_block_ids: list[int] = []
+        with index.iter_candidates_for_replace(
+            project_id,
+            collection_id=payload.collection_id,
+            status=payload.status,
+            include_tables=payload.include_tables,
+            find=payload.find,
+        ) as rows:
+            for row in rows:
+                if search_text.has_replace_change(
+                    str(row["content"] or ""),
+                    row["grid"],
+                    payload.find,
+                    payload.replace,
+                    case_sensitive=payload.case_sensitive,
+                    whole_word=payload.whole_word,
+                    include_tables=payload.include_tables,
+                    pattern=pattern,
+                ):
+                    matched_block_ids.append(int(row["block_id"]))
+                    if len(matched_block_ids) > MAX_REPLACE_BLOCKS:
+                        raise AppError(
+                            400,
+                            "search_replace_too_many",
+                            params={"limit": MAX_REPLACE_BLOCKS},
+                        )
+        if not matched_block_ids:
+            return {
+                "dry_run": False,
+                "blocks": 0,
+                "pages": 0,
+                "replacements": 0,
+                "truncated": False,
+                "items": [],
+            }
+        target_block_ids = matched_block_ids
+
     # --- Transactional apply -------------------------------------------------
     updated_revisions: dict[int, int] = {}
     with annotationstore.writing() as writer:
@@ -175,7 +251,7 @@ def replace(
             collection_id=payload.collection_id,
             status=payload.status,
             include_tables=payload.include_tables,
-            block_ids=payload.block_ids,
+            block_ids=target_block_ids,
             conn=writer.conn,
         )
         pending: list[
@@ -187,24 +263,16 @@ def replace(
             if grid is not None:
                 if not payload.include_tables:
                     continue
-                new_grid, rcount = search_text.apply_replace_grid(
+                new_grid, found, pcount, rcount = search_text.apply_replace_grid_with_passages(
                     grid,
                     payload.find,
                     payload.replace,
                     case_sensitive=payload.case_sensitive,
                     whole_word=payload.whole_word,
+                    pattern=pattern,
                 )
                 if rcount == 0 or new_grid == grid:
                     continue
-                found, pcount, _ = search_text.replace_passages(
-                    content,
-                    grid,
-                    payload.find,
-                    payload.replace,
-                    case_sensitive=payload.case_sensitive,
-                    whole_word=payload.whole_word,
-                    include_tables=True,
-                )
                 pending.append((row, grid, None, new_grid, found, pcount, rcount))
             else:
                 new_content, spans = search_text.apply_replace_text(
@@ -213,19 +281,12 @@ def replace(
                     payload.replace,
                     case_sensitive=payload.case_sensitive,
                     whole_word=payload.whole_word,
+                    pattern=pattern,
                 )
                 if not spans or new_content == content:
                     continue
-                found, pcount, rcount = search_text.replace_passages(
-                    content,
-                    None,
-                    payload.find,
-                    payload.replace,
-                    case_sensitive=payload.case_sensitive,
-                    whole_word=payload.whole_word,
-                    include_tables=False,
-                )
-                pending.append((row, None, new_content, None, found, pcount, rcount))
+                found, pcount = search_text.text_replace_passages(content, spans, payload.replace)
+                pending.append((row, None, new_content, None, found, pcount, len(spans)))
 
         if len(pending) > MAX_REPLACE_BLOCKS:
             raise AppError(

@@ -1,5 +1,5 @@
 /** Tables with the same columns gathered into one, previewed and exported with their origin. */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { DataTable, Th } from '../app/DataTable'
 import DepositDialog from '../app/DepositDialog'
@@ -9,7 +9,7 @@ import { tn, useI18n } from '../i18n'
 import { apiDownloadFile, apiGet } from '../lib/api'
 import { pageLabel } from '../lib/pageLabel'
 import { saveBlob } from '../lib/saveBlob'
-import type { TableSeries, TableSeriesPreview } from '../lib/types'
+import type { TableSeries, TableSeriesListResponse, TableSeriesPreview } from '../lib/types'
 
 type Format = 'xlsx' | 'parquet'
 
@@ -30,22 +30,40 @@ export default function TableSeriesPage() {
   const [errorSource, setErrorSource] = useState<'list' | 'preview' | 'export' | null>(null)
   const [depositOpen, setDepositOpen] = useState(false)
   const selected = items?.find((item) => item.id === selectedId) ?? null
+  const selectedIdRef = useRef<string | null>(selectedId)
+  selectedIdRef.current = selectedId
+  const continuationsRef = useRef(continuations)
+  continuationsRef.current = continuations
+  const previewRetryRef = useRef(previewRetry)
+  previewRetryRef.current = previewRetry
+  const bundledPreviewRef = useRef<{ key: string; preview: TableSeriesPreview } | null>(null)
 
   useEffect(() => {
     let alive = true
+    const reqContinuations = continuationsRef.current
+    bundledPreviewRef.current = null
     setItems(null)
     setItemsLoading(true)
     setError(null)
     setErrorSource(null)
-    apiGet<{ items: TableSeries[] }>(
-      `/projects/${projectId}/table-series?verified_only=${verifiedOnly}`,
+    apiGet<TableSeriesListResponse>(
+      `/projects/${projectId}/table-series?verified_only=${verifiedOnly}&include_preview=true&continuations=${reqContinuations}`,
     )
       .then((out) => {
         if (!alive) return
+        const cur = selectedIdRef.current
+        const nextId = out.items.some((item) => item.id === cur) ? cur : (out.items[0]?.id ?? null)
+        if (out.preview && nextId != null && nextId === out.items[0]?.id) {
+          const reqQuery = `verified_only=${verifiedOnly}&continuations=${reqContinuations}`
+          bundledPreviewRef.current = {
+            key: `${projectId}:${nextId}:${reqQuery}:${previewRetryRef.current}`,
+            preview: out.preview,
+          }
+        } else {
+          bundledPreviewRef.current = null
+        }
         setItems(out.items)
-        setSelectedId((cur) =>
-          out.items.some((item) => item.id === cur) ? cur : (out.items[0]?.id ?? null),
-        )
+        setSelectedId(nextId)
       })
       .catch((e) => {
         if (!alive) return
@@ -64,11 +82,20 @@ export default function TableSeriesPage() {
   const loadedId = selected?.id
   useEffect(() => {
     let alive = true
-    setPreview(null)
     if (!loadedId) {
+      setPreview(null)
       setPreviewLoading(false)
       return
     }
+    const key = `${projectId}:${loadedId}:${query}:${previewRetry}`
+    if (bundledPreviewRef.current?.key === key) {
+      setPreview(bundledPreviewRef.current.preview)
+      setPreviewLoading(false)
+      setError(null)
+      setErrorSource(null)
+      return
+    }
+    setPreview(null)
     setPreviewLoading(true)
     setError(null)
     setErrorSource(null)
@@ -143,7 +170,10 @@ export default function TableSeriesPage() {
             errorSource === 'list'
               ? () => setListRetry((n) => n + 1)
               : errorSource === 'preview'
-                ? () => setPreviewRetry((n) => n + 1)
+                ? () => {
+                    bundledPreviewRef.current = null
+                    setPreviewRetry((n) => n + 1)
+                  }
                 : undefined
           }
           retrying={
@@ -184,7 +214,10 @@ export default function TableSeriesPage() {
                     name="table-series"
                     className="mt-[3px]"
                     checked={item.id === selectedId}
-                    onChange={() => setSelectedId(item.id)}
+                    onChange={() => {
+                      bundledPreviewRef.current = null
+                      setSelectedId(item.id)
+                    }}
                   />
                   <span className="min-w-0">
                     <span
@@ -217,7 +250,10 @@ export default function TableSeriesPage() {
                     className="mt-[3px]"
                     checked={continuations}
                     disabled={exporting != null}
-                    onChange={(e) => setContinuations(e.target.checked)}
+                    onChange={(e) => {
+                      bundledPreviewRef.current = null
+                      setContinuations(e.target.checked)
+                    }}
                   />
                   {tn('tableSeries.continuations', selected.continuations, {
                     rows: selected.continuation_rows,
@@ -253,6 +289,7 @@ export default function TableSeriesPage() {
               ) : (
                 <DataTable
                   caption={t('tableSeries.preview')}
+                  stickyHeader
                   wrapperClassName="max-h-[60vh] overflow-auto border border-[color:var(--color-rule)]"
                   className="border-collapse text-left text-[12px]"
                 >

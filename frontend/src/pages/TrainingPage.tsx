@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
@@ -10,6 +11,7 @@ import { ErrorNotice, Field, Module, Notice, PageHeader, Select } from '../app/u
 import { useI18n } from '../i18n'
 import { ApiError, apiGet, apiPost } from '../lib/api'
 import { formatShortDate } from '../lib/dates'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type {
   AutoTrainingJob,
   GpuInfo,
@@ -51,6 +53,7 @@ function autoPhaseKey(phase?: string | null): string {
 
 export default function TrainingPage() {
   const { t, locale } = useI18n()
+  const queryClient = useQueryClient()
   const confirm = useConfirm()
   const announce = useLiveAnnounce()
   const nameOf = useModelNames()
@@ -92,7 +95,7 @@ export default function TrainingPage() {
   const [autoBusy, setAutoBusy] = useState(false)
   const [autoCancelBusy, setAutoCancelBusy] = useState(false)
   const [autoReconnecting, setAutoReconnecting] = useState(false)
-  const [autoRetryNonce, setAutoRetryNonce] = useState(0)
+  const autoRetryAttemptRef = useRef(0)
   const [autoError, setAutoError] = useState<unknown>(null)
   const [recoverBusy, setRecoverBusy] = useState(false)
   const [recoverError, setRecoverError] = useState<unknown>(null)
@@ -141,23 +144,33 @@ export default function TrainingPage() {
     }
   }, [projectId])
 
+  const autoJobPollEnabled = Boolean(
+    autoJob && projectId !== '' && autoJob.id && isActiveAutoState(autoJob.state),
+  )
+
   useEffect(() => {
-    if (!autoJob || projectId === '' || !autoJob.id) return
-    if (!isActiveAutoState(autoJob.state)) {
+    if (!autoJobPollEnabled) {
+      autoRetryAttemptRef.current = 0
       setAutoReconnecting(false)
-      return
     }
-    let alive = true
-    let timer: ReturnType<typeof setTimeout> | null = null
-    let retryAttempt = 0
-    const tick = async () => {
+  }, [autoJobPollEnabled])
+
+  const autoJobQuery = useQuery({
+    queryKey: queryKeys.trainingAutoJob(projectId === '' ? -1 : projectId, autoJob?.id ?? ''),
+    enabled: autoJobPollEnabled,
+    retry: false,
+    queryFn: async ({ signal }) => {
       try {
         let job = await apiGet<AutoTrainingJob>(
-          `/projects/${projectId}/training/auto/${autoJob.id}`,
+          `/projects/${projectId}/training/auto/${autoJob!.id}`,
+          { signal },
         )
+        let matchedRuns: TrainingRunItem[] | null = null
+        let matchedRunId: string | null = null
         if (job.state === 'starting' && !job.run_id) {
           const history = await apiGet<{ items: TrainingRunItem[] }>(
             `/projects/${projectId}/training/runs`,
+            { signal },
           )
           const candidate = history.items.find(
             (item) =>
@@ -167,42 +180,75 @@ export default function TrainingPage() {
           )
           if (candidate) {
             job = { ...job, run_id: candidate.run_id, phase: 'sync' }
-            setRuns(history.items)
-            setSelectedRunId(candidate.run_id)
+            matchedRuns = history.items
+            matchedRunId = candidate.run_id
           }
         }
-        if (!alive) return
-        retryAttempt = 0
-        setAutoReconnecting(false)
-        setAutoError(null)
-        setAutoJob(job)
-        if (job.run_id && (job.run_id !== autoJob.run_id || autoJob.state !== job.state)) {
-          setSelectedRunId(job.run_id)
-          void loadRuns(projectId)
-        }
-        if (job.state === 'failed' || job.state === 'cancelled' || job.state === 'finished') return
-        timer = setTimeout(() => void tick(), 4000)
+        autoRetryAttemptRef.current = 0
+        return { job, matchedRuns, matchedRunId }
       } catch (e) {
-        if (!alive) return
-        if (e instanceof ApiError && e.status === 404) {
-          window.localStorage.removeItem(`tabularium.auto.${projectId}`)
-          setAutoReconnecting(false)
-          setAutoError(e)
-          return
+        if (signal.aborted || (e instanceof Error && e.name === 'AbortError')) throw e
+        if (!(e instanceof ApiError && e.status === 404)) {
+          autoRetryAttemptRef.current += 1
         }
-        setAutoReconnecting(true)
-        const delay = AUTO_POLL_BACKOFF_MS[Math.min(retryAttempt, AUTO_POLL_BACKOFF_MS.length - 1)]
-        retryAttempt += 1
-        timer = setTimeout(() => void tick(), delay)
+        throw e
       }
+    },
+    refetchInterval: (query) => {
+      if (!autoJobPollEnabled) return false
+      if (query.state.status === 'error') {
+        const err = query.state.error
+        if (err instanceof ApiError && err.status === 404) return false
+        const idx = Math.min(
+          Math.max(0, autoRetryAttemptRef.current - 1),
+          AUTO_POLL_BACKOFF_MS.length - 1,
+        )
+        return AUTO_POLL_BACKOFF_MS[idx]
+      }
+      const nextState = query.state.data?.job.state
+      if (nextState === 'failed' || nextState === 'cancelled' || nextState === 'finished') {
+        return false
+      }
+      return 4000
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  useEffect(() => {
+    if (!autoJobPollEnabled || projectId === '') return
+    if (autoJobQuery.errorUpdatedAt > autoJobQuery.dataUpdatedAt && autoJobQuery.error) {
+      const e = autoJobQuery.error
+      if (e instanceof ApiError && e.status === 404) {
+        window.localStorage.removeItem(`tabularium.auto.${projectId}`)
+        setAutoReconnecting(false)
+        setAutoError(e)
+        return
+      }
+      setAutoReconnecting(true)
+      return
     }
-    const initialDelay = autoRetryNonce > 0 ? 0 : 1500
-    timer = setTimeout(() => void tick(), initialDelay)
-    return () => {
-      alive = false
-      if (timer) clearTimeout(timer)
-    }
-  }, [autoJob?.id, autoJob?.state, projectId, autoRetryNonce]) // eslint-disable-line react-hooks/exhaustive-deps
+    const result = autoJobQuery.data
+    if (!result || autoJobQuery.dataUpdatedAt === 0) return
+    const { job, matchedRuns, matchedRunId } = result
+    if (matchedRuns) setRuns(matchedRuns)
+    if (matchedRunId) setSelectedRunId(matchedRunId)
+    setAutoReconnecting(false)
+    setAutoError(null)
+    setAutoJob((prev) => {
+      if (job.run_id && (job.run_id !== prev?.run_id || prev?.state !== job.state)) {
+        setSelectedRunId(job.run_id)
+        void loadRuns(projectId)
+      }
+      return job
+    })
+  }, [
+    autoJobPollEnabled,
+    projectId,
+    autoJobQuery.data,
+    autoJobQuery.dataUpdatedAt,
+    autoJobQuery.error,
+    autoJobQuery.errorUpdatedAt,
+  ]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onProject = (pid: number | '') => {
     setProjectId(pid)
@@ -273,55 +319,53 @@ export default function TrainingPage() {
    * Polling of the state. It stops by itself when the run reaches a terminal state, so a page
    * left open does not query the backend forever. When an old run is selected, that one is read.
    */
+  const statusSuffix = selectedRunId ? `?run_id=${encodeURIComponent(selectedRunId)}` : ''
+  const trainingStatusQuery = useQuery({
+    queryKey: queryKeys.trainingStatus(projectId === '' ? -1 : projectId, selectedRunId),
+    enabled: projectId !== '',
+    retry: false,
+    queryFn: ({ signal }) =>
+      apiGet<TrainingStatus>(`/projects/${projectId}/training/status${statusSuffix}`, { signal }),
+    refetchInterval: (query) => {
+      // Network temporarily absent: retry, without noise on screen.
+      if (query.state.status === 'error') return 5000
+      const s = query.state.data
+      if (!s) return false
+      const automaticActive =
+        isActiveAutoState(autoJob?.state) || isActiveAutoState(s.auto_job?.state)
+      const terminal =
+        !automaticActive &&
+        !s.active &&
+        !['running', 'queued', 'starting'].includes(s.run?.prepare_job?.state ?? '') &&
+        !['running', 'queued'].includes(s.run?.comparison_job?.state ?? '') &&
+        (!s.run ||
+          s.run.state === 'finished' ||
+          s.run.state === 'failed' ||
+          s.run.state === 'stopped')
+      return terminal ? false : 2500
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
   useEffect(() => {
     if (projectId === '') return
-    let cancelled = false
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const suffix = selectedRunId ? `?run_id=${encodeURIComponent(selectedRunId)}` : ''
-
-    const tick = async () => {
-      try {
-        const s = await apiGet<TrainingStatus>(`/projects/${projectId}/training/status${suffix}`)
-        if (cancelled) return
-        if (!selectedRunId && s.run?.run_id) setSelectedRunId(s.run.run_id)
-        if (s.auto_job) {
-          const incoming = s.auto_job
-          setAutoJob((prev) => {
-            if (!prev || prev.id !== incoming.id) return incoming
-            const prevTs = Date.parse(prev.updated_at || '')
-            const nextTs = Date.parse(incoming.updated_at || '')
-            if (Number.isFinite(prevTs) && Number.isFinite(nextTs) && nextTs < prevTs) return prev
-            return incoming
-          })
-          window.localStorage.setItem(`tabularium.auto.${projectId}`, incoming.id)
-          if (!selectedRunId && incoming.run_id) setSelectedRunId(incoming.run_id)
-        }
-        if (cancelled) return
-        setStatus(s)
-        const automaticActive =
-          isActiveAutoState(autoJob?.state) || isActiveAutoState(s.auto_job?.state)
-        const terminal =
-          !automaticActive &&
-          !s.active &&
-          !['running', 'queued', 'starting'].includes(s.run?.prepare_job?.state ?? '') &&
-          !['running', 'queued'].includes(s.run?.comparison_job?.state ?? '') &&
-          (!s.run ||
-            s.run.state === 'finished' ||
-            s.run.state === 'failed' ||
-            s.run.state === 'stopped')
-        if (!terminal) timer = setTimeout(() => void tick(), 2500)
-      } catch {
-        // Network temporarily absent: retry, without noise on screen.
-        if (!cancelled) timer = setTimeout(() => void tick(), 5000)
-      }
+    const s = trainingStatusQuery.data
+    if (!s || trainingStatusQuery.dataUpdatedAt === 0) return
+    if (!selectedRunId && s.run?.run_id) setSelectedRunId(s.run.run_id)
+    if (s.auto_job) {
+      const incoming = s.auto_job
+      setAutoJob((prev) => {
+        if (!prev || prev.id !== incoming.id) return incoming
+        const prevTs = Date.parse(prev.updated_at || '')
+        const nextTs = Date.parse(incoming.updated_at || '')
+        if (Number.isFinite(prevTs) && Number.isFinite(nextTs) && nextTs < prevTs) return prev
+        return incoming
+      })
+      window.localStorage.setItem(`tabularium.auto.${projectId}`, incoming.id)
+      if (!selectedRunId && incoming.run_id) setSelectedRunId(incoming.run_id)
     }
-
-    void tick()
-    return () => {
-      cancelled = true
-      if (timer) clearTimeout(timer)
-    }
-  }, [projectId, selectedRunId, autoJob?.id, autoJob?.state])
+    setStatus(s)
+  }, [projectId, selectedRunId, trainingStatusQuery.data, trainingStatusQuery.dataUpdatedAt])
 
   const set = (patch: Partial<TrainConfigBody>) => setCfg((c) => ({ ...c, ...patch }))
 
@@ -399,6 +443,9 @@ export default function TrainingPage() {
       setAutoJob(job)
       setAutoReconnecting(false)
       window.localStorage.setItem(`tabularium.auto.${projectId}`, job.id)
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.trainingStatus(projectId, selectedRunId),
+      })
       setView('monitor')
     } catch (e) {
       setAutoError(e)
@@ -505,7 +552,12 @@ export default function TrainingPage() {
       )
       setStatus(started)
       // A new run must not stay hidden behind the old run chosen in the history.
-      setSelectedRunId(started.run?.run_id ?? null)
+      const nextRunId = started.run?.run_id ?? null
+      setSelectedRunId(nextRunId)
+      queryClient.setQueryData(queryKeys.trainingStatus(projectId, nextRunId), started)
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.trainingStatus(projectId, nextRunId),
+      })
       setView('monitor')
     } catch (e) {
       setError(e)
@@ -728,7 +780,7 @@ export default function TrainingPage() {
                   <button
                     type="button"
                     className="text-[12px] text-[color:var(--color-ink-2)] underline underline-offset-2 hover:text-[color:var(--color-ink)]"
-                    onClick={() => setAutoRetryNonce((n) => n + 1)}
+                    onClick={() => void autoJobQuery.refetch()}
                   >
                     {t('training.auto.reconnectingRetry')}
                   </button>

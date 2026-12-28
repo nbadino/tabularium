@@ -1,18 +1,20 @@
 /** The pages left to review, the most doubtful first; the Studio follows the same order. */
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../app/auth'
-import { useConfirm } from '../app/confirm'
+import { BulkAssignControls, BulkWorkResultBanner, useBulkWorkAssign } from '../app/BulkWorkAssign'
 import { DataTable, Th } from '../app/DataTable'
 import { projectAccess } from '../app/projectAccess'
 import { projectPath } from '../app/projectPaths'
 import { Badge, ErrorNotice, Notice, PageHeader, SkeletonLines } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
+import type { BulkWorkTarget } from '../lib/bulkWork'
 import { pageLabel } from '../lib/pageLabel'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { applyRangeSelection } from '../lib/rangeSelect'
 import type {
-  BulkWorkReport,
   CollectionsOverview,
   Project,
   ReviewQueueItem,
@@ -36,7 +38,6 @@ interface BatchApproveReport {
 export default function ReviewQueuePage() {
   const { t } = useI18n()
   const auth = useAuth()
-  const confirm = useConfirm()
   const projectId = Number(useParams().id)
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -57,10 +58,14 @@ export default function ReviewQueuePage() {
       unassignedOnly,
   )
 
-  const [queue, setQueue] = useState<ReviewQueueOut | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<unknown>(null)
-  const [retryKey, setRetryKey] = useState(0)
+  const [loadError, setLoadError] = useState<unknown>(null)
+  // Apart from the queue's own error: a queue read again must not erase why an action failed.
+  const [actionError, setActionError] = useState<unknown>(null)
+  const error = actionError ?? loadError
+  const dismissError = () => {
+    setLoadError(null)
+    setActionError(null)
+  }
   const [limit, setLimit] = useState(BATCH)
 
   const [project, setProject] = useState<Project | null>(null)
@@ -71,8 +76,6 @@ export default function ReviewQueuePage() {
   const selectionAnchorRef = useRef<number | null>(null)
   const shiftClickRef = useRef(false)
 
-  const [bulkAssignee, setBulkAssignee] = useState('')
-  const [bulkReviewer, setBulkReviewer] = useState('')
   const [confirmDrafts, setConfirmDrafts] = useState(false)
   const [batchBusy, setBatchBusy] = useState(false)
   const [batchNotice, setBatchNotice] = useState<string | null>(null)
@@ -105,17 +108,18 @@ export default function ReviewQueuePage() {
   ])
 
   useEffect(() => {
-    setQueue(null)
     setLimit(BATCH)
     setSelected(new Set())
     selectionAnchorRef.current = null
     setBatchNotice(null)
     setBatchSkipped([])
+    setActionError(null)
   }, [projectId])
 
   useEffect(() => {
     setSelected(new Set())
     selectionAnchorRef.current = null
+    setActionError(null)
     setLimit(BATCH)
   }, [queryString])
 
@@ -153,31 +157,37 @@ export default function ReviewQueuePage() {
     }
   }, [projectId, auth.phase, auth.enabled])
 
+  // Long comparisons are computed a few seconds at a time: ask again until none is left.
+  const reviewQueueQuery = useQuery({
+    queryKey: queryKeys.reviewQueue(projectId, queryString),
+    queryFn: ({ signal }) =>
+      apiGet<ReviewQueueOut>(`/projects/${projectId}/review-queue${queryString}`, { signal }),
+    retry: false,
+    refetchInterval: (query) => {
+      if (query.state.status === 'error') return false
+      return (query.state.data?.comparing ?? 0) > 0 ? 500 : false
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  const queue = reviewQueueQuery.data ?? null
+  const loading = reviewQueueQuery.isFetching
+
   useEffect(() => {
-    let alive = true
-    let timer = 0
-    setLoading(true)
-    setError(null)
-    // Long comparisons are computed a few seconds at a time: ask again until none is left.
-    const load = () =>
-      apiGet<ReviewQueueOut>(`/projects/${projectId}/review-queue${queryString}`)
-        .then((out) => {
-          if (!alive) return
-          setQueue(out)
-          if (out.comparing > 0) timer = window.setTimeout(() => void load(), 500)
-        })
-        .catch((e) => {
-          if (alive) setError(e)
-        })
-        .finally(() => {
-          if (alive) setLoading(false)
-        })
-    void load()
-    return () => {
-      alive = false
-      window.clearTimeout(timer)
+    if (
+      reviewQueueQuery.errorUpdatedAt > reviewQueueQuery.dataUpdatedAt &&
+      reviewQueueQuery.error
+    ) {
+      setLoadError(reviewQueueQuery.error)
+    } else if (reviewQueueQuery.dataUpdatedAt > 0 && !reviewQueueQuery.isError) {
+      setLoadError(null)
     }
-  }, [projectId, queryString, retryKey])
+  }, [
+    reviewQueueQuery.dataUpdatedAt,
+    reviewQueueQuery.error,
+    reviewQueueQuery.errorUpdatedAt,
+    reviewQueueQuery.isError,
+  ])
 
   const updateFilter = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams)
@@ -220,62 +230,40 @@ export default function ReviewQueuePage() {
     selectionAnchorRef.current = null
   }
 
-  const runBatchAssign = async () => {
-    if (!queue || batchBusy || selected.size === 0) return
-    if (bulkAssignee && bulkAssignee === bulkReviewer) return
-    const assigneeId = bulkAssignee ? Number(bulkAssignee) : null
-    const reviewerId = bulkReviewer ? Number(bulkReviewer) : null
-    const selectedItems = queue.items.filter((item) => selected.has(item.page_id))
-    const needsConfirm = selectedItems.filter((item) => {
-      const state = item.work_state ?? 'annotation'
-      if (state === 'annotation') return false
-      return (item.assignee_id ?? null) !== assigneeId || (item.reviewer_id ?? null) !== reviewerId
-    })
-    let confirmReassign = false
-    if (needsConfirm.length > 0) {
-      const ok = await confirm({
-        title: t('work.bulkReassignTitle'),
-        message: tn('work.bulkReassignHint', needsConfirm.length),
-      })
-      if (!ok) return
-      confirmReassign = true
-    }
-    const expectedVersions: Record<number, number> = {}
-    for (const item of selectedItems) {
-      expectedVersions[item.page_id] = item.work_version ?? 0
-    }
-    setBatchBusy(true)
-    setBatchNotice(null)
-    setBatchSkipped([])
-    setError(null)
-    try {
-      const res = await apiPost<BulkWorkReport>(`/projects/${projectId}/pages/bulk-work`, {
-        page_ids: selectedItems.map((i) => i.page_id),
-        assignee_id: assigneeId,
-        reviewer_id: reviewerId,
-        expected_versions: expectedVersions,
-        confirm_reassign: confirmReassign,
-      })
-      setBatchNotice(
-        t('work.bulkResult', {
-          updated: res.updated,
-          unchanged: res.unchanged,
-          skipped: res.skipped_count,
-        }),
-      )
-      setBatchSkipped(res.skipped.map((s) => ({ page_id: s.page_id, reason: s.reason })))
-      if (res.skipped_count === 0) {
-        deselectAll()
-      } else {
-        setSelected(new Set(res.skipped.map((s) => s.page_id)))
-      }
-      setRetryKey((n) => n + 1)
-    } catch (e) {
-      setError(e)
-    } finally {
-      setBatchBusy(false)
-    }
-  }
+  const selectedBulkTargets = useMemo<BulkWorkTarget[]>(
+    () =>
+      queue
+        ? queue.items
+            .filter((item) => selected.has(item.page_id))
+            .map((item) => ({
+              pageId: item.page_id,
+              state: item.work_state ?? 'annotation',
+              assigneeId: item.assignee_id ?? null,
+              reviewerId: item.reviewer_id ?? null,
+              version: item.work_version ?? 0,
+            }))
+        : [],
+    [queue, selected],
+  )
+
+  const bulkAssign = useBulkWorkAssign({
+    projectId,
+    targets: selectedBulkTargets,
+    setSelected,
+    onClearSelectionAnchor: () => {
+      selectionAnchorRef.current = null
+    },
+    onSuccess: () => {
+      void reviewQueueQuery.refetch()
+    },
+    onError: setActionError,
+    busy: batchBusy,
+    setBusy: setBatchBusy,
+    notice: batchNotice,
+    setNotice: setBatchNotice,
+    skipped: batchSkipped,
+    setSkipped: setBatchSkipped,
+  })
 
   const runBatchApprove = async () => {
     if (!queue || batchBusy || selected.size === 0) return
@@ -283,7 +271,7 @@ export default function ReviewQueuePage() {
     setBatchBusy(true)
     setBatchNotice(null)
     setBatchSkipped([])
-    setError(null)
+    setActionError(null)
     try {
       const res = await apiPost<BatchApproveReport>(`/projects/${projectId}/pages/approve`, {
         page_ids: pageIds,
@@ -303,9 +291,9 @@ export default function ReviewQueuePage() {
       } else {
         setSelected(new Set((res.skipped ?? []).map((s) => s.page_id)))
       }
-      setRetryKey((n) => n + 1)
+      void reviewQueueQuery.refetch()
     } catch (e) {
-      setError(e)
+      setActionError(e)
     } finally {
       setBatchBusy(false)
     }
@@ -485,9 +473,12 @@ export default function ReviewQueuePage() {
       {error != null && (
         <ErrorNotice
           error={error}
-          onRetry={() => setRetryKey((n) => n + 1)}
+          onRetry={() => {
+            dismissError()
+            void reviewQueueQuery.refetch()
+          }}
           retrying={loading}
-          onDismiss={queue ? () => setError(null) : undefined}
+          onDismiss={queue ? dismissError : undefined}
         />
       )}
 
@@ -505,52 +496,18 @@ export default function ReviewQueuePage() {
             {canManage && (
               <>
                 <span className="h-4 w-px bg-[color:var(--color-rule)]" aria-hidden="true" />
-                <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
-                  <span>{t('work.annotator')}</span>
-                  <select
-                    aria-label={`${t('reviewQueue.batchActions')} — ${t('work.annotator')}`}
-                    className="fld !w-auto !py-0.5 !text-[12px]"
-                    value={bulkAssignee}
-                    disabled={batchBusy}
-                    onChange={(e) => setBulkAssignee(e.target.value)}
-                  >
-                    <option value="">{t('work.unassigned')}</option>
-                    {workMembers.map((m) => (
-                      <option key={m.id} value={String(m.id)}>
-                        {m.username}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
-                  <span>{t('work.reviewer')}</span>
-                  <select
-                    aria-label={`${t('reviewQueue.batchActions')} — ${t('work.reviewer')}`}
-                    className="fld !w-auto !py-0.5 !text-[12px]"
-                    value={bulkReviewer}
-                    disabled={batchBusy}
-                    onChange={(e) => setBulkReviewer(e.target.value)}
-                  >
-                    <option value="">{t('work.unassigned')}</option>
-                    {workMembers.map((m) => (
-                      <option
-                        key={m.id}
-                        value={String(m.id)}
-                        disabled={String(m.id) === bulkAssignee}
-                      >
-                        {m.username}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={batchBusy || Boolean(bulkAssignee && bulkAssignee === bulkReviewer)}
-                  onClick={() => void runBatchAssign()}
-                >
-                  {t('work.bulkAssign')}
-                </button>
+                <BulkAssignControls
+                  labelClassName="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]"
+                  members={workMembers}
+                  assignee={bulkAssign.assignee}
+                  reviewer={bulkAssign.reviewer}
+                  onAssigneeChange={bulkAssign.setAssignee}
+                  onReviewerChange={bulkAssign.setReviewer}
+                  busy={batchBusy}
+                  onApply={() => void bulkAssign.apply()}
+                  annotatorAriaLabel={`${t('reviewQueue.batchActions')} — ${t('work.annotator')}`}
+                  reviewerAriaLabel={`${t('reviewQueue.batchActions')} — ${t('work.reviewer')}`}
+                />
               </>
             )}
 
@@ -584,27 +541,14 @@ export default function ReviewQueuePage() {
         </section>
       )}
 
-      {batchNotice && (
-        <div
-          role="status"
-          className="rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]"
-        >
-          <p className="font-semibold text-[color:var(--color-ink)]">{batchNotice}</p>
-          {batchSkipped.length > 0 && (
-            <ul className="mt-1 list-inside list-disc space-y-0.5 text-[color:var(--color-ink-2)]">
-              {batchSkipped.map((item) => {
-                const match = queue?.items.find((q) => q.page_id === item.page_id)
-                return (
-                  <li key={item.page_id}>
-                    <span className="mono">{match ? pageLabel(match) : `#${item.page_id}`}</span>
-                    {item.reason ? `: ${item.reason}` : ''}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </div>
-      )}
+      <BulkWorkResultBanner
+        notice={batchNotice}
+        skipped={batchSkipped}
+        resolvePageLabel={(pageId) => {
+          const match = queue?.items.find((q) => q.page_id === pageId)
+          return match ? pageLabel(match) : `#${pageId}`
+        }}
+      />
 
       {!queue && loading && <SkeletonLines lines={5} label={t('reviewQueue.loading')} />}
 

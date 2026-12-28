@@ -14,7 +14,8 @@
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { IconDown, IconKeyboard, IconMerge, IconTrash, IconUp } from '../../app/icons'
+import { IconCheck, IconDown, IconKeyboard, IconMerge, IconTrash, IconUp } from '../../app/icons'
+import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { Menu, Modal, Module, Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
@@ -27,8 +28,13 @@ import {
   matchesAltShortcut,
   useVirtualKeyboard,
 } from '../../lib/virtualKeyboard'
-import type { DisplayBlock, LivePrefillOutput, PrefillDraft } from '../types'
-import { FONT_SIZE_MAX, FONT_SIZE_MIN, useDisplaySettings } from '../useDisplaySettings'
+import type { DisplayBlock, LivePrefillOutput, PrefillDraft, SplitAxis } from '../types'
+import {
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  type TextDirection,
+  useDisplaySettings,
+} from '../useDisplaySettings'
 import type { BlockTagCreateInput } from '../usePageBlocks'
 import BlockComments from './BlockComments'
 import BlockGeometryControls from './BlockGeometryControls'
@@ -40,6 +46,12 @@ import { TableWorkspacePanel } from './TableWorkspacePanel'
 import TaggedTextEditor from './TaggedTextEditor'
 import VirtualKeyboardDialog from './VirtualKeyboardDialog'
 import VirtualKeyboardStrip from './VirtualKeyboardStrip'
+
+const TEXT_DIRECTION_OPTIONS: ReadonlyArray<{ value: TextDirection; labelKey: string }> = [
+  { value: 'auto', labelKey: 'display.textDirectionAuto' },
+  { value: 'ltr', labelKey: 'display.textDirectionLtr' },
+  { value: 'rtl', labelKey: 'display.textDirectionRtl' },
+]
 
 /**
  * The classes that carry text to transcribe. The others (Picture, Column) enter only the layout:
@@ -280,6 +292,8 @@ interface RowShellProps {
   confirmed: boolean
   onConfirmed: (v: boolean) => void
   onDelete?: () => void
+  /** Triggered on keyboard Delete from the row's order button (may delete all selected blocks). */
+  onDeleteKey?: () => void
   deleteTitle: string
   selected: boolean
   onSelect?: (opts?: { toggle?: boolean; range?: boolean }) => void
@@ -300,6 +314,7 @@ interface RowShellProps {
    */
   collapsed?: boolean
   preview?: string
+  previewDir?: TextDirection
   /** Model comparison: the verdict of the area this row reads, and its detail when selected. */
   chip?: React.ReactNode
   detail?: React.ReactNode
@@ -327,6 +342,7 @@ function RowShell({
   confirmed,
   onConfirmed,
   onDelete,
+  onDeleteKey,
   deleteTitle,
   selected,
   onSelect,
@@ -342,6 +358,7 @@ function RowShell({
   wide,
   collapsed,
   preview,
+  previewDir,
   chip,
   detail,
   headerAux,
@@ -367,7 +384,7 @@ function RowShell({
         }
         if (e.key === 'Delete') {
           e.preventDefault()
-          onDelete?.()
+          ;(onDeleteKey ?? onDelete)?.()
           return
         }
         if ((e.key === ' ' || e.key === 'Enter') && (e.ctrlKey || e.metaKey || e.shiftKey)) {
@@ -386,7 +403,7 @@ function RowShell({
           onMergeSelected()
         }
       }}
-      className="mono flex shrink-0 items-center gap-1.5 text-[11px] text-[color:var(--color-ink-3)]"
+      className="mono flex min-h-6 min-w-6 shrink-0 items-center justify-center gap-1.5 text-[11px] text-[color:var(--color-ink-3)]"
     >
       <span className="w-5 text-right">{order ?? '—'}</span>
       {color && (
@@ -417,10 +434,13 @@ function RowShell({
         <button
           type="button"
           onClick={(e) => onSelect?.({ toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-h-6 min-w-6 flex-1 items-center gap-2 text-left"
         >
           <span className="shrink-0 text-[12px] font-semibold">{labelName(label)}</span>{' '}
-          <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-[color:var(--color-ink-2)]">
+          <span
+            dir={previewDir}
+            className="min-w-0 flex-1 truncate text-start font-mono text-[12px] text-[color:var(--color-ink-2)]"
+          >
             {preview}
           </span>
         </button>
@@ -603,8 +623,11 @@ interface ContentPaneProps {
   onMergeBlocks?: () => void
   onContent: (id: string, content: string) => void
   onLabel: (id: string, label: string) => void
+  onBulkLabel?: (ids: string[], label: string) => void
   onConfirmed: (id: string, confirmed: boolean) => void
+  onBulkConfirmed?: (ids: string[], confirmed: boolean) => void
   onDelete: (id: string) => void
+  onDeleteBlocks?: (ids: string[]) => void
   onSaveTable: (serverId: number, grid: TableGrid) => Promise<string>
   pageId?: number | null
   pageTitle?: string
@@ -638,6 +661,10 @@ interface ContentPaneProps {
   onMove?: (id: string, dir: -1 | 1) => void
   /** Geometry updates routed through `onUpdateBlock` (display coordinates). */
   onUpdateBlock?: (id: string, points: Pt[]) => void
+  /** Split orientation and split action shared with `StudioCanvas`. */
+  splitAxis?: SplitAxis
+  onSplitAxisChange?: (axis: SplitAxis) => void
+  onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
   /** Preview canvas dimensions for clamping block geometry edits. */
   canvasImageSize?: { w: number; h: number } | null
   onReorderReset?: () => void
@@ -677,6 +704,9 @@ interface ContentPaneProps {
   /** Transcription textarea font size in px (11–20). Falls back to persisted display settings. */
   fontSize?: number
   onFontSizeChange?: (size: number) => void
+  /** Transcription text direction (`auto`, `ltr`, or `rtl`). Falls back to persisted display settings. */
+  textDirection?: TextDirection
+  onTextDirectionChange?: (dir: TextDirection) => void
   /** Standoff inline tags & per-block editorial comments. */
   onCreateTag?: (blockId: string, input: BlockTagCreateInput) => Promise<unknown>
   onUpdateTag?: (
@@ -706,8 +736,11 @@ export default function ContentPane({
   onMergeBlocks,
   onContent,
   onLabel,
+  onBulkLabel,
   onConfirmed,
+  onBulkConfirmed,
   onDelete,
+  onDeleteBlocks,
   onSaveTable,
   pageId,
   pageTitle,
@@ -726,6 +759,9 @@ export default function ContentPane({
   onDraftReject,
   onMove,
   onUpdateBlock,
+  splitAxis,
+  onSplitAxisChange,
+  onSplitBlock,
   canvasImageSize,
   onReorderReset,
   colorFor,
@@ -739,6 +775,8 @@ export default function ContentPane({
   sourceLabel,
   fontSize,
   onFontSizeChange,
+  textDirection,
+  onTextDirectionChange,
   onCreateTag,
   onUpdateTag,
   onDeleteTag,
@@ -747,12 +785,18 @@ export default function ContentPane({
   onDeleteComment,
 }: ContentPaneProps) {
   const { t, tn } = useI18n()
+  const announce = useLiveAnnounce()
   const display = useDisplaySettings()
   const activeFontSize = fontSize ?? display.settings.fontSize
   const setFontSize = (next: number) => {
     const clamped = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, next))
     if (onFontSizeChange) onFontSizeChange(clamped)
     else display.update({ fontSize: clamped })
+  }
+  const activeTextDirection = textDirection ?? display.settings.textDirection
+  const setTextDirection = (next: TextDirection) => {
+    if (onTextDirectionChange) onTextDirectionChange(next)
+    else display.update({ textDirection: next })
   }
   const sourceName = (source: string) => sourceLabel?.(source) ?? defaultSourceName(source)
   // Rows that change place glide (see lib/motion.ts).
@@ -766,6 +810,7 @@ export default function ContentPane({
   const [keyboardDialogOpen, setKeyboardDialogOpen] = useState(false)
   const { keyboard, saveKeyboard } = useVirtualKeyboard(projectId)
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({})
+  const [announcement, setAnnouncement] = useState('')
 
   const isCommentsOpen = (blockId: string, count: number, isSelected: boolean) =>
     openComments[blockId] ?? (isSelected && count > 0)
@@ -855,6 +900,21 @@ export default function ContentPane({
   const effectiveSelectedIds =
     selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
   const selectedSet = new Set(effectiveSelectedIds)
+  const selectedBlocks = sortedBlocks.filter((b) => selectedSet.has(b.id))
+  const isMultiSelect = selectedBlocks.length >= 2
+  const bulkSelectedIds = selectedBlocks.map((b) => b.id)
+  const bulkUniqueLabels = new Set(selectedBlocks.map((b) => b.label))
+  const bulkSharedLabel = bulkUniqueLabels.size === 1 ? selectedBlocks[0].label : ''
+  const bulkAllConfirmed = isMultiSelect && selectedBlocks.every((b) => b.confirmed)
+  const bulkClassOptions = [
+    ...(bulkSharedLabel
+      ? []
+      : [{ value: '', label: t('annotate.bulkClassMixed'), disabled: true }]),
+    ...labels.map((l) => ({
+      value: l.name,
+      label: labelName(l.name),
+    })),
+  ]
 
   // Follows the selection made on the canvas: the corresponding row comes into view.
   useEffect(() => {
@@ -878,18 +938,6 @@ export default function ContentPane({
           >
             {tn('content.blocksCount', total)}
           </span>
-          {onMergeBlocks && effectiveSelectedIds.length >= 2 && (
-            <button
-              type="button"
-              onClick={onMergeBlocks}
-              disabled={!canMerge}
-              title={selectionHasTable ? t('annotate.mergeNoTable') : t('annotate.merge')}
-              className="btn btn-sm"
-            >
-              <IconMerge size={12} />
-              <span>{t('annotate.mergeCount', { n: effectiveSelectedIds.length })}</span>
-            </button>
-          )}
           <div
             role="group"
             aria-label={t('display.fontSizeAria')}
@@ -903,7 +951,7 @@ export default function ContentPane({
               disabled={activeFontSize <= FONT_SIZE_MIN}
               onClick={() => setFontSize(activeFontSize - 1)}
             >
-              A-
+              <span aria-hidden="true">A-</span>
             </button>
             <span
               className="mono px-1.5 text-[11px] text-[color:var(--color-ink)]"
@@ -919,8 +967,35 @@ export default function ContentPane({
               disabled={activeFontSize >= FONT_SIZE_MAX}
               onClick={() => setFontSize(activeFontSize + 1)}
             >
-              A+
+              <span aria-hidden="true">A+</span>
             </button>
+          </div>
+          <div
+            role="group"
+            aria-label={t('display.textDirectionAria')}
+            className="inline-flex items-center overflow-hidden rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]"
+          >
+            {TEXT_DIRECTION_OPTIONS.map((option, idx) => {
+              const active = activeTextDirection === option.value
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setTextDirection(option.value)}
+                  className={`btn btn-sm rounded-none border-0 px-1.5 ${
+                    idx > 0 ? 'border-l border-[color:var(--color-rule)]' : ''
+                  } ${
+                    active
+                      ? '!bg-[color:var(--color-sig-wash)] font-semibold !text-[color:var(--color-sig-text)]'
+                      : ''
+                  }`}
+                >
+                  {t(option.labelKey)}
+                </button>
+              )
+            })}
           </div>
           {projectId != null && (
             <button
@@ -989,6 +1064,99 @@ export default function ContentPane({
         </>
       }
     >
+      {isMultiSelect && (
+        <div
+          role="toolbar"
+          aria-label={t('annotate.bulkActions')}
+          data-testid="content-bulk-bar"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-1.5"
+        >
+          <span className="mono text-[11px] font-medium text-[color:var(--color-ink-2)]">
+            {t('annotate.bulkActions')} ·{' '}
+            {t('annotate.selectedCount', { n: selectedBlocks.length })}
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {labels.length > 0 && (
+              <Select
+                value={bulkSharedLabel}
+                onChange={(nextLabel) => {
+                  if (!nextLabel) return
+                  if (onBulkLabel) {
+                    onBulkLabel(bulkSelectedIds, nextLabel)
+                  } else {
+                    for (const id of bulkSelectedIds) onLabel(id, nextLabel)
+                  }
+                  announce(
+                    t('canvas.announceBlocksLabelChanged', {
+                      label: labelName(nextLabel),
+                      n: bulkSelectedIds.length,
+                    }),
+                  )
+                }}
+                ariaLabel={t('annotate.bulkClassAria')}
+                title={t('annotate.bulkClassAria')}
+                className="fld !h-7 !w-auto !py-0 text-[12px]"
+                options={bulkClassOptions}
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const nextConfirmed = !bulkAllConfirmed
+                if (onBulkConfirmed) {
+                  onBulkConfirmed(bulkSelectedIds, nextConfirmed)
+                } else {
+                  for (const id of bulkSelectedIds) onConfirmed(id, nextConfirmed)
+                }
+                announce(
+                  t(
+                    nextConfirmed
+                      ? 'canvas.announceBlocksConfirmed'
+                      : 'canvas.announceBlocksUnconfirmed',
+                    { n: bulkSelectedIds.length },
+                  ),
+                )
+              }}
+              aria-pressed={bulkAllConfirmed}
+              className="btn btn-sm"
+            >
+              <IconCheck size={12} />
+              <span>
+                {bulkAllConfirmed ? t('annotate.bulkUnconfirm') : t('annotate.bulkConfirm')}
+              </span>
+            </button>
+            {onMergeBlocks && (
+              <button
+                type="button"
+                onClick={() => {
+                  onMergeBlocks()
+                  announce(t('canvas.announceBlocksMerged', { n: bulkSelectedIds.length }))
+                }}
+                disabled={!canMerge}
+                title={selectionHasTable ? t('annotate.mergeNoTable') : t('annotate.merge')}
+                className="btn btn-sm"
+              >
+                <IconMerge size={12} />
+                <span>{t('annotate.mergeCount', { n: bulkSelectedIds.length })}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (onDeleteBlocks) onDeleteBlocks(bulkSelectedIds)
+                else for (const id of bulkSelectedIds) onDelete(id)
+              }}
+              aria-label={t('annotate.bulkDeleteAria', { n: bulkSelectedIds.length })}
+              title={t('annotate.bulkDeleteAria', { n: bulkSelectedIds.length })}
+              className="btn btn-sm text-[color:var(--color-sig-text)]"
+            >
+              <IconTrash size={12} />
+              <span>{t('common.delete')}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {consensus?.summary}
 
       {rulesInlineOpen && projectId != null && (
@@ -1070,8 +1238,8 @@ export default function ContentPane({
                   aria-label={t('comments.toggleAria')}
                   className={
                     openCommentCount > 0
-                      ? 'inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100'
-                      : 'inline-flex items-center gap-1 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
+                      ? 'inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100'
+                      : 'inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
                   }
                 >
                   <span aria-hidden="true">💬</span>
@@ -1124,9 +1292,18 @@ export default function ContentPane({
                     ) : undefined
                   }
                   preview={noContent ? '' : block.content.replace(/\s+/g, ' ')}
+                  previewDir={activeTextDirection}
                   confirmed={block.confirmed}
                   onConfirmed={(v) => onConfirmed(block.id, v)}
                   onDelete={() => onDelete(block.id)}
+                  onDeleteKey={() => {
+                    if (selected && isMultiSelect) {
+                      if (onDeleteBlocks) onDeleteBlocks(bulkSelectedIds)
+                      else for (const id of bulkSelectedIds) onDelete(id)
+                    } else {
+                      onDelete(block.id)
+                    }
+                  }}
                   deleteTitle={t('inspector.deleteBlock')}
                   selected={selected}
                   onSelect={(opts) => {
@@ -1182,6 +1359,7 @@ export default function ContentPane({
                       vkKind="block"
                       vkId={block.id}
                       fontSize={activeFontSize}
+                      dir={activeTextDirection}
                       onChange={(next) => onContent(block.id, next)}
                       onFocus={(e) => {
                         activeTextareaRef.current = {
@@ -1215,6 +1393,10 @@ export default function ContentPane({
                         block={block}
                         imageNatural={canvasImageSize}
                         onUpdateBlock={onUpdateBlock}
+                        onAnnounce={setAnnouncement}
+                        splitAxis={splitAxis}
+                        onSplitAxisChange={onSplitAxisChange}
+                        onSplitBlock={onSplitBlock}
                       />
                     )}
                 </RowShell>
@@ -1294,6 +1476,7 @@ export default function ContentPane({
                   ) : (
                     <textarea
                       value={draft.content}
+                      dir={activeTextDirection}
                       data-vk-kind="draft"
                       data-vk-id={String(draft.serverId)}
                       onChange={(e) => onDraftContent(draft.serverId, e.target.value)}
@@ -1346,6 +1529,10 @@ export default function ContentPane({
           onClose={() => setKeyboardDialogOpen(false)}
         />
       )}
+
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </div>
     </Module>
   )
 }

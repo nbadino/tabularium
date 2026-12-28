@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from 'react'
 import { IconDown, IconPlus, IconTrash, IconUp } from '../../app/icons'
-import { ErrorNotice, Modal, Notice, Select } from '../../app/ui'
+import { ErrorNotice, Field, Modal, Notice, Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import type { VirtualKeyboardLayout } from '../../lib/types'
 import {
@@ -392,6 +392,7 @@ export default function VirtualKeyboardDialog({
                   >
                     <button
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => setSelectedGroupId(group.id)}
                       className="min-w-0 flex-1 truncate text-left text-[12px] font-medium text-[color:var(--color-ink)]"
                     >
@@ -443,20 +444,24 @@ export default function VirtualKeyboardDialog({
               })}
             </ul>
             {canEdit && (
-              <div className="mt-1 flex gap-1">
-                <input
-                  type="text"
-                  value={newGroupName}
-                  onChange={(e) => setNewGroupName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      addGroup()
-                    }
-                  }}
-                  placeholder={t('virtualKeyboard.newGroupPlaceholder')}
-                  className="fld min-w-0 flex-1 text-[12px]"
-                />
+              <div className="mt-1 flex items-end gap-1">
+                <div className="min-w-0 flex-1">
+                  <Field label={t('virtualKeyboard.newGroupLabel')}>
+                    <input
+                      type="text"
+                      value={newGroupName}
+                      onChange={(e) => setNewGroupName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          addGroup()
+                        }
+                      }}
+                      placeholder={t('virtualKeyboard.newGroupPlaceholder')}
+                      className="fld w-full text-[12px]"
+                    />
+                  </Field>
+                </div>
                 <button
                   type="button"
                   onClick={addGroup}

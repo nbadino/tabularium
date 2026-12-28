@@ -28,9 +28,6 @@ import {
   SheetExtension,
   UniverSheetsCorePreset,
 } from '@univerjs/preset-sheets-core'
-import UniverEnUS from '@univerjs/preset-sheets-core/locales/en-US'
-import UniverFrFR from '@univerjs/preset-sheets-core/locales/fr-FR'
-import UniverItIT from '@univerjs/preset-sheets-core/locales/it-IT'
 import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
 import { IContextMenuService } from '@univerjs/ui'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -194,6 +191,8 @@ const LABELS_IT = {
   fillDown: 'Propaga il valore verso il basso',
   merge: 'Unisci le celle',
   unmerge: 'Separa la cella unita',
+  definedNameInput: 'Riferimento cella o intervallo',
+  definedNameTrigger: 'Nomi definiti',
 }
 const LABELS_EN = {
   saveKnownHeader: 'Save selected header…',
@@ -215,6 +214,8 @@ const LABELS_EN = {
   fillDown: 'Fill the value down',
   merge: 'Merge cells',
   unmerge: 'Unmerge the cell',
+  definedNameInput: 'Cell or range reference',
+  definedNameTrigger: 'Defined names',
 }
 const LABELS_FR = {
   saveKnownHeader: 'Enregistrer l’en-tête sélectionné…',
@@ -236,6 +237,8 @@ const LABELS_FR = {
   fillDown: 'Propager la valeur vers le bas',
   merge: 'Fusionner les cellules',
   unmerge: 'Séparer la cellule fusionnée',
+  definedNameInput: 'Référence de cellule ou de plage',
+  definedNameTrigger: 'Noms définis',
 }
 
 /**
@@ -269,18 +272,84 @@ const HIDDEN_NATIVE_MENUS = {
   'sheet.contextMenu.permission': { hidden: true },
 }
 
+type UniverLocaleType = LocaleType.EN_US | LocaleType.FR_FR | LocaleType.IT_IT
+type UniverLocaleBundle = Record<string, unknown>
+type UniverLocaleLoader = () => Promise<UniverLocaleBundle>
+
+const SUPPORTED_UNIVER_LOCALES: UniverLocaleType[] = [
+  LocaleType.EN_US,
+  LocaleType.FR_FR,
+  LocaleType.IT_IT,
+]
+
+const DEFAULT_UNIVER_LOCALE_LOADERS: Record<UniverLocaleType, UniverLocaleLoader> = {
+  [LocaleType.EN_US]: () =>
+    import('@univerjs/preset-sheets-core/locales/en-US').then(
+      (m) => m.default as UniverLocaleBundle,
+    ),
+  [LocaleType.FR_FR]: () =>
+    import('@univerjs/preset-sheets-core/locales/fr-FR').then(
+      (m) => m.default as UniverLocaleBundle,
+    ),
+  [LocaleType.IT_IT]: () =>
+    import('@univerjs/preset-sheets-core/locales/it-IT').then(
+      (m) => m.default as UniverLocaleBundle,
+    ),
+}
+
+let activeUniverLocaleLoaders: Record<UniverLocaleType, UniverLocaleLoader> = {
+  ...DEFAULT_UNIVER_LOCALE_LOADERS,
+}
+const univerLocaleCache: Partial<Record<UniverLocaleType, UniverLocaleBundle>> = {}
+const univerLocaleInFlight: Partial<Record<UniverLocaleType, Promise<UniverLocaleBundle>>> = {}
+
+/** Load and cache a single Univer locale pack, deduplicating in-flight imports. */
+function loadUniverLocale(type: UniverLocaleType): Promise<UniverLocaleBundle> {
+  const cached = univerLocaleCache[type]
+  if (cached) return Promise.resolve(cached)
+  const pending = univerLocaleInFlight[type]
+  if (pending) return pending
+  const promise = activeUniverLocaleLoaders[type]()
+    .then((bundle) => {
+      univerLocaleCache[type] = bundle
+      return bundle
+    })
+    .finally(() => {
+      delete univerLocaleInFlight[type]
+    })
+  univerLocaleInFlight[type] = promise
+  return promise
+}
+
+/** Internal hooks for deterministic async/cache/error unit tests. */
+export const __testing = {
+  resetLocaleCache(loadersOverride?: Partial<Record<UniverLocaleType, UniverLocaleLoader>>): void {
+    for (const type of SUPPORTED_UNIVER_LOCALES) {
+      delete univerLocaleCache[type]
+      delete univerLocaleInFlight[type]
+    }
+    activeUniverLocaleLoaders = { ...DEFAULT_UNIVER_LOCALE_LOADERS, ...loadersOverride }
+  },
+  restoreLoaders(): void {
+    activeUniverLocaleLoaders = { ...DEFAULT_UNIVER_LOCALE_LOADERS }
+  },
+}
+
 /**
  * Univer's language follows the app's: the sheet must not speak Italian inside an English
  * interface.
  */
-function univerLanguage(locale: string) {
+function univerLanguage(locale: string): {
+  type: UniverLocaleType
+  labels: typeof LABELS_IT
+} {
   if (locale.startsWith('en')) {
-    return { type: LocaleType.EN_US, bundle: UniverEnUS, labels: LABELS_EN }
+    return { type: LocaleType.EN_US, labels: LABELS_EN }
   }
   if (locale.startsWith('fr')) {
-    return { type: LocaleType.FR_FR, bundle: UniverFrFR, labels: LABELS_FR }
+    return { type: LocaleType.FR_FR, labels: LABELS_FR }
   }
-  return { type: LocaleType.IT_IT, bundle: UniverItIT, labels: LABELS_IT }
+  return { type: LocaleType.IT_IT, labels: LABELS_IT }
 }
 
 /**
@@ -536,6 +605,100 @@ export function attachSheetEscapeHandlers(
   }
 }
 
+export interface FormulaBarA11yLabels {
+  definedNameInput: string
+  definedNameTrigger: string
+}
+
+function setAttrIfChanged(element: Element, name: string, value: string): void {
+  if (element.getAttribute(name) !== value) {
+    element.setAttribute(name, value)
+  }
+}
+
+function isDefinedNameTriggerDisabled(
+  trigger: HTMLAnchorElement,
+  input: HTMLInputElement | null,
+): boolean {
+  return Boolean(
+    input?.disabled ||
+      trigger.hasAttribute('disabled') ||
+      trigger.hasAttribute('data-disabled') ||
+      trigger.getAttribute('aria-disabled') === 'true' ||
+      trigger.classList.contains('univer-cursor-not-allowed'),
+  )
+}
+
+/**
+ * Patches the UniverJS formula-bar defined-name box (`[data-u-comp="defined-name"]`) so its
+ * `<input type="text">` and icon-only `<a>` popover trigger expose valid ARIA roles, localized
+ * accessible names, disabled-aware tab order, and keyboard activation (WCAG 2.2 SC 4.1.2, 1.3.1,
+ * and 3.3.2).
+ */
+export function attachFormulaBarA11yPatch(
+  container: HTMLElement,
+  labels: FormulaBarA11yLabels,
+): () => void {
+  const triggerListeners = new Map<HTMLAnchorElement, (event: KeyboardEvent) => void>()
+
+  const patch = () => {
+    for (const [trigger, listener] of triggerListeners) {
+      if (!container.contains(trigger)) {
+        trigger.removeEventListener('keydown', listener)
+        triggerListeners.delete(trigger)
+      }
+    }
+
+    const boxes = container.querySelectorAll<HTMLElement>('[data-u-comp="defined-name"]')
+    for (const box of boxes) {
+      const input = box.querySelector<HTMLInputElement>('input[type="text"]')
+      if (input) {
+        setAttrIfChanged(input, 'aria-label', labels.definedNameInput)
+      }
+
+      const trigger = box.querySelector<HTMLAnchorElement>('a[data-slot="popover-trigger"]')
+      if (trigger) {
+        const disabled = isDefinedNameTriggerDisabled(trigger, input)
+        setAttrIfChanged(trigger, 'role', 'button')
+        setAttrIfChanged(trigger, 'aria-label', labels.definedNameTrigger)
+        setAttrIfChanged(trigger, 'tabindex', disabled ? '-1' : '0')
+
+        if (!triggerListeners.has(trigger)) {
+          const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return
+            const currentInput = box.querySelector<HTMLInputElement>('input[type="text"]')
+            if (isDefinedNameTriggerDisabled(trigger, currentInput)) return
+            event.preventDefault()
+            trigger.click()
+          }
+          trigger.addEventListener('keydown', onKeyDown)
+          triggerListeners.set(trigger, onKeyDown)
+        }
+      }
+    }
+  }
+
+  patch()
+
+  const observer = new MutationObserver(() => {
+    patch()
+  })
+  observer.observe(container, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['disabled', 'aria-disabled', 'data-disabled', 'class'],
+  })
+
+  return () => {
+    observer.disconnect()
+    for (const [trigger, listener] of triggerListeners) {
+      trigger.removeEventListener('keydown', listener)
+    }
+    triggerListeners.clear()
+  }
+}
+
 export interface Disagreements {
   partly: [number, number][]
   disagree: [number, number][]
@@ -656,6 +819,7 @@ export default function UniverSheet({
     let editStartedListener: { dispose: () => void } | null = null
     let editListener: { dispose: () => void } | null = null
     let disposeSheetGestures: (() => void) | null = null
+    let disposeFormulaBarA11y: (() => void) | null = null
     let cancelled = false
     let readyTimeout: number | undefined
     let apiRef: FUniver | null = null
@@ -689,16 +853,22 @@ export default function UniverSheet({
     }
     window.addEventListener('keydown', onUndoRedo, true)
 
-    // Univer reads the container's size when it mounts: inside a freshly opened modal the layout
-    // has not settled yet, and mounting it at once would give a zero-height sheet. One frame of
-    // waiting solves it.
-    const frame = requestAnimationFrame(() => {
-      if (cancelled) return
+    // Start loading only the active Univer locale pack immediately so the dynamic chunk fetch
+    // overlaps with waiting one animation frame for modal layout to settle.
+    const localePromise = loadUniverLocale(language.type)
+    let frame = 0
+    const nextFrame = new Promise<void>((resolve) => {
+      frame = requestAnimationFrame(() => resolve())
+    })
+
+    void (async () => {
       try {
+        const [localeBundle] = await Promise.all([localePromise, nextFrame])
+        if (cancelled) return
         const created = createUniver({
           locale: language.type,
           locales: {
-            [language.type]: mergeLocales(language.bundle, { tabularium: language.labels }),
+            [language.type]: mergeLocales(localeBundle, { tabularium: language.labels }),
           },
           presets: [
             UniverSheetsCorePreset({
@@ -720,6 +890,7 @@ export default function UniverSheet({
           ],
         })
         univer = created.univer
+        disposeFormulaBarA11y = attachFormulaBarA11yPatch(container, language.labels)
         const api: FUniver = created.univerAPI
         apiRef = api
         api.createWorkbook(gridToUniver(gridRef.current))
@@ -1290,11 +1461,12 @@ export default function UniverSheet({
           },
         })
       } catch (error) {
+        if (cancelled) return
         // eslint-disable-next-line no-console
         console.error('Univer could not be mounted', error)
         setFailed(true)
       }
-    })
+    })()
 
     return () => {
       cancelled = true
@@ -1308,6 +1480,7 @@ export default function UniverSheet({
       editListener?.dispose()
       controllerChangeRef.current?.(null)
       disposeSheetGestures?.()
+      disposeFormulaBarA11y?.()
       cancelAnimationFrame(frame)
       unsubscribe?.dispose?.()
       // Univer mounts a React root **of its own** inside the container: closing it while React is

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import type { BlockComment, BlockTag } from '../../lib/types'
@@ -74,6 +75,162 @@ describe('TaggedTextEditor', () => {
       })
     })
   })
+
+  it('moves focus into the popover when opened from a tag chip and restores focus to chip on Escape or Apply, or textarea on Delete', async () => {
+    const initialTag: BlockTag = {
+      id: 1,
+      block_id: 42,
+      tag_type: 'abbreviation',
+      start_offset: 5,
+      end_offset: 8,
+      attrs: { expansion: 'Domini' },
+      author: 'local',
+      created_at: '2026-01-01T00:00:00Z',
+    }
+
+    function Host() {
+      const [tags, setTags] = useState<BlockTag[]>([initialTag])
+      return (
+        <TaggedTextEditor
+          value="Anno Dni 1642"
+          tags={tags}
+          onChange={() => {}}
+          ariaLabel="Transcription"
+          onUpdateTag={async (id, patch) => {
+            setTags((prev) =>
+              prev.map((tg) => (tg.id === id ? { ...tg, ...patch, attrs: patch.attrs ?? {} } : tg)),
+            )
+          }}
+          onDeleteTag={async (id) => {
+            setTags((prev) => prev.filter((tg) => tg.id !== id))
+          }}
+        />
+      )
+    }
+
+    render(<Host />)
+    const chip = screen.getByRole('button', { name: /Dni/ })
+    const textarea = screen.getByRole('textbox', { name: 'Transcription' })
+
+    // Open via tag chip -> focus moves inside the popover.
+    chip.focus()
+    fireEvent.click(chip)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+
+    // Escape closes popover and restores focus to the triggering chip.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(chip).toHaveFocus()
+
+    // Reopen via chip and Apply -> restores focus to the chip.
+    chip.focus()
+    fireEvent.click(chip)
+    fireEvent.click(screen.getByRole('button', { name: /Applica|Apply/i }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(chip).toHaveFocus()
+
+    // Reopen via chip and Delete -> chip is removed, focus falls back to the textarea.
+    chip.focus()
+    fireEvent.click(chip)
+    const popoverDialog = screen.getByRole('dialog')
+    fireEvent.click(within(popoverDialog).getByRole('button', { name: /Rimuovi tag|Remove tag/i }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(textarea).toHaveFocus()
+  })
+
+  it('does not steal focus during keyboard textarea selection and keeps focus in textarea on Escape', () => {
+    render(
+      <TaggedTextEditor
+        value="Anno Dni 1642"
+        tags={[]}
+        onChange={() => {}}
+        ariaLabel="Transcription"
+        onCreateTag={vi.fn().mockResolvedValue({})}
+      />,
+    )
+
+    const textarea = screen.getByRole('textbox', { name: 'Transcription' }) as HTMLTextAreaElement
+    textarea.focus()
+    textarea.setSelectionRange(5, 8)
+    fireEvent.select(textarea)
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(textarea).toHaveFocus()
+
+    // Pressing Escape (keydown + keyup) closes the popover and keeps focus in the textarea.
+    fireEvent.keyDown(textarea, { key: 'Escape' })
+    fireEvent.keyUp(textarea, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(textarea).toHaveFocus()
+  })
+
+  it('propagates dir to backdrop, textarea, and tag snippet spans and syncs RTL scrollLeft', () => {
+    const arabicText = 'في بيان حسابات ولاية الشام الشريفة'
+    const tags: BlockTag[] = [
+      {
+        id: 2,
+        block_id: 42,
+        tag_type: 'abbreviation',
+        start_offset: 3,
+        end_offset: 7,
+        attrs: { expansion: 'بيان' },
+        author: 'local',
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ]
+
+    const { container, rerender } = render(
+      <TaggedTextEditor
+        value={arabicText}
+        tags={tags}
+        dir="rtl"
+        onChange={() => {}}
+        ariaLabel="RTL Transcription"
+      />,
+    )
+
+    const textarea = screen.getByRole('textbox', {
+      name: 'RTL Transcription',
+    }) as HTMLTextAreaElement
+    const backdrop = container.querySelector('div[aria-hidden="true"]') as HTMLDivElement
+    const snippetSpan = container.querySelector('span[dir="rtl"]') as HTMLSpanElement
+
+    expect(textarea).toHaveAttribute('dir', 'rtl')
+    expect(backdrop).toHaveAttribute('dir', 'rtl')
+    expect(snippetSpan).toBeInTheDocument()
+    expect(snippetSpan).toHaveTextContent('“بيان”')
+
+    // Simulate negative RTL scrollLeft convention (Chromium/Firefox/modern Safari)
+    Object.defineProperty(textarea, 'scrollWidth', { configurable: true, value: 420 })
+    Object.defineProperty(textarea, 'clientWidth', { configurable: true, value: 200 })
+    Object.defineProperty(backdrop, 'scrollWidth', { configurable: true, value: 420 })
+    Object.defineProperty(backdrop, 'clientWidth', { configurable: true, value: 200 })
+    textarea.scrollTop = 24
+    textarea.scrollLeft = -80
+    fireEvent.scroll(textarea)
+
+    expect(backdrop.scrollTop).toBe(24)
+    expect(backdrop.scrollLeft).toBe(-80)
+
+    // Switch to auto and verify unicode-bidi plaintext on backdrop
+    rerender(
+      <TaggedTextEditor
+        value={arabicText}
+        tags={tags}
+        dir="auto"
+        onChange={() => {}}
+        ariaLabel="RTL Transcription"
+      />,
+    )
+    expect(textarea).toHaveAttribute('dir', 'auto')
+    expect(backdrop).toHaveAttribute('dir', 'auto')
+    expect(backdrop.style.unicodeBidi).toBe('plaintext')
+  })
 })
 
 describe('BlockComments', () => {
@@ -115,6 +272,54 @@ describe('BlockComments', () => {
 
     await waitFor(() => {
       expect(onCreateComment).toHaveBeenCalledWith('Confirmed from ledger')
+    })
+  })
+
+  it('exposes a labeled tag group and accessible popover delete button', async () => {
+    const user = userEvent.setup()
+    const onDeleteTag = vi.fn().mockResolvedValue(undefined)
+    const tags: BlockTag[] = [
+      {
+        id: 1,
+        block_id: 42,
+        tag_type: 'abbreviation',
+        start_offset: 5,
+        end_offset: 8,
+        attrs: { expansion: 'Domini' },
+        author: 'local',
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ]
+
+    render(
+      <TaggedTextEditor
+        value="Anno Dni 1642"
+        tags={tags}
+        onChange={() => {}}
+        ariaLabel="Transcription"
+        onUpdateTag={vi.fn().mockResolvedValue({})}
+        onDeleteTag={onDeleteTag}
+      />,
+    )
+
+    const tagGroup = screen.getByRole('group', {
+      name: /block tags|tag applicati al blocco|tags appliqués au bloc/i,
+    })
+    expect(tagGroup).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Dni/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toBeInTheDocument()
+
+    const deleteButton = screen.getByRole('button', {
+      name: /^(remove tag|rimuovi tag|supprimer le tag)$/i,
+    })
+    expect(deleteButton).toHaveAttribute('title')
+    expect(deleteButton.querySelector('[aria-hidden="true"]')).toHaveTextContent('×')
+
+    await user.click(deleteButton)
+    await waitFor(() => {
+      expect(onDeleteTag).toHaveBeenCalledWith(1)
     })
   })
 })

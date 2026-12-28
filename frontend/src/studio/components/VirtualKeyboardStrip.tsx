@@ -22,6 +22,7 @@ export interface VirtualKeyboardStripProps {
 interface StripTab {
   id: string
   label: string
+  dir?: 'rtl'
   keys: VirtualKeyboardKey[]
 }
 
@@ -46,6 +47,7 @@ export default function VirtualKeyboardStrip({
     const presetTabs: StripTab[] = BUILTIN_KEYBOARD_PRESETS.map((preset) => ({
       id: `preset:${preset.id}`,
       label: t(preset.i18nKey),
+      dir: preset.dir,
       keys: preset.keys,
     }))
     return [...projectTabs, ...presetTabs]
@@ -126,7 +128,10 @@ export default function VirtualKeyboardStrip({
           {t('virtualKeyboard.emptyGroup')}
         </p>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(42px,1fr))] gap-1">
+        <div
+          dir={activeTab.dir}
+          className="grid grid-cols-[repeat(auto-fill,minmax(42px,1fr))] gap-1"
+        >
           {activeTab.keys.map((keyItem) => {
             const display = keyItem.label || keyItem.value
             const titleParts = [keyItem.description || keyItem.value]
@@ -144,6 +149,7 @@ export default function VirtualKeyboardStrip({
                 onClick={() => onInsert(keyItem.value)}
                 title={titleParts.join(' ')}
                 aria-label={t('virtualKeyboard.insertKeyAria', { value: display })}
+                aria-keyshortcuts={keyItem.shortcut || undefined}
                 data-glyph={keyItem.value}
                 className="flex h-9 min-w-0 flex-col items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-1 transition-[background-color,transform] duration-100 hover:bg-[color:var(--color-fill-2)] active:scale-[0.97]"
               >
@@ -151,7 +157,10 @@ export default function VirtualKeyboardStrip({
                   {display}
                 </span>
                 {keyItem.shortcut && (
-                  <span className="text-2xs leading-none text-[color:var(--color-ink-3)]">
+                  <span
+                    aria-hidden="true"
+                    className="text-2xs leading-none text-[color:var(--color-ink-3)]"
+                  >
                     {keyItem.shortcut}
                   </span>
                 )}
