@@ -395,45 +395,36 @@ def test_list_zip_jobs_returns_project_jobs_with_filename_and_prunes_old(client,
     assert client.get(f"/api/projects/{other}/zip-jobs").json()["items"] == []
     assert client.get(f"/api/projects/{other + 999}/zip-jobs").status_code == 404
 
-    # Retention cap keeps running jobs and at most _MAX_RECENT_JOBS_PER_PROJECT finished jobs.
-    monkeypatch.setattr(zip_imports, "_MAX_RECENT_JOBS_PER_PROJECT", 2)
+    # Retention cap keeps running jobs and at most max_recent_per_project finished jobs.
+    monkeypatch.setattr(zip_imports._registry, "max_recent_per_project", 2)
     now = time.time()
-    with zip_imports._jobs_lock:
-        for i in range(4):
-            jid = f"finished-{pid}-{i}"
-            zip_imports._jobs[jid] = {
-                "id": jid,
-                "project_id": pid,
-                "filename": f"f{i}.zip",
-                "status": "done",
-                "phase": "registering",
-                "current": 1,
-                "total": 1,
-                "report": None,
-                "error": None,
-                "created_at": now + i,
-                "updated_at": now + i,
-            }
-        zip_imports._jobs[f"running-{pid}"] = {
-            "id": f"running-{pid}",
-            "project_id": pid,
-            "filename": "live.zip",
-            "status": "running",
-            "phase": "registering",
-            "current": 1,
-            "total": 5,
-            "report": None,
-            "error": None,
-            "created_at": now - 10,
-            "updated_at": now - 10,
-        }
+    for i in range(4):
+        zip_imports._registry.create(
+            pid,
+            job_id=f"finished-{pid}-{i}",
+            now=now + i,
+            filename=f"f{i}.zip",
+            status="done",
+            phase="registering",
+            current=1,
+            total=1,
+        )
+    zip_imports._registry.create(
+        pid,
+        job_id=f"running-{pid}",
+        now=now - 10,
+        filename="live.zip",
+        status="running",
+        phase="registering",
+        current=1,
+        total=5,
+    )
     listed = client.get(f"/api/projects/{pid}/zip-jobs").json()["items"]
     assert listed[0]["id"] == f"running-{pid}"
     finished_ids = [j["id"] for j in listed if j["status"] != "running"]
     assert len(finished_ids) == 2
     assert finished_ids == [f"finished-{pid}-3", f"finished-{pid}-2"]
-    with zip_imports._jobs_lock:
-        zip_imports._jobs.pop(f"running-{pid}", None)
+    zip_imports._registry.remove(f"running-{pid}")
 
 
 # --- bundled METS and PAGE / ALTO XML ------------------------------------------
