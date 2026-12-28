@@ -214,7 +214,77 @@ describe('VirtualKeyboard in ContentPane', () => {
     fireEvent.keyDown(window, { altKey: true, code: 'Digit1', key: '1' })
     expect(textarea.value).toBe('Dazio £38½')
   })
+
+  it('exposes Arabic, Hebrew, and Syriac preset tabs and inserts RTL glyphs without blurring', async () => {
+    const user = userEvent.setup()
+
+    function RtlHarness() {
+      const [content, setContent] = useState('كتاب')
+      return (
+        <ContentPane
+          blocks={[makeBlock({ content })]}
+          drafts={[]}
+          labels={[]}
+          selectedId="b1"
+          working={null}
+          {...noop}
+          onContent={(_id, next) => setContent(next)}
+        />
+      )
+    }
+
+    render(<RtlHarness />)
+
+    await user.click(
+      screen.getByRole('button', { name: /mostra o nascondi|toggle virtual|afficher ou masquer/i }),
+    )
+
+    // Verify all three RTL script tabs are present
+    const arabicTab = screen.getByRole('tab', { name: /arabo|arabic|arabe/i })
+    const hebrewTab = screen.getByRole('tab', { name: /ebraico|hebrew|hébreu/i })
+    const syriacTab = screen.getByRole('tab', { name: /siriaco|syriac|syriaque/i })
+    expect(arabicTab).toBeInTheDocument()
+    expect(hebrewTab).toBeInTheDocument()
+    expect(syriacTab).toBeInTheDocument()
+
+    // Focus textarea and place caret at end
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    textarea.focus()
+    textarea.setSelectionRange(contentLength('كتاب'), contentLength('كتاب'))
+    expect(document.activeElement).toBe(textarea)
+
+    // Switching to Arabic tab preserves focus (mousedown preventDefault)
+    const tabDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    arabicTab.dispatchEvent(tabDown)
+    expect(tabDown.defaultPrevented).toBe(true)
+    await user.click(arabicTab)
+
+    // Click Ottoman letter 'پ' and Arabic fatha combining mark
+    const pehKey = screen.getByRole('button', { name: /پ/ })
+    const keyDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    pehKey.dispatchEvent(keyDown)
+    expect(keyDown.defaultPrevented).toBe(true)
+    await user.click(pehKey)
+    expect(textarea.value).toBe('كتابپ')
+    expect(document.activeElement).toBe(textarea)
+
+    // Switch to Hebrew tab and insert 'א'
+    await user.click(hebrewTab)
+    await user.click(screen.getByRole('button', { name: /א/ }))
+    expect(textarea.value).toBe('كتابپא')
+    expect(document.activeElement).toBe(textarea)
+
+    // Switch to Syriac tab and insert 'ܐ'
+    await user.click(syriacTab)
+    await user.click(screen.getByRole('button', { name: /ܐ/ }))
+    expect(textarea.value).toBe('كتابپאܐ')
+    expect(document.activeElement).toBe(textarea)
+  })
 })
+
+function contentLength(s: string): number {
+  return s.length
+}
 
 describe('VirtualKeyboard in TableWorkspacePanel', () => {
   it('inserts glyph into active cell via UniverController, marks grid dirty, and supports undo', async () => {
@@ -345,6 +415,45 @@ describe('VirtualKeyboardDialog', () => {
       'Á',
       'Â',
     ])
+  })
+
+  it('allows appending Arabic, Hebrew, and Syriac built-in presets to a project keyboard group', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+
+    render(
+      <VirtualKeyboardDialog
+        projectId={3}
+        layout={{ version: 1, groups: [{ id: 'rtl', name: 'RTL Set', keys: [] }] }}
+        onSave={onSave}
+        onClose={vi.fn()}
+      />,
+    )
+
+    const selectPreset = async (optionPattern: RegExp) => {
+      const trigger = screen.getByRole('combobox', {
+        name: /aggiungi preset storico|append historical preset/i,
+      })
+      await user.click(trigger)
+      await user.click(screen.getByRole('option', { name: optionPattern }))
+      await user.click(screen.getByRole('button', { name: /aggiungi preset$|append preset$/i }))
+    }
+
+    await selectPreset(/arabo|arabic|arabe/i)
+    await selectPreset(/ebraico|hebrew|hébreu/i)
+    await selectPreset(/siriaco|syriac|syriaque/i)
+
+    await user.click(screen.getByRole('button', { name: /salva|save|enregistrer/i }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+
+    const saved = onSave.mock.calls[0][0]
+    const values = saved.groups[0].keys.map((item: { value: string }) => item.value)
+    expect(values).toContain('پ')
+    expect(values).toContain('\u064e')
+    expect(values).toContain('א')
+    expect(values).toContain('\u05b8')
+    expect(values).toContain('ܐ')
+    expect(values).toContain('܀')
   })
 
   it('exposes a labeled new-group input and toggles aria-pressed across group selection buttons', async () => {
