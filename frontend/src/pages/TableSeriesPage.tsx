@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { DataTable, Th } from '../app/DataTable'
 import DepositDialog from '../app/DepositDialog'
 import { projectPath } from '../app/projectPaths'
+import QualityAuditPanel from '../app/QualityAuditPanel'
 import { ErrorNotice, PageHeader, SkeletonLines } from '../app/ui'
 import ValueRulesPanel from '../app/ValueRulesPanel'
 import { tn, useI18n } from '../i18n'
@@ -303,6 +304,16 @@ export default function TableSeriesPage() {
                 verifiedOnly={verifiedOnly}
                 continuations={continuations}
                 onChanged={() => {
+                  bundledPreviewRef.current = null
+                  setPreviewRetry((n) => n + 1)
+                }}
+              />
+              <QualityAuditPanel
+                projectId={projectId}
+                seriesId={selected.id}
+                verifiedOnly={verifiedOnly}
+                continuations={continuations}
+                onCorrected={() => {
                   bundledPreviewRef.current = null
                   setPreviewRetry((n) => n + 1)
                 }}

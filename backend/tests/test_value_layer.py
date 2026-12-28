@@ -82,7 +82,7 @@ def test_migration_v39_creates_cell_values(tmp_path, monkeypatch):
     db.init_db()
     with connect() as conn:
         ver = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()["value"]
-        assert ver == "39"
+        assert ver == db.SCHEMA_VERSION
         tables = {
             row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }

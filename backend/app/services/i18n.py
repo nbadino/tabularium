@@ -494,6 +494,14 @@ _IT: dict[str, str] = {
     "xml_no_matching_page": "nessuna pagina corrispondente nel progetto",
     "xml_mets_unsafe_path": "percorso METS non sicuro ignorato: {name}",
     "export_no_pages": "nessuna pagina annotata corrisponde a questa selezione",
+    "audit_not_found": "audit di qualità non trovato",
+    "audit_cell_not_found": "cella dell’audit non trovata",
+    "audit_already_closed": "questo audit di qualità è già chiuso",
+    "audit_incomplete": "leggi tutte le celle e risolvi ogni discrepanza prima di chiudere l’audit",
+    "audit_empty_series": "la serie selezionata non contiene celle da campionare",
+    "audit_invalid_stratify": "modalità di stratificazione non valida",
+    "audit_invalid_verdict": "esito di risoluzione non valido",
+    "audit_cell_not_disagreement": "questa cella non presenta una discrepanza da risolvere",
 }
 
 _EN: dict[str, str] = {
@@ -952,6 +960,14 @@ _EN: dict[str, str] = {
     "xml_no_matching_page": "no matching page in project",
     "xml_mets_unsafe_path": "unsafe METS path ignored: {name}",
     "export_no_pages": "no annotated pages match this selection",
+    "audit_not_found": "quality audit not found",
+    "audit_cell_not_found": "audit cell not found",
+    "audit_already_closed": "this quality audit is already closed",
+    "audit_incomplete": "read every cell and settle all disagreements before closing the audit",
+    "audit_empty_series": "the selected series has no cells to sample",
+    "audit_invalid_stratify": "unsupported stratification mode",
+    "audit_invalid_verdict": "invalid settlement verdict",
+    "audit_cell_not_disagreement": "this cell is not a disagreement to settle",
 }
 
 _FR: dict[str, str] = {
@@ -1410,6 +1426,14 @@ _FR: dict[str, str] = {
     "xml_no_matching_page": "aucune page correspondante dans le projet",
     "xml_mets_unsafe_path": "chemin METS non sûr ignoré : {name}",
     "export_no_pages": "aucune page annotée ne correspond à cette sélection",
+    "audit_not_found": "audit de qualité introuvable",
+    "audit_cell_not_found": "cellule d’audit introuvable",
+    "audit_already_closed": "cet audit de qualité est déjà clôturé",
+    "audit_incomplete": "lisez toutes les cellules et tranchez chaque désaccord avant de clôturer l’audit",
+    "audit_empty_series": "la série sélectionnée ne contient aucune cellule à échantillonner",
+    "audit_invalid_stratify": "mode de stratification non pris en charge",
+    "audit_invalid_verdict": "verdict de résolution invalide",
+    "audit_cell_not_disagreement": "cette cellule ne présente pas de désaccord à trancher",
 }
 
 CATALOG: dict[str, dict[str, str]] = {"it": _IT, "en": _EN, "fr": _FR}

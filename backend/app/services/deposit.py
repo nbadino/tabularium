@@ -31,7 +31,7 @@ from ..adapters import runs as runstore
 from ..domain import table_series as domain
 from ..domain import values as value_domain
 from ..errors import AppError
-from . import table_series, value_layer
+from . import quality_audit, table_series, value_layer
 from .table_checks import check_grid
 
 _NUMERIC_RULE_TYPES = frozenset({"number", "money", "quantity"})
@@ -70,6 +70,21 @@ PAGES = (
     ("iiif_manifest", "string", "IIIF manifest the page was imported from"),
     ("iiif_canvas", "string", "IIIF canvas of the page"),
     ("rights", "string", "Rights statement the library gives for the image"),
+)
+AUDIT_COLUMNS = (
+    ("audit_id", "integer", "Identifier of the closed quality audit"),
+    ("stratum", "string", "Sampling stratum (__empty__ isolates blank cells)"),
+    ("block_id", "integer", "Table block identifier at draw time"),
+    ("page_id", "integer", "Source page identifier"),
+    ("r", "integer", "Zero-based row index inside the table grid"),
+    ("c", "integer", "Zero-based column index inside the table grid"),
+    ("column_name", "string", "Column header name"),
+    ("issue_date", "string", "Issue date of the source page, when recorded"),
+    ("text_at_draw", "string", "Dataset cell transcription frozen when the sample was drawn"),
+    ("reading", "string", "Independent blind reading entered by the auditor"),
+    ("illegible", "boolean", "Whether the auditor marked the print illegible"),
+    ("verdict", "string", "Settlement outcome (match, dataset_wrong, auditor_misread, ambiguous)"),
+    ("read_at", "string", "UTC timestamp when the blind reading was recorded"),
 )
 NO_AUDIT = (
     "No random sample of cells was checked against the scans, so the error rate is not known."
@@ -321,6 +336,31 @@ def _write_pages(path: Path, project_id: int, page_ids: set[int]) -> list[dict[s
     return list(volumes.values())
 
 
+def _write_audit_csv(path: Path, audit_id: int, cells: list[dict[str, Any]]) -> None:
+    """Write frozen sample evidence of the closed quality audit."""
+    with path.open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out)
+        writer.writerow([name for name, _, _ in AUDIT_COLUMNS])
+        for cell in cells:
+            writer.writerow(
+                [
+                    audit_id,
+                    cell["stratum"],
+                    cell["block_id"],
+                    cell["page_id"],
+                    cell["r"],
+                    cell["c"],
+                    cell["column_name"],
+                    cell.get("issue_date") or "",
+                    cell["text_at_draw"],
+                    "" if cell.get("reading") is None else cell["reading"],
+                    "true" if cell.get("illegible") else "false",
+                    cell.get("verdict") or "",
+                    cell.get("read_at") or "",
+                ]
+            )
+
+
 def _sha256(path: Path) -> str:
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
@@ -381,6 +421,31 @@ def _citation(meta: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _readme_audit_lines(audit_meta: dict[str, Any]) -> list[str]:
+    if not audit_meta.get("audit_id"):
+        return [f"- {NO_AUDIT}"]
+    lines: list[str] = []
+    if audit_meta.get("performed") and audit_meta.get("headline"):
+        line = f"- {audit_meta['headline']}"
+        if audit_meta.get("illegible_count"):
+            share = float(audit_meta.get("illegible_share") or 0.0) * 100.0
+            line += f" ({audit_meta['illegible_count']} illegible, {share:.1f} % of sample)."
+        lines.append(line)
+        if audit_meta.get("stale"):
+            n = int(audit_meta.get("changed_since_audit") or 0)
+            lines.append(
+                f"- Warning: this audit is older than the data ({n} sampled cell(s) changed "
+                "since the audit was drawn)."
+            )
+    else:
+        reason = audit_meta.get("reason") or NO_AUDIT
+        lines.append(f"- Audit #{audit_meta['audit_id']} closed with no readable cells ({reason}).")
+    lines.append("- Full sample evidence is included in `audit.csv`.")
+    if note := audit_meta.get("unrecognized_rows_note"):
+        lines.append(f"- {note}")
+    return lines
+
+
 def _readme(
     meta: dict, tables: list[_Table], made: dict, volumes: list[dict], columns: dict
 ) -> str:
@@ -431,7 +496,7 @@ def _readme(
         + (f"; {sums['misprints']} more are misprints of the source." if sums["misprints"] else ".")
         if sums["checked"]
         else "- The tables have no printed sums to check.",
-        f"- {NO_AUDIT}",
+        *_readme_audit_lines(made["error_rate_audit"]),
         "",
         "## How it was made",
         "",
@@ -520,6 +585,44 @@ def build(
     volumes = _write_pages(base / "pages.csv", project_id, pages)
 
     described = {name: meta["columns"].get(name) or {} for t in tables for name in t.columns}
+    audit_info = quality_audit.deposit_summary(project_id, [s.id for s in chosen])
+    error_rate_audit: dict[str, Any]
+    if audit_info is None:
+        error_rate_audit = {"performed": False, "reason": NO_AUDIT}
+    else:
+        audit_row = audit_info["audit"]
+        report = audit_info["report"]
+        changed_since_audit = int(audit_info["changed_since_audit"])
+        error_rate_audit = {
+            "performed": bool(report["performed"]),
+            "audit_id": int(audit_row["id"]),
+            "series_key": str(audit_row["series_key"]),
+            "seed": int(audit_row["seed"]),
+            "size": int(audit_row["size"]),
+            "population": int(audit_row["population"]),
+            "closed_at": audit_row["closed_at"],
+            "error_rate": report["rate"],
+            "ci_95": report["ci_95"],
+            "digits_error_rate": report["digits_error_rate"],
+            "digits_ci_95": report["digits_ci_95"],
+            "checked_nonempty": report["checked_nonempty"],
+            "wrong_nonempty": report["wrong_nonempty"],
+            "illegible_count": report["illegible_count"],
+            "illegible_share": report["illegible_share"],
+            "ambiguous_count": report["ambiguous_count"],
+            "empty_checked": report["empty_checked"],
+            "empty_missed": report["empty_missed"],
+            "empty_missed_rate": report["empty_missed_rate"],
+            "changed_since_audit": changed_since_audit,
+            "stale": changed_since_audit > 0,
+            "by_column": report["by_column"],
+            "by_period": report["by_period"],
+            "headline": report["headline"],
+            "unrecognized_rows_note": report["unrecognized_rows_note"],
+        }
+        if not report["performed"]:
+            error_rate_audit["reason"] = report["reason"]
+
     made = {
         "software": f"Tabularium {config.VERSION}",
         "tables": sum(t.tables for t in tables),
@@ -531,7 +634,7 @@ def build(
             "failed": sums["failed"],
             "misprints": sums["misprints"],
         },
-        "error_rate_audit": {"performed": False, "reason": NO_AUDIT},
+        "error_rate_audit": error_rate_audit,
     }
     resources = [
         _resource(
@@ -543,6 +646,19 @@ def build(
             {"primaryKey": "page_id"},
         )
     ]
+    if audit_info is not None:
+        audit_csv = base / "audit.csv"
+        _write_audit_csv(audit_csv, int(audit_info["audit"]["id"]), audit_info["cells"])
+        resources.append(
+            _resource(
+                audit_csv,
+                base,
+                "audit",
+                "Quality audit sample",
+                _fields(AUDIT_COLUMNS),
+                {},
+            )
+        )
     link = {
         "foreignKeys": [
             {"fields": "page_id", "reference": {"resource": "pages", "fields": "page_id"}}

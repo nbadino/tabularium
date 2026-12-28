@@ -1662,3 +1662,130 @@ export interface AutoTrainingJob {
   created_at: string
   updated_at: string
 }
+
+// --- Quality audit --------------------------------------------------------------
+
+export type QualityAuditStratify = 'none' | 'column' | 'decade'
+export type QualityAuditVerdict = 'match' | 'dataset_wrong' | 'auditor_misread' | 'ambiguous'
+export type QualityAuditSettlement = 'dataset_wrong' | 'auditor_misread' | 'ambiguous'
+
+export interface QualityAuditPrecisionRow {
+  size: number
+  zero_errors_ci_95: [number, number]
+  two_pct_errors: number
+  two_pct_ci_95: [number, number]
+}
+
+export interface QualityAuditBreakdownRow {
+  column?: string
+  period?: string
+  drawn: number
+  checked: number
+  wrong: number
+  digits_wrong: number
+  illegible: number
+  ambiguous: number
+  rate: number | null
+  ci_95: [number, number] | null
+  digits_rate: number | null
+  digits_ci_95: [number, number] | null
+}
+
+export interface QualityAuditErrorCell {
+  id: number
+  stratum: string
+  is_empty: boolean
+  block_id: number
+  page_id: number
+  r: number
+  c: number
+  column_name: string
+  issue_date: string | null
+  text_at_draw: string
+  reading: string
+  digits_differ: boolean
+}
+
+export interface QualityAuditReport {
+  performed: boolean
+  closed: boolean
+  reason: string | null
+  rate: number | null
+  ci_95: [number, number] | null
+  digits_error_rate: number | null
+  digits_ci_95: [number, number] | null
+  total_drawn: number
+  read_count: number
+  disagreements_total: number | null
+  disagreements_settled: number | null
+  illegible_count: number
+  illegible_share: number | null
+  checked_nonempty: number
+  wrong_nonempty: number
+  digits_wrong_nonempty: number
+  ambiguous_count: number
+  empty_checked: number
+  empty_missed: number
+  empty_missed_rate: number | null
+  by_column: QualityAuditBreakdownRow[]
+  by_period: QualityAuditBreakdownRow[]
+  errors: QualityAuditErrorCell[]
+  headline: string | null
+  unrecognized_rows_note: string
+}
+
+export interface QualityAuditCell {
+  id: number
+  audit_id: number
+  stratum: string
+  is_empty: boolean
+  block_id: number
+  page_id: number
+  r: number
+  c: number
+  column_name: string
+  issue_date: string | null
+  text_at_draw: string | null
+  reading: string | null
+  illegible: boolean
+  verdict: QualityAuditVerdict | null
+  reader_id: number | null
+  read_at: string | null
+  is_read: boolean
+  matches?: boolean | null
+  digits_differ?: boolean | null
+  disagreement?: boolean
+}
+
+export interface QualityAuditSummary {
+  id: number
+  project_id: number
+  series_key: string
+  columns: string[]
+  scope: { verified_only: boolean; continuations: boolean; stratify: QualityAuditStratify }
+  seed: number
+  size: number
+  population: number
+  strata_counts: Record<string, { population: number; drawn: number; is_empty: boolean }>
+  created_by: number | null
+  created_at: string
+  closed_at: string | null
+  closed: boolean
+  read_count: number
+  total_drawn: number
+  report: QualityAuditReport
+}
+
+export interface QualityAuditDetail
+  extends Omit<QualityAuditSummary, 'read_count' | 'total_drawn'> {
+  changed_since_draw: number
+  stale: boolean
+  self_annotated_pages: number
+  unrecognized_rows_note: string
+  cells: QualityAuditCell[]
+}
+
+export interface QualityAuditListResponse {
+  items: QualityAuditSummary[]
+  what_size_buys: QualityAuditPrecisionRow[]
+}

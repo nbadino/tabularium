@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "39"
+SCHEMA_VERSION = "40"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -93,6 +93,44 @@ CREATE TABLE IF NOT EXISTS cell_values (
 );
 
 CREATE INDEX IF NOT EXISTS idx_cell_values_block ON cell_values(block_id);
+
+CREATE TABLE IF NOT EXISTS quality_audits (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id         INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    series_key         TEXT    NOT NULL,
+    columns_json       TEXT    NOT NULL,
+    scope_json         TEXT    NOT NULL,
+    seed               INTEGER NOT NULL,
+    size               INTEGER NOT NULL,
+    population         INTEGER NOT NULL,
+    strata_counts_json TEXT    NOT NULL DEFAULT '{}',
+    created_by         INTEGER,
+    created_at         TEXT    NOT NULL,
+    closed_at          TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_quality_audits_project ON quality_audits(project_id);
+
+CREATE TABLE IF NOT EXISTS quality_audit_cells (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    audit_id     INTEGER NOT NULL REFERENCES quality_audits(id) ON DELETE CASCADE,
+    stratum      TEXT    NOT NULL,
+    block_id     INTEGER NOT NULL,
+    page_id      INTEGER NOT NULL,
+    r            INTEGER NOT NULL,
+    c            INTEGER NOT NULL,
+    column_name  TEXT    NOT NULL,
+    issue_date   TEXT,
+    text_at_draw TEXT    NOT NULL,
+    reading      TEXT,
+    illegible    INTEGER NOT NULL DEFAULT 0,
+    verdict      TEXT,
+    reader_id    INTEGER,
+    read_at      TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_audit ON quality_audit_cells(audit_id);
+CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_page ON quality_audit_cells(page_id);
 
 CREATE TABLE IF NOT EXISTS page_reviews (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -884,6 +922,46 @@ _MIGRATIONS: list[tuple[str, str]] = [
             PRIMARY KEY (block_id, r, c)
         );
         CREATE INDEX IF NOT EXISTS idx_cell_values_block ON cell_values(block_id);
+    """,
+    ),
+    # Quality audit samples and blind readings (no FK cascade on block_id/page_id so evidence survives deletion).
+    (
+        "40",
+        """
+        CREATE TABLE IF NOT EXISTS quality_audits (
+            id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id         INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            series_key         TEXT    NOT NULL,
+            columns_json       TEXT    NOT NULL,
+            scope_json         TEXT    NOT NULL,
+            seed               INTEGER NOT NULL,
+            size               INTEGER NOT NULL,
+            population         INTEGER NOT NULL,
+            strata_counts_json TEXT    NOT NULL DEFAULT '{}',
+            created_by         INTEGER,
+            created_at         TEXT    NOT NULL,
+            closed_at          TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_quality_audits_project ON quality_audits(project_id);
+        CREATE TABLE IF NOT EXISTS quality_audit_cells (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            audit_id     INTEGER NOT NULL REFERENCES quality_audits(id) ON DELETE CASCADE,
+            stratum      TEXT    NOT NULL,
+            block_id     INTEGER NOT NULL,
+            page_id      INTEGER NOT NULL,
+            r            INTEGER NOT NULL,
+            c            INTEGER NOT NULL,
+            column_name  TEXT    NOT NULL,
+            issue_date   TEXT,
+            text_at_draw TEXT    NOT NULL,
+            reading      TEXT,
+            illegible    INTEGER NOT NULL DEFAULT 0,
+            verdict      TEXT,
+            reader_id    INTEGER,
+            read_at      TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_audit ON quality_audit_cells(audit_id);
+        CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_page ON quality_audit_cells(page_id);
     """,
     ),
 ]

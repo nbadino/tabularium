@@ -1305,3 +1305,23 @@ class VirtualKeyboardIn(BaseModel):
 class VirtualKeyboardOut(VirtualKeyboardIn):
     is_default: bool = False
     updated_at: str | None = None
+
+
+# --- Quality audit ---------------------------------------------------------------
+class QualityAuditCreateIn(BaseModel):
+    series_id: str = Field(min_length=1, max_length=64)
+    verified_only: bool = False
+    continuations: bool = True
+    size: int = Field(default=300, ge=1, le=50_000)
+    seed: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    stratify: Literal["none", "column", "decade"] = "none"
+
+
+class QualityAuditReadIn(BaseModel):
+    reading: str | None = Field(default=None, max_length=10_000)
+    illegible: bool = False
+
+
+class QualityAuditSettleIn(BaseModel):
+    verdict: Literal["dataset_wrong", "auditor_misread", "ambiguous"]
+    apply_correction: bool = False

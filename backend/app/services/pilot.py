@@ -6,6 +6,7 @@ import json as json
 import random
 from collections import defaultdict
 
+from ..adapters import audits as auditstore
 from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
 
@@ -21,6 +22,7 @@ def sample_pilot(project_id: int, target: int = 40, seed: int = 42) -> dict:
         }
     except (TypeError, ValueError):
         pass
+    protected |= auditstore.audited_page_ids(project_id)
     candidates = [row for row in rows if int(row["id"]) not in protected]
     buckets: dict[str, list] = defaultdict(list)
     for row in candidates:
