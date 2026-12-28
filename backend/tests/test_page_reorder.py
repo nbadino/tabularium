@@ -299,3 +299,82 @@ def test_reorder_requires_project_write_permission(isolated_env: Path, monkeypat
     )
     assert res.status_code == 200
     assert [item["id"] for item in res.json()["items"]] == [p2, p1]
+
+
+def test_insert_page_avoids_read_before_write_in_deferred_transaction(isolated_env: Path):
+    """Inserting a page in a deferred transaction must not SELECT before INSERT (WAL snapshot upgrade)."""
+    project_id, [p1] = _seed_project(isolated_env, ["p1.tif"])
+
+    # Before manual reorder, both image and PDF inserts issue a single INSERT and leave sort_order NULL.
+    with db.connect() as conn:
+        statements: list[str] = []
+        conn.set_trace_callback(statements.append)
+        conn.execute("BEGIN")
+        conn.execute("SAVEPOINT pdf_block")
+        statements.clear()
+        pdf_id = pagestore.insert_pdf_page(
+            conn,
+            project_id=project_id,
+            rel_path="book.pdf",
+            abs_path=str(isolated_env / "proj" / "book.pdf"),
+            pdf_page=0,
+            width=800,
+            height=1000,
+            issue_no=None,
+            page_no="1",
+            page_type=None,
+            meta_json="{}",
+        )
+        assert pdf_id is not None
+        assert len(statements) == 1
+        assert statements[0].lstrip().upper().startswith("INSERT")
+        conn.execute("RELEASE pdf_block")
+        conn.commit()
+
+    assert _orders(project_id) == {p1: None, pdf_id: None}
+
+    # Once the project has manual order, a single INSERT assigns MAX(sort_order) + 1 atomically.
+    res = TestClient(app).post(
+        f"/api/projects/{project_id}/pages/reorder",
+        json={"page_ids": [pdf_id], "target_position": 1},
+    )
+    assert res.status_code == 200
+
+    with db.connect() as conn:
+        statements = []
+        conn.set_trace_callback(statements.append)
+        conn.execute("BEGIN")
+        conn.execute("SAVEPOINT pdf_block")
+        statements.clear()
+        pdf_id_2 = pagestore.insert_pdf_page(
+            conn,
+            project_id=project_id,
+            rel_path="book.pdf",
+            abs_path=str(isolated_env / "proj" / "book.pdf"),
+            pdf_page=1,
+            width=800,
+            height=1000,
+            issue_no=None,
+            page_no="2",
+            page_type=None,
+            meta_json="{}",
+        )
+        img_id_2 = pagestore.insert_image_page(
+            conn,
+            project_id=project_id,
+            rel_path="p2.tif",
+            abs_path=str(isolated_env / "proj" / "p2.tif"),
+            width=800,
+            height=1000,
+            issue_no=None,
+            page_no=None,
+            page_type=None,
+            meta_json="{}",
+        )
+        assert pdf_id_2 is not None and img_id_2 is not None
+        assert len(statements) == 2
+        assert all(s.lstrip().upper().startswith("INSERT") for s in statements)
+        conn.execute("RELEASE pdf_block")
+        conn.commit()
+
+    assert _orders(project_id) == {pdf_id: 1, p1: 2, pdf_id_2: 3, img_id_2: 4}
