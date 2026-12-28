@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
+import { setLocale } from '../../i18n'
 import type { DisplayBlock } from '../types'
 import BlockGeometryControls from './BlockGeometryControls'
+
+beforeEach(() => {
+  setLocale('en')
+})
 
 afterEach(cleanup)
 
@@ -110,5 +115,73 @@ describe('BlockGeometryControls', () => {
       { x: 110, y: 10 },
       { x: 60, y: 60 },
     ])
+  })
+
+  it('splits a non-Table block along the selected axis with percentage clamped to MIN_SIZE', () => {
+    const onSplitBlock = vi.fn(() => true)
+    const onSplitAxisChange = vi.fn()
+    const onAnnounce = vi.fn()
+
+    const { rerender } = render(
+      <BlockGeometryControls
+        block={rectBlock}
+        imageNatural={{ w: 200, h: 200 }}
+        onUpdateBlock={vi.fn()}
+        onAnnounce={onAnnounce}
+        splitAxis="horizontal"
+        onSplitAxisChange={onSplitAxisChange}
+        onSplitBlock={onSplitBlock}
+      />,
+    )
+
+    // Default 50% on rectBlock (y: 30..90, h: 60) -> cutCoord = 60
+    fireEvent.click(screen.getByRole('button', { name: 'Split' }))
+    expect(onSplitBlock).toHaveBeenLastCalledWith('b1', 'horizontal', 60)
+    expect(onAnnounce).toHaveBeenLastCalledWith('Block split into two')
+
+    // Switch axis to vertical and test MIN_SIZE clamping at 1% (x: 20..120, w: 100 -> raw 21, clamped to 20+3=23)
+    fireEvent.click(screen.getByRole('button', { name: 'Vertical' }))
+    expect(onSplitAxisChange).toHaveBeenCalledWith('vertical')
+
+    rerender(
+      <BlockGeometryControls
+        block={rectBlock}
+        imageNatural={{ w: 200, h: 200 }}
+        onUpdateBlock={vi.fn()}
+        onAnnounce={onAnnounce}
+        splitAxis="vertical"
+        onSplitAxisChange={onSplitAxisChange}
+        onSplitBlock={onSplitBlock}
+      />,
+    )
+
+    const pctInput = screen.getByRole('spinbutton', { name: 'Split (%)' })
+    fireEvent.change(pctInput, { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Split' }))
+    expect(onSplitBlock).toHaveBeenLastCalledWith('b1', 'vertical', 23)
+  })
+
+  it('disables split controls and exposes the blocked reason for Table blocks', () => {
+    const onSplitBlock = vi.fn(() => true)
+    const tableBlock: DisplayBlock = { ...rectBlock, id: 't1', label: 'Table' }
+
+    render(
+      <BlockGeometryControls
+        block={tableBlock}
+        imageNatural={{ w: 200, h: 200 }}
+        onUpdateBlock={vi.fn()}
+        splitAxis="horizontal"
+        onSplitBlock={onSplitBlock}
+      />,
+    )
+
+    const splitBtn = screen.getByRole('button', { name: 'Split' })
+    expect(splitBtn).toBeDisabled()
+    expect(splitBtn).toHaveAccessibleDescription(
+      'Table blocks cannot be split to preserve their grid',
+    )
+    expect(screen.getByRole('button', { name: 'Horizontal' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Vertical' })).toBeDisabled()
+    expect(screen.getByRole('spinbutton', { name: 'Split (%)' })).toBeDisabled()
   })
 })

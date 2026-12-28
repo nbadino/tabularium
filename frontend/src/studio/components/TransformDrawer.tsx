@@ -22,10 +22,33 @@ import type {
   TransformState,
 } from '../../lib/types'
 import type { MeshGrid, NormPt } from '../usePageTransform'
+import PointGeometryControls, { type GeometryPointItem } from './PointGeometryControls'
 
 const ENGINES: TransformEngine[] = ['deskew', 'monkeyocr', 'perspective', 'mesh']
 const CORNER_LABELS = ['TL', 'TR', 'BR', 'BL'] as const
+const CORNER_LABEL_KEYS = {
+  TL: 'annotate.transformCorner_TL',
+  TR: 'annotate.transformCorner_TR',
+  BR: 'annotate.transformCorner_BR',
+  BL: 'annotate.transformCorner_BL',
+} as const
 const MESH_MARGIN = 0.02
+const KEY_STEP_FINE = 0.01
+const KEY_STEP_COARSE = 0.05
+
+function clampCornerPoint(pt: NormPt): NormPt {
+  return [Math.max(0, Math.min(1, pt[0])), Math.max(0, Math.min(1, pt[1]))]
+}
+
+function clampMeshPoint(meshGrid: MeshGrid, row: number, col: number, pt: NormPt): NormPt {
+  const rows = meshGrid.length
+  const cols = meshGrid[0]?.length ?? 0
+  const minX = col > 0 ? meshGrid[row][col - 1][0] + MESH_MARGIN : 0
+  const maxX = col < cols - 1 ? meshGrid[row][col + 1][0] - MESH_MARGIN : 1
+  const minY = row > 0 ? meshGrid[row - 1][col][1] + MESH_MARGIN : 0
+  const maxY = row < rows - 1 ? meshGrid[row + 1][col][1] - MESH_MARGIN : 1
+  return [Math.max(minX, Math.min(maxX, pt[0])), Math.max(minY, Math.min(maxY, pt[1]))]
+}
 
 export interface TransformDrawerProps {
   pageLabel: string
@@ -98,6 +121,133 @@ export default function TransformDrawer(p: TransformDrawerProps) {
   const hasFallbackWarning = Boolean(
     p.state?.candidate?.warnings?.includes('neural_fallback_deskew'),
   )
+
+  const [selectedCorner, setSelectedCorner] = useState(0)
+  const [selectedMesh, setSelectedMesh] = useState<{ row: number; col: number }>({ row: 0, col: 0 })
+  const [announcement, setAnnouncement] = useState('')
+
+  const cornerLabel = (idx: number) => t(CORNER_LABEL_KEYS[CORNER_LABELS[idx]])
+  const meshLabel = (row: number, col: number) =>
+    t('annotate.transformMeshVertex', { row: row + 1, col: col + 1 })
+
+  const announcePoint = (label: string, pt: NormPt) => {
+    setAnnouncement(
+      t('annotate.transformAnnouncePointMoved', {
+        label,
+        x: Math.round(pt[0] * 100),
+        y: Math.round(pt[1] * 100),
+      }),
+    )
+  }
+
+  const updateCorner = (index: number, nextPt: NormPt, shouldAnnounce = true) => {
+    const clamped = clampCornerPoint(nextPt)
+    p.onCorners(p.corners.map((c, idx) => (idx === index ? clamped : c)))
+    if (shouldAnnounce) announcePoint(cornerLabel(index), clamped)
+  }
+
+  const updateMeshVertex = (row: number, col: number, nextPt: NormPt, shouldAnnounce = true) => {
+    const clamped = clampMeshPoint(p.meshGrid, row, col, nextPt)
+    p.onMeshGrid(
+      p.meshGrid.map((r, ri) =>
+        ri === row ? r.map((cell, ci) => (ci === col ? clamped : cell)) : r,
+      ),
+    )
+    if (shouldAnnounce) announcePoint(meshLabel(row, col), clamped)
+  }
+
+  const handleResetPoints = () => {
+    p.onResetPoints()
+    setAnnouncement(t('annotate.transformAnnouncePointsReset'))
+  }
+
+  const pointItems: GeometryPointItem[] =
+    p.engine === 'perspective'
+      ? p.corners.map(([x, y], idx) => ({
+          id: `corner-${idx}`,
+          label: cornerLabel(idx),
+          x,
+          y,
+        }))
+      : p.engine === 'mesh'
+        ? p.meshGrid.flatMap((row, ri) =>
+            row.map(([x, y], ci) => ({
+              id: `mesh-${ri}-${ci}`,
+              label: meshLabel(ri, ci),
+              x,
+              y,
+            })),
+          )
+        : []
+
+  const selectedPointId =
+    p.engine === 'perspective'
+      ? `corner-${selectedCorner}`
+      : `mesh-${selectedMesh.row}-${selectedMesh.col}`
+
+  const handleSelectPointId = (id: string) => {
+    if (id.startsWith('corner-')) {
+      const idx = Number(id.slice('corner-'.length))
+      if (Number.isInteger(idx) && idx >= 0 && idx < p.corners.length) setSelectedCorner(idx)
+      return
+    }
+    if (id.startsWith('mesh-')) {
+      const [rowStr, colStr] = id.slice('mesh-'.length).split('-')
+      const row = Number(rowStr)
+      const col = Number(colStr)
+      if (
+        Number.isInteger(row) &&
+        Number.isInteger(col) &&
+        row >= 0 &&
+        row < p.meshGrid.length &&
+        col >= 0 &&
+        col < (p.meshGrid[row]?.length ?? 0)
+      ) {
+        setSelectedMesh({ row, col })
+      }
+    }
+  }
+
+  const handleSetPointById = (id: string, nextPt: NormPt) => {
+    if (id.startsWith('corner-')) {
+      const idx = Number(id.slice('corner-'.length))
+      if (Number.isInteger(idx) && idx >= 0 && idx < p.corners.length) {
+        updateCorner(idx, nextPt, true)
+      }
+      return
+    }
+    if (id.startsWith('mesh-')) {
+      const [rowStr, colStr] = id.slice('mesh-'.length).split('-')
+      const row = Number(rowStr)
+      const col = Number(colStr)
+      if (
+        Number.isInteger(row) &&
+        Number.isInteger(col) &&
+        row >= 0 &&
+        row < p.meshGrid.length &&
+        col >= 0 &&
+        col < (p.meshGrid[row]?.length ?? 0)
+      ) {
+        updateMeshVertex(row, col, nextPt, true)
+      }
+    }
+  }
+
+  const handleNudgePointById = (id: string, dx: number, dy: number) => {
+    if (id.startsWith('corner-')) {
+      const idx = Number(id.slice('corner-'.length))
+      const current = p.corners[idx]
+      if (current) updateCorner(idx, [current[0] + dx, current[1] + dy], true)
+      return
+    }
+    if (id.startsWith('mesh-')) {
+      const [rowStr, colStr] = id.slice('mesh-'.length).split('-')
+      const row = Number(rowStr)
+      const col = Number(colStr)
+      const current = p.meshGrid[row]?.[col]
+      if (current) updateMeshVertex(row, col, [current[0] + dx, current[1] + dy], true)
+    }
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -239,13 +389,25 @@ export default function TransformDrawer(p: TransformDrawerProps) {
             <button
               type="button"
               disabled={isBusy}
-              onClick={p.onResetPoints}
+              onClick={handleResetPoints}
               className="btn btn-sm"
             >
               {t('annotate.transformResetPoints')}
             </button>
           )}
         </div>
+
+        {/* Single-pointer & numeric point coordinate controls */}
+        {showPoints && pointItems.length > 0 && (
+          <PointGeometryControls
+            points={pointItems}
+            selectedId={selectedPointId}
+            onSelectPoint={handleSelectPointId}
+            onNudgePoint={handleNudgePointById}
+            onSetPoint={handleSetPointById}
+            disabled={isBusy}
+          />
+        )}
       </div>
 
       {/* Errors / warnings */}
@@ -285,9 +447,17 @@ export default function TransformDrawer(p: TransformDrawerProps) {
                   p.engine === 'perspective' ? 'perspective' : p.engine === 'mesh' ? 'mesh' : 'none'
                 }
                 corners={p.corners}
-                onCorners={p.onCorners}
                 meshGrid={p.meshGrid}
-                onMeshGrid={p.onMeshGrid}
+                selectedCorner={selectedCorner}
+                onSelectCorner={setSelectedCorner}
+                selectedMesh={selectedMesh}
+                onSelectMesh={setSelectedMesh}
+                onUpdateCorner={updateCorner}
+                onUpdateMeshVertex={updateMeshVertex}
+                onAnnouncePoint={announcePoint}
+                cornerLabel={cornerLabel}
+                meshLabel={meshLabel}
+                disabled={isBusy}
               />
             ) : null}
           </div>
@@ -361,28 +531,49 @@ export default function TransformDrawer(p: TransformDrawerProps) {
           </button>
         </div>
       </footer>
+
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </div>
     </aside>
   )
 }
 
-/** Original preview with optional draggable four-corner or manual mesh SVG overlay. */
+/** Original preview with optional draggable and keyboard-operable four-corner or manual mesh SVG overlay. */
 function InteractiveScanFrame({
   imageUrl,
   alt,
   mode,
   corners,
-  onCorners,
   meshGrid,
-  onMeshGrid,
+  selectedCorner,
+  onSelectCorner,
+  selectedMesh,
+  onSelectMesh,
+  onUpdateCorner,
+  onUpdateMeshVertex,
+  onAnnouncePoint,
+  cornerLabel,
+  meshLabel,
+  disabled,
 }: {
   imageUrl: string
   alt: string
   mode: 'none' | 'perspective' | 'mesh'
   corners: NormPt[]
-  onCorners: (next: NormPt[]) => void
   meshGrid: MeshGrid
-  onMeshGrid: (next: MeshGrid) => void
+  selectedCorner: number
+  onSelectCorner: (index: number) => void
+  selectedMesh: { row: number; col: number }
+  onSelectMesh: (cell: { row: number; col: number }) => void
+  onUpdateCorner: (index: number, nextPt: NormPt, shouldAnnounce?: boolean) => void
+  onUpdateMeshVertex: (row: number, col: number, nextPt: NormPt, shouldAnnounce?: boolean) => void
+  onAnnouncePoint: (label: string, pt: NormPt) => void
+  cornerLabel: (idx: number) => string
+  meshLabel: (row: number, col: number) => string
+  disabled: boolean
 }) {
+  const { t } = useI18n()
   const frameRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState<
     { kind: 'corner'; index: number } | { kind: 'mesh'; row: number; col: number } | null
@@ -397,33 +588,40 @@ function InteractiveScanFrame({
   }
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!dragging) return
+    if (!dragging || disabled) return
     const pt = pointFromEvent(e)
     if (!pt) return
     if (dragging.kind === 'corner') {
-      const next = corners.map((c, idx) => (idx === dragging.index ? pt : c))
-      onCorners(next)
+      onUpdateCorner(dragging.index, pt, false)
       return
     }
-    const { row, col } = dragging
-    const rows = meshGrid.length
-    const cols = meshGrid[0]?.length ?? 0
-    const minX = col > 0 ? meshGrid[row][col - 1][0] + MESH_MARGIN : 0
-    const maxX = col < cols - 1 ? meshGrid[row][col + 1][0] - MESH_MARGIN : 1
-    const minY = row > 0 ? meshGrid[row - 1][col][1] + MESH_MARGIN : 0
-    const maxY = row < rows - 1 ? meshGrid[row + 1][col][1] - MESH_MARGIN : 1
-    const clamped: NormPt = [
-      Math.max(minX, Math.min(maxX, pt[0])),
-      Math.max(minY, Math.min(maxY, pt[1])),
-    ]
-    onMeshGrid(
-      meshGrid.map((r, ri) =>
-        ri === row ? r.map((cell, ci) => (ci === col ? clamped : cell)) : r,
-      ),
-    )
+    onUpdateMeshVertex(dragging.row, dragging.col, pt, false)
   }
 
-  const endDrag = () => setDragging(null)
+  const endDrag = () => {
+    if (dragging) {
+      if (dragging.kind === 'corner') {
+        const pt = corners[dragging.index]
+        if (pt) onAnnouncePoint(cornerLabel(dragging.index), pt)
+      } else {
+        const pt = meshGrid[dragging.row]?.[dragging.col]
+        if (pt) onAnnouncePoint(meshLabel(dragging.row, dragging.col), pt)
+      }
+    }
+    setDragging(null)
+  }
+
+  const handleKeyDelta = (e: React.KeyboardEvent): [number, number] | null => {
+    const step = e.shiftKey ? KEY_STEP_COARSE : KEY_STEP_FINE
+    if (e.key === 'ArrowLeft') return [-step, 0]
+    if (e.key === 'ArrowRight') return [step, 0]
+    if (e.key === 'ArrowUp') return [0, -step]
+    if (e.key === 'ArrowDown') return [0, step]
+    return null
+  }
+
+  const handleButtonClass =
+    'group absolute flex h-6 w-6 min-h-[24px] min-w-[24px] -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border-0 bg-transparent p-0 active:cursor-grabbing focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-sig)] focus-visible:ring-2 focus-visible:ring-[color:var(--color-sheet)]'
 
   return (
     <div
@@ -457,26 +655,53 @@ function InteractiveScanFrame({
           </svg>
           {corners.map(([x, y], idx) => {
             const labelBelow = y < 0.14
+            const label = cornerLabel(idx)
+            const isSelected = selectedCorner === idx
             return (
-              <div
+              <button
                 key={CORNER_LABELS[idx]}
+                type="button"
+                disabled={disabled}
                 data-testid={`corner-handle-${CORNER_LABELS[idx]}`}
+                aria-label={t('annotate.transformHandleAria', {
+                  label,
+                  x: Math.round(x * 100),
+                  y: Math.round(y * 100),
+                })}
+                onFocus={() => onSelectCorner(idx)}
+                onClick={() => onSelectCorner(idx)}
                 onPointerDown={(e) => {
+                  if (disabled) return
+                  onSelectCorner(idx)
                   e.currentTarget.setPointerCapture?.(e.pointerId)
                   setDragging({ kind: 'corner', index: idx })
                 }}
+                onKeyDown={(e) => {
+                  if (disabled) return
+                  const delta = handleKeyDelta(e)
+                  if (!delta) return
+                  e.preventDefault()
+                  onSelectCorner(idx)
+                  onUpdateCorner(idx, [x + delta[0], y + delta[1]], true)
+                }}
                 style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"
+                className={handleButtonClass}
               >
-                <span className="block h-3.5 w-3.5 rounded-full border-2 border-white bg-[color:var(--color-sig)] shadow-sm" />
                 <span
+                  aria-hidden="true"
+                  className={`block h-3.5 w-3.5 rounded-full border-2 border-white bg-[color:var(--color-sig)] shadow-sm ${
+                    isSelected ? 'ring-2 ring-[color:var(--color-sig)]/50' : ''
+                  }`}
+                />
+                <span
+                  aria-hidden="true"
                   className={`mono pointer-events-none absolute left-1/2 -translate-x-1/2 rounded bg-[color:var(--color-sheet)]/90 px-1 text-2xs font-semibold leading-tight text-[color:var(--color-sig-text)] shadow-xs ${
-                    labelBelow ? 'top-4' : '-top-4'
+                    labelBelow ? 'top-6' : '-top-4'
                   }`}
                 >
                   {CORNER_LABELS[idx]}
                 </span>
-              </div>
+              </button>
             )
           })}
         </div>
@@ -512,20 +737,50 @@ function InteractiveScanFrame({
               />
             ))}
           </svg>
-          {/* Draggable grid vertices */}
+          {/* Draggable & keyboard-operable grid vertices */}
           {meshGrid.map((row, ri) =>
-            row.map(([x, y], ci) => (
-              <span
-                key={`pt-${ri}-${ci}`}
-                data-testid={`mesh-handle-${ri}-${ci}`}
-                style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
-                onPointerDown={(e) => {
-                  e.currentTarget.setPointerCapture?.(e.pointerId)
-                  setDragging({ kind: 'mesh', row: ri, col: ci })
-                }}
-                className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full border-2 border-white bg-[color:var(--color-sig)] shadow-sm active:cursor-grabbing"
-              />
-            )),
+            row.map(([x, y], ci) => {
+              const label = meshLabel(ri, ci)
+              const isSelected = selectedMesh.row === ri && selectedMesh.col === ci
+              return (
+                <button
+                  key={`pt-${ri}-${ci}`}
+                  type="button"
+                  disabled={disabled}
+                  data-testid={`mesh-handle-${ri}-${ci}`}
+                  aria-label={t('annotate.transformHandleAria', {
+                    label,
+                    x: Math.round(x * 100),
+                    y: Math.round(y * 100),
+                  })}
+                  style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
+                  onFocus={() => onSelectMesh({ row: ri, col: ci })}
+                  onClick={() => onSelectMesh({ row: ri, col: ci })}
+                  onPointerDown={(e) => {
+                    if (disabled) return
+                    onSelectMesh({ row: ri, col: ci })
+                    e.currentTarget.setPointerCapture?.(e.pointerId)
+                    setDragging({ kind: 'mesh', row: ri, col: ci })
+                  }}
+                  onKeyDown={(e) => {
+                    if (disabled) return
+                    const delta = handleKeyDelta(e)
+                    if (!delta) return
+                    e.preventDefault()
+                    onSelectMesh({ row: ri, col: ci })
+                    onUpdateMeshVertex(ri, ci, [x + delta[0], y + delta[1]], true)
+                  }}
+                  className={handleButtonClass}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`block h-3 w-3 rounded-full border-2 border-white bg-[color:var(--color-sig)] shadow-sm ${
+                      isSelected ? 'ring-2 ring-[color:var(--color-sig)]/50' : ''
+                    }`}
+                  />
+                </button>
+              )
+            }),
           )}
         </div>
       )}

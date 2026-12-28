@@ -439,6 +439,7 @@ function AnnotationStudio() {
                     selectedIds={ann.selectedIds}
                     tool={ann.tool}
                     splitAxis={ann.splitAxis}
+                    onSplitAxisChange={ann.setSplitAxis}
                     activeLabel={ann.activeLabel}
                     showFlow={showFlow}
                     colorFor={ann.colorFor}
@@ -562,6 +563,9 @@ function AnnotationStudio() {
               onDraftReject={(id) => void drafts.reject(id)}
               onMove={ann.moveBlock}
               onUpdateBlock={tables.moveBox}
+              splitAxis={ann.splitAxis}
+              onSplitAxisChange={ann.setSplitAxis}
+              onSplitBlock={(id, axis, cutCoord) => ann.splitBlock(id, axis, cutCoord) !== null}
               canvasImageSize={previewSize}
               onReorderReset={ann.reorderReset}
               colorFor={ann.colorFor}

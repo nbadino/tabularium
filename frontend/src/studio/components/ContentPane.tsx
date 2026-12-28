@@ -27,7 +27,7 @@ import {
   matchesAltShortcut,
   useVirtualKeyboard,
 } from '../../lib/virtualKeyboard'
-import type { DisplayBlock, LivePrefillOutput, PrefillDraft } from '../types'
+import type { DisplayBlock, LivePrefillOutput, PrefillDraft, SplitAxis } from '../types'
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, useDisplaySettings } from '../useDisplaySettings'
 import type { BlockTagCreateInput } from '../usePageBlocks'
 import BlockComments from './BlockComments'
@@ -638,6 +638,10 @@ interface ContentPaneProps {
   onMove?: (id: string, dir: -1 | 1) => void
   /** Geometry updates routed through `onUpdateBlock` (display coordinates). */
   onUpdateBlock?: (id: string, points: Pt[]) => void
+  /** Split orientation and split action shared with `StudioCanvas`. */
+  splitAxis?: SplitAxis
+  onSplitAxisChange?: (axis: SplitAxis) => void
+  onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
   /** Preview canvas dimensions for clamping block geometry edits. */
   canvasImageSize?: { w: number; h: number } | null
   onReorderReset?: () => void
@@ -726,6 +730,9 @@ export default function ContentPane({
   onDraftReject,
   onMove,
   onUpdateBlock,
+  splitAxis,
+  onSplitAxisChange,
+  onSplitBlock,
   canvasImageSize,
   onReorderReset,
   colorFor,
@@ -766,6 +773,7 @@ export default function ContentPane({
   const [keyboardDialogOpen, setKeyboardDialogOpen] = useState(false)
   const { keyboard, saveKeyboard } = useVirtualKeyboard(projectId)
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({})
+  const [announcement, setAnnouncement] = useState('')
 
   const isCommentsOpen = (blockId: string, count: number, isSelected: boolean) =>
     openComments[blockId] ?? (isSelected && count > 0)
@@ -1215,6 +1223,10 @@ export default function ContentPane({
                         block={block}
                         imageNatural={canvasImageSize}
                         onUpdateBlock={onUpdateBlock}
+                        onAnnounce={setAnnouncement}
+                        splitAxis={splitAxis}
+                        onSplitAxisChange={onSplitAxisChange}
+                        onSplitBlock={onSplitBlock}
                       />
                     )}
                 </RowShell>
@@ -1346,6 +1358,10 @@ export default function ContentPane({
           onClose={() => setKeyboardDialogOpen(false)}
         />
       )}
+
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </div>
     </Module>
   )
 }

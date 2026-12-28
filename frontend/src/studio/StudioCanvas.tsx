@@ -36,6 +36,7 @@ interface StudioCanvasProps {
   selectedIds?: string[]
   tool: Tool
   splitAxis?: SplitAxis
+  onSplitAxisChange?: (axis: SplitAxis) => void
   activeLabel: string
   showFlow: boolean
   colorFor: (label: string) => string
@@ -73,6 +74,7 @@ export default function StudioCanvas({
   selectedIds,
   tool,
   splitAxis = 'horizontal',
+  onSplitAxisChange,
   activeLabel,
   showFlow,
   colorFor,
@@ -129,6 +131,7 @@ export default function StudioCanvas({
   const [polyVerts, setPolyVerts] = useState<Pt[]>([])
   const [spacePan, setSpacePan] = useState(false)
   const [splitPointer, setSplitPointer] = useState<Pt | null>(null)
+  const [keyboardSplitCoord, setKeyboardSplitCoord] = useState<number | null>(null)
   const [announcement, setAnnouncement] = useState('')
 
   const announce = useCallback((message: string) => {
@@ -150,16 +153,33 @@ export default function StudioCanvas({
   )
 
   const splitPreview = (() => {
-    if (tool !== 'split' || spacePan || !splitPointer) return null
-    const target = findHoveredBlock(splitPointer)
-    if (!target || target.label === 'Table') return null
-    const cutCoord = splitAxis === 'horizontal' ? splitPointer.y : splitPointer.x
-    const segment = cutGuideSegment(target, splitAxis, cutCoord)
-    if (!segment) return null
-    const valid =
-      splitBlockGeometry(target.kind, target.points, splitAxis, cutCoord, MIN_SIZE) !== null
-    if (!valid) return null
-    return { blockId: target.id, segment, cutCoord }
+    if (tool !== 'split' || spacePan) return null
+    if (splitPointer) {
+      const target = findHoveredBlock(splitPointer)
+      if (!target || target.label === 'Table') return null
+      const cutCoord = splitAxis === 'horizontal' ? splitPointer.y : splitPointer.x
+      const segment = cutGuideSegment(target, splitAxis, cutCoord)
+      if (!segment) return null
+      const valid =
+        splitBlockGeometry(target.kind, target.points, splitAxis, cutCoord, MIN_SIZE) !== null
+      if (!valid) return null
+      return { blockId: target.id, segment, cutCoord }
+    }
+    if (keyboardSplitCoord !== null && selectedBlock && selectedBlock.label !== 'Table') {
+      const segment = cutGuideSegment(selectedBlock, splitAxis, keyboardSplitCoord)
+      if (!segment) return null
+      const valid =
+        splitBlockGeometry(
+          selectedBlock.kind,
+          selectedBlock.points,
+          splitAxis,
+          keyboardSplitCoord,
+          MIN_SIZE,
+        ) !== null
+      if (!valid) return null
+      return { blockId: selectedBlock.id, segment, cutCoord: keyboardSplitCoord }
+    }
+    return null
   })()
 
   // scene coordinates from the pointer
@@ -261,6 +281,7 @@ export default function StudioCanvas({
     }
     if (tool === 'split' && !spacePan) {
       const sp = scenePoint()
+      setKeyboardSplitCoord(null)
       setSplitPointer(sp)
     }
   }
@@ -306,9 +327,14 @@ export default function StudioCanvas({
     rectDraggingRef.current = false
     setPolyVerts([])
     setSplitPointer(null)
+    setKeyboardSplitCoord(null)
     vp.endPan()
     // Changing tool concludes the current gesture; endPan is stable.
   }, [tool]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    setKeyboardSplitCoord(null)
+  }, [selectedId, splitAxis])
 
   const finishPolygon = useCallback(() => {
     setPolyVerts((verts) => {
@@ -440,6 +466,7 @@ export default function StudioCanvas({
         setTempRect(null)
         setRectAnchor(null)
         setSplitPointer(null)
+        setKeyboardSplitCoord(null)
         rectDraggingRef.current = false
         vp.endPan()
         onSelect(null)
@@ -626,6 +653,58 @@ export default function StudioCanvas({
   const onCanvasKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (!interactive || isInteractiveTarget(e.target)) return
+      if (selectedBlock && interactionTool === 'split' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const deltaDir =
+          splitAxis === 'horizontal'
+            ? e.key === 'ArrowUp'
+              ? -1
+              : e.key === 'ArrowDown'
+                ? 1
+                : 0
+            : e.key === 'ArrowLeft'
+              ? -1
+              : e.key === 'ArrowRight'
+                ? 1
+                : 0
+        if (e.key === 'Enter' || deltaDir !== 0) {
+          e.preventDefault()
+          if (selectedBlock.label === 'Table') {
+            announce(t('canvas.announceTableSplitBlocked'))
+            return
+          }
+          const box = bboxPoints(selectedBlock.points)
+          const origin = splitAxis === 'horizontal' ? box.y : box.x
+          const span = splitAxis === 'horizontal' ? box.h : box.w
+          if (span < MIN_SIZE * 2) return
+          if (deltaDir !== 0) {
+            const step = e.shiftKey ? 20 : 4
+            const base = keyboardSplitCoord ?? origin + span / 2
+            const nextCut = clamp(
+              base + deltaDir * step,
+              origin + MIN_SIZE,
+              origin + span - MIN_SIZE,
+            )
+            setSplitPointer(null)
+            setKeyboardSplitCoord(nextCut)
+            const pct = Math.round(((nextCut - origin) / span) * 100)
+            announce(t('canvas.announceSplitGuide', { pct }))
+            return
+          }
+          if (e.key === 'Enter' && onSplitBlock) {
+            const fallbackMid = origin + span / 2
+            const activeCut =
+              keyboardSplitCoord ??
+              (splitPreview?.blockId === selectedBlock.id ? splitPreview.cutCoord : fallbackMid)
+            const cutCoord = clamp(activeCut, origin + MIN_SIZE, origin + span - MIN_SIZE)
+            if (onSplitBlock(selectedBlock.id, splitAxis, cutCoord)) {
+              setKeyboardSplitCoord(null)
+              setSplitPointer(null)
+              announce(t('canvas.announceBlockSplit'))
+            }
+          }
+          return
+        }
+      }
       if (
         selectedBlock &&
         interactionTool === 'select' &&
@@ -668,9 +747,13 @@ export default function StudioCanvas({
       imageNatural,
       interactionTool,
       interactive,
+      keyboardSplitCoord,
+      onSplitBlock,
       onUpdateBlock,
       onViewportKeyDown,
       selectedBlock,
+      splitAxis,
+      splitPreview,
       t,
     ],
   )
@@ -954,6 +1037,9 @@ export default function StudioCanvas({
               imageNatural={imageNatural}
               onUpdateBlock={onUpdateBlock}
               onAnnounce={announce}
+              splitAxis={splitAxis}
+              onSplitAxisChange={onSplitAxisChange}
+              onSplitBlock={onSplitBlock}
             />
           )}
         </div>
