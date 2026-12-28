@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 /**
  * Time window within which two changes with the same `coalesceKey` flow into a single history
@@ -58,6 +58,8 @@ const continues = <T>(
  */
 export function useHistory<T>(initial: T) {
   const [state, setState] = useState<History<T>>({ past: [], present: initial, future: [] })
+  const stateRef = useRef(state)
+  stateRef.current = state
 
   /** Returns the step's id: as long as it is `lastStep`, undo takes back exactly this change. */
   const set = useCallback((val: T | ((prev: T) => T), opts?: { coalesceKey?: string }): number => {
@@ -92,7 +94,8 @@ export function useHistory<T>(initial: T) {
   }, [])
 
   /** When what it takes back is an outside step, it is returned: the caller runs it. */
-  const undo = (): OutsideStep | undefined => {
+  const undo = useCallback((): OutsideStep | undefined => {
+    const step = stateRef.current.past[stateRef.current.past.length - 1]?.step
     setState((s) => {
       const top = s.past[s.past.length - 1]
       if (!top) return s
@@ -102,10 +105,11 @@ export function useHistory<T>(initial: T) {
         future: [top.snapshot ? { ...top, snapshot: { value: s.present } } : top, ...s.future],
       }
     })
-    return state.past[state.past.length - 1]?.step
-  }
+    return step
+  }, [])
 
-  const redo = (): OutsideStep | undefined => {
+  const redo = useCallback((): OutsideStep | undefined => {
+    const step = stateRef.current.future[0]?.step
     setState((s) => {
       const [top, ...future] = s.future
       if (!top) return s
@@ -115,8 +119,8 @@ export function useHistory<T>(initial: T) {
         future,
       }
     })
-    return state.future[0]?.step
-  }
+    return step
+  }, [])
 
   /** Rewrites every snapshot without creating a step: for changes that are not edits,
    * such as the ids the server assigns on save. Past and future need them too, or undo

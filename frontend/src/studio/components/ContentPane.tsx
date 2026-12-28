@@ -13,7 +13,7 @@
  * The rules live behind their own button.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { IconCheck, IconDown, IconKeyboard, IconMerge, IconTrash, IconUp } from '../../app/icons'
 import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { Menu, Modal, Module, Select } from '../../app/ui'
@@ -22,7 +22,7 @@ import { labelName } from '../../i18n/labelName'
 import type { Pt } from '../../lib/coords'
 import { API_BASE } from '../../lib/endpoints'
 import { useFlipList, useHeightTransition } from '../../lib/motion'
-import type { BlockTagType, LabelDef, TableGrid } from '../../lib/types'
+import type { BlockComment, BlockTag, BlockTagType, LabelDef, TableGrid } from '../../lib/types'
 import {
   insertAtTextareaCaret,
   matchesAltShortcut,
@@ -603,6 +603,284 @@ export function defaultSourceName(source: string): string {
   return /\/runs\/([^/]+)\//.exec(model)?.[1] ?? model.split('/').pop() ?? model
 }
 
+const EMPTY_TAGS: BlockTag[] = []
+const EMPTY_COMMENTS: BlockComment[] = []
+const EMPTY_DRAFTS: PrefillDraft[] = []
+
+type ActiveTextareaTarget =
+  | { el: HTMLTextAreaElement; kind: 'block'; id: string }
+  | { el: HTMLTextAreaElement; kind: 'draft'; serverId: number }
+
+interface BlockRowProps {
+  block: DisplayBlock
+  order: number
+  canMoveUp: boolean
+  canMoveDown: boolean
+  selected: boolean
+  isPrimarySelected: boolean
+  color?: string
+  labels: LabelDef[]
+  onLabel: (id: string, label: string) => void
+  onContent: (id: string, content: string) => void
+  onConfirmed: (id: string, confirmed: boolean) => void
+  onDelete: (id: string) => void
+  /** Set on the rows of a multiple selection: keyboard Delete removes all of it. */
+  onDeleteSelection?: () => void
+  onSelect: (
+    id: string | null,
+    opts?: { toggle?: boolean; range?: boolean; orderedIds?: string[] },
+  ) => void
+  orderedIds: string[]
+  canMerge: boolean
+  onMergeBlocks?: () => void
+  onMove?: (id: string, dir: -1 | 1) => void
+  onUpdateBlock?: (id: string, points: Pt[]) => void
+  splitAxis?: SplitAxis
+  onSplitAxisChange?: (axis: SplitAxis) => void
+  onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
+  onAnnounce?: (message: string) => void
+  canvasImageSize?: { w: number; h: number } | null
+  pageId?: number | null
+  pageTitle?: string
+  pageImageUrl?: string | null
+  pageImageSize?: { w: number; h: number } | null
+  projectId?: number
+  canEdit: boolean
+  onSaveTable: (serverId: number, grid: TableGrid) => Promise<string>
+  tableVersion: number
+  tableRedetect: ContentPaneProps['tableRedetect']
+  onDismissRedetect?: () => void
+  onRedetectNow?: (serverId: number) => void
+  activeFontSize: number
+  textDirection: TextDirection
+  activeTextareaRef: React.MutableRefObject<ActiveTextareaTarget | null>
+  sourceLabel?: (source: string) => string
+  commentsExpanded: boolean
+  onToggleComments: (blockId: string, current: boolean) => void
+  onCreateTag?: ContentPaneProps['onCreateTag']
+  onUpdateTag?: ContentPaneProps['onUpdateTag']
+  onDeleteTag?: ContentPaneProps['onDeleteTag']
+  onCreateComment?: ContentPaneProps['onCreateComment']
+  onToggleCommentResolved?: ContentPaneProps['onToggleCommentResolved']
+  onDeleteComment?: ContentPaneProps['onDeleteComment']
+  consensusRow?: NonNullable<ContentPaneProps['consensus']>['row']
+}
+
+const BlockRow = memo(function BlockRow({
+  block,
+  order,
+  canMoveUp,
+  canMoveDown,
+  selected,
+  isPrimarySelected,
+  color,
+  labels,
+  onLabel,
+  onContent,
+  onConfirmed,
+  onDelete,
+  onDeleteSelection,
+  onSelect,
+  orderedIds,
+  canMerge,
+  onMergeBlocks,
+  onMove,
+  onUpdateBlock,
+  splitAxis,
+  onSplitAxisChange,
+  onSplitBlock,
+  onAnnounce,
+  canvasImageSize,
+  pageId,
+  pageTitle,
+  pageImageUrl,
+  pageImageSize,
+  projectId,
+  canEdit,
+  onSaveTable,
+  tableVersion,
+  tableRedetect,
+  onDismissRedetect,
+  onRedetectNow,
+  activeFontSize,
+  textDirection,
+  activeTextareaRef,
+  sourceLabel,
+  commentsExpanded,
+  onToggleComments,
+  onCreateTag,
+  onUpdateTag,
+  onDeleteTag,
+  onCreateComment,
+  onToggleCommentResolved,
+  onDeleteComment,
+  consensusRow,
+}: BlockRowProps) {
+  const { t, tn } = useI18n()
+  const isTable = block.label === 'Table'
+  const noContent = NO_CONTENT_LABELS.has(block.label)
+  const verdict = consensusRow?.(block.id)
+  const blockTags = block.tags ?? EMPTY_TAGS
+  const blockComments = block.comments ?? EMPTY_COMMENTS
+  const openCommentCount = blockComments.filter((c) => !c.resolved).length
+  const sourceName = (source: string) => sourceLabel?.(source) ?? defaultSourceName(source)
+
+  const commentToggleBtn = onCreateComment ? (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        if (!selected) onSelect(block.id)
+        onToggleComments(block.id, commentsExpanded)
+      }}
+      aria-expanded={commentsExpanded}
+      aria-label={t('comments.toggleAria')}
+      className={
+        openCommentCount > 0
+          ? 'inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100'
+          : 'inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
+      }
+    >
+      <span aria-hidden="true">💬</span>
+      {openCommentCount > 0
+        ? tn('comments.badge', openCommentCount)
+        : blockComments.length > 0
+          ? blockComments.length
+          : ''}
+    </button>
+  ) : undefined
+
+  return (
+    <RowShell
+      id={block.id}
+      order={order}
+      label={block.label}
+      color={color}
+      labels={labels}
+      onLabel={(label) => onLabel(block.id, label)}
+      badge={
+        block.prefill && !block.confirmed
+          ? {
+              text: sourceName(block.prefill),
+              title: t('layers.prefillTitle', { source: block.prefill }),
+            }
+          : undefined
+      }
+      collapsed={block.confirmed && !selected && !isTable && !verdict?.detail}
+      chip={verdict?.chip}
+      detail={verdict?.detail}
+      headerAux={commentToggleBtn}
+      footer={
+        onCreateComment &&
+        onToggleCommentResolved &&
+        (blockComments.length > 0 || commentsExpanded) ? (
+          <BlockComments
+            comments={blockComments}
+            open={commentsExpanded}
+            onToggleOpen={() => onToggleComments(block.id, commentsExpanded)}
+            onCreateComment={(body) => onCreateComment(block.id, body)}
+            onToggleResolved={(commentId, resolved) =>
+              onToggleCommentResolved(block.id, commentId, resolved)
+            }
+            onDeleteComment={
+              onDeleteComment ? (commentId) => onDeleteComment(block.id, commentId) : undefined
+            }
+          />
+        ) : undefined
+      }
+      preview={noContent ? '' : block.content.replace(/\s+/g, ' ')}
+      previewDir={textDirection}
+      confirmed={block.confirmed}
+      onConfirmed={(v) => onConfirmed(block.id, v)}
+      onDelete={() => onDelete(block.id)}
+      onDeleteKey={onDeleteSelection}
+      deleteTitle={t('inspector.deleteBlock')}
+      selected={selected}
+      onSelect={(opts) => {
+        if (opts?.toggle || opts?.range) onSelect(block.id, { ...opts, orderedIds })
+        else onSelect(block.id)
+      }}
+      onMergeSelected={canMerge && onMergeBlocks ? onMergeBlocks : undefined}
+      onMove={onMove ? (dir) => onMove(block.id, dir) : undefined}
+      canMoveUp={canMoveUp}
+      canMoveDown={canMoveDown}
+      rowAria={t('layers.blockAria', { n: order, label: labelName(block.label) })}
+      cropUrl={block.serverId ? cropUrlFor(block.serverId, tableVersion) : null}
+      cropAlt={t('content.cropAlt', { label: labelName(block.label) })}
+      cropUnsavedHint={t('content.cropUnsaved')}
+      wide={isTable}
+    >
+      {isTable ? (
+        <>
+          {tableRedetect && tableRedetect.serverId === block.serverId && (
+            <RedetectNotice
+              state={tableRedetect.state}
+              message={tableRedetect.message}
+              onRun={() => onRedetectNow?.(tableRedetect.serverId)}
+              onDismiss={() => onDismissRedetect?.()}
+            />
+          )}
+          <TableBlockEditor
+            serverId={block.serverId}
+            projectId={projectId}
+            tableVersion={tableVersion}
+            pageId={pageId ?? null}
+            pageTitle={pageTitle}
+            pageImageUrl={pageImageUrl ?? null}
+            pageImageSize={pageImageSize ?? null}
+            onSaveTable={onSaveTable}
+            confirmed={block.confirmed}
+            onConfirmed={(v) => onConfirmed(block.id, v)}
+            canEdit={canEdit}
+          />
+        </>
+      ) : noContent ? (
+        <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('content.noContentBody')}</p>
+      ) : (
+        <TaggedTextEditor
+          value={block.content}
+          tags={blockTags}
+          vkKind="block"
+          vkId={block.id}
+          fontSize={activeFontSize}
+          dir={textDirection}
+          onChange={(next) => onContent(block.id, next)}
+          onFocus={(e) => {
+            activeTextareaRef.current = {
+              el: e.currentTarget,
+              kind: 'block',
+              id: block.id,
+            }
+            onSelect(block.id)
+          }}
+          placeholder={t('inspector.transcriptionPlaceholder')}
+          ariaLabel={t('content.blockAria', { label: labelName(block.label) })}
+          onCreateTag={onCreateTag ? (input) => onCreateTag(block.id, input) : undefined}
+          onUpdateTag={
+            onUpdateTag ? (tagId, patch) => onUpdateTag(block.id, tagId, patch) : undefined
+          }
+          onDeleteTag={onDeleteTag ? (tagId) => onDeleteTag(block.id, tagId) : undefined}
+        />
+      )}
+      {isPrimarySelected &&
+        onUpdateBlock &&
+        canvasImageSize &&
+        canvasImageSize.w > 0 &&
+        canvasImageSize.h > 0 && (
+          <BlockGeometryControls
+            block={block}
+            imageNatural={canvasImageSize}
+            onUpdateBlock={onUpdateBlock}
+            onAnnounce={onAnnounce}
+            splitAxis={splitAxis}
+            onSplitAxisChange={onSplitAxisChange}
+            onSplitBlock={onSplitBlock}
+          />
+        )}
+    </RowShell>
+  )
+})
+
 interface ContentPaneProps {
   /** Confirmed blocks and hand-drawn blocks: those that also live on the canvas. */
   blocks: DisplayBlock[]
@@ -801,7 +1079,6 @@ export default function ContentPane({
   const sourceName = (source: string) => sourceLabel?.(source) ?? defaultSourceName(source)
   // Rows that change place glide (see lib/motion.ts).
   const listRef = useRef<HTMLUListElement>(null)
-  useFlipList(listRef)
   const [rulesInlineOpen, setRulesInlineOpen] = useState(false)
   const [confirmingAllDrafts, setConfirmingAllDrafts] = useState(false)
   const [labelsOpen, setLabelsOpen] = useState(false)
@@ -814,12 +1091,12 @@ export default function ContentPane({
 
   const isCommentsOpen = (blockId: string, count: number, isSelected: boolean) =>
     openComments[blockId] ?? (isSelected && count > 0)
-  const toggleComments = (blockId: string, current: boolean) =>
-    setOpenComments((prev) => ({ ...prev, [blockId]: !current }))
+  const toggleComments = useCallback(
+    (blockId: string, current: boolean) =>
+      setOpenComments((prev) => ({ ...prev, [blockId]: !current })),
+    [],
+  )
 
-  type ActiveTextareaTarget =
-    | { el: HTMLTextAreaElement; kind: 'block'; id: string }
-    | { el: HTMLTextAreaElement; kind: 'draft'; serverId: number }
   const activeTextareaRef = useRef<ActiveTextareaTarget | null>(null)
   const latestCallbacksRef = useRef({ onContent, onDraftContent, keyboard })
   latestCallbacksRef.current = { onContent, onDraftContent, keyboard }
@@ -888,18 +1165,45 @@ export default function ContentPane({
   // The drafts already confirmed have already reappeared among the blocks after the reload from
   // the server: only those still to review stay here, otherwise the same transcription would
   // appear twice.
-  const confirmedServerIds = new Set(
-    blocks.map((b) => b.serverId).filter((x): x is number => x != null),
+  const confirmedServerIds = useMemo(
+    () => new Set(blocks.map((b) => b.serverId).filter((x): x is number => x != null)),
+    [blocks],
   )
-  const pendingDrafts = drafts.filter((d) => !confirmedServerIds.has(d.serverId))
+  const pendingDrafts = useMemo(
+    () =>
+      drafts.length === 0
+        ? EMPTY_DRAFTS
+        : drafts.filter((d) => !confirmedServerIds.has(d.serverId)),
+    [drafts, confirmedServerIds],
+  )
 
-  const sortedBlocks = [...blocks].sort(
-    (a, b) => (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
+  const sortedBlocks = useMemo(
+    () =>
+      [...blocks].sort(
+        (a, b) => (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
+      ),
+    [blocks],
   )
-  const orderedIds = sortedBlocks.map((b) => b.id)
-  const effectiveSelectedIds =
-    selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
-  const selectedSet = new Set(effectiveSelectedIds)
+  const orderedIdsRef = useRef<string[]>([])
+  const orderedIds = useMemo(() => {
+    const next = sortedBlocks.map((b) => b.id)
+    const prev = orderedIdsRef.current
+    if (prev.length === next.length && prev.every((id, i) => id === next[i])) {
+      return prev
+    }
+    orderedIdsRef.current = next
+    return next
+  }, [sortedBlocks])
+  const effectiveSelectedIds = useMemo(
+    () => (selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []),
+    [selectedId, selectedIds],
+  )
+  const selectedSet = useMemo(() => new Set(effectiveSelectedIds), [effectiveSelectedIds])
+  const flipOrderKey = useMemo(
+    () => [...orderedIds, ...pendingDrafts.map((d) => `draft-${d.serverId}`)].join('\0'),
+    [orderedIds, pendingDrafts],
+  )
+  useFlipList(listRef, flipOrderKey)
   const selectedBlocks = sortedBlocks.filter((b) => selectedSet.has(b.id))
   const isMultiSelect = selectedBlocks.length >= 2
   const bulkSelectedIds = selectedBlocks.map((b) => b.id)
@@ -915,6 +1219,13 @@ export default function ContentPane({
       label: labelName(l.name),
     })),
   ]
+  const bulkDeleteRef = useRef(() => {})
+  bulkDeleteRef.current = () => {
+    if (onDeleteBlocks) onDeleteBlocks(bulkSelectedIds)
+    else for (const id of bulkSelectedIds) onDelete(id)
+  }
+  // Stable, so that the memoised rows do not render again at every keystroke.
+  const deleteSelection = useCallback(() => bulkDeleteRef.current(), [])
 
   // Follows the selection made on the canvas: the corresponding row comes into view.
   useEffect(() => {
@@ -1142,10 +1453,7 @@ export default function ContentPane({
             )}
             <button
               type="button"
-              onClick={() => {
-                if (onDeleteBlocks) onDeleteBlocks(bulkSelectedIds)
-                else for (const id of bulkSelectedIds) onDelete(id)
-              }}
+              onClick={deleteSelection}
               aria-label={t('annotate.bulkDeleteAria', { n: bulkSelectedIds.length })}
               title={t('annotate.bulkDeleteAria', { n: bulkSelectedIds.length })}
               className="btn btn-sm text-[color:var(--color-sig-text)]"
@@ -1218,188 +1526,66 @@ export default function ContentPane({
           )}
           <ul ref={listRef} className="cascade relative flex flex-col">
             {sortedBlocks.map((block, i) => {
-              const isTable = block.label === 'Table'
-              const noContent = NO_CONTENT_LABELS.has(block.label)
-              const verdict = consensus?.row(block.id)
-              const blockTags = block.tags ?? []
-              const blockComments = block.comments ?? []
-              const openCommentCount = blockComments.filter((c) => !c.resolved).length
               const selected = selectedSet.has(block.id)
-              const commentsExpanded = isCommentsOpen(block.id, blockComments.length, selected)
-              const commentToggleBtn = onCreateComment ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (!selected) onSelect(block.id)
-                    toggleComments(block.id, commentsExpanded)
-                  }}
-                  aria-expanded={commentsExpanded}
-                  aria-label={t('comments.toggleAria')}
-                  className={
-                    openCommentCount > 0
-                      ? 'inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100'
-                      : 'inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
-                  }
-                >
-                  <span aria-hidden="true">💬</span>
-                  {openCommentCount > 0
-                    ? tn('comments.badge', openCommentCount)
-                    : blockComments.length > 0
-                      ? blockComments.length
-                      : ''}
-                </button>
-              ) : undefined
+              const commentsExpanded = isCommentsOpen(
+                block.id,
+                block.comments?.length ?? 0,
+                selected,
+              )
+              const blockTableRedetect =
+                tableRedetect && tableRedetect.serverId === block.serverId ? tableRedetect : null
               return (
-                <RowShell
+                <BlockRow
                   key={block.id}
-                  id={block.id}
+                  block={block}
                   order={i + 1}
-                  label={block.label}
-                  color={colorFor?.(block.label)}
-                  labels={labels}
-                  onLabel={(label) => onLabel(block.id, label)}
-                  badge={
-                    block.prefill && !block.confirmed
-                      ? {
-                          text: sourceName(block.prefill),
-                          title: t('layers.prefillTitle', { source: block.prefill }),
-                        }
-                      : undefined
-                  }
-                  collapsed={block.confirmed && !selected && !isTable && !verdict?.detail}
-                  chip={verdict?.chip}
-                  detail={verdict?.detail}
-                  headerAux={commentToggleBtn}
-                  footer={
-                    onCreateComment &&
-                    onToggleCommentResolved &&
-                    (blockComments.length > 0 || commentsExpanded) ? (
-                      <BlockComments
-                        comments={blockComments}
-                        open={commentsExpanded}
-                        onToggleOpen={() => toggleComments(block.id, commentsExpanded)}
-                        onCreateComment={(body) => onCreateComment(block.id, body)}
-                        onToggleResolved={(commentId, resolved) =>
-                          onToggleCommentResolved(block.id, commentId, resolved)
-                        }
-                        onDeleteComment={
-                          onDeleteComment
-                            ? (commentId) => onDeleteComment(block.id, commentId)
-                            : undefined
-                        }
-                      />
-                    ) : undefined
-                  }
-                  preview={noContent ? '' : block.content.replace(/\s+/g, ' ')}
-                  previewDir={activeTextDirection}
-                  confirmed={block.confirmed}
-                  onConfirmed={(v) => onConfirmed(block.id, v)}
-                  onDelete={() => onDelete(block.id)}
-                  onDeleteKey={() => {
-                    if (selected && isMultiSelect) {
-                      if (onDeleteBlocks) onDeleteBlocks(bulkSelectedIds)
-                      else for (const id of bulkSelectedIds) onDelete(id)
-                    } else {
-                      onDelete(block.id)
-                    }
-                  }}
-                  deleteTitle={t('inspector.deleteBlock')}
-                  selected={selected}
-                  onSelect={(opts) => {
-                    if (opts?.toggle || opts?.range) onSelect(block.id, { ...opts, orderedIds })
-                    else onSelect(block.id)
-                  }}
-                  onMergeSelected={canMerge && onMergeBlocks ? onMergeBlocks : undefined}
-                  onMove={onMove ? (dir) => onMove(block.id, dir) : undefined}
                   canMoveUp={i > 0}
                   canMoveDown={i < sortedBlocks.length - 1}
-                  rowAria={t('layers.blockAria', { n: i + 1, label: labelName(block.label) })}
-                  cropUrl={
-                    block.serverId
-                      ? cropUrlFor(block.serverId, tableVersions?.[block.serverId] ?? 0)
-                      : null
-                  }
-                  cropAlt={t('content.cropAlt', { label: labelName(block.label) })}
-                  cropUnsavedHint={t('content.cropUnsaved')}
-                  wide={isTable}
-                >
-                  {isTable ? (
-                    <>
-                      {tableRedetect && tableRedetect.serverId === block.serverId && (
-                        <RedetectNotice
-                          state={tableRedetect.state}
-                          message={tableRedetect.message}
-                          onRun={() => onRedetectNow?.(tableRedetect.serverId)}
-                          onDismiss={() => onDismissRedetect?.()}
-                        />
-                      )}
-                      <TableBlockEditor
-                        serverId={block.serverId}
-                        projectId={projectId}
-                        tableVersion={block.serverId ? (tableVersions?.[block.serverId] ?? 0) : 0}
-                        pageId={pageId ?? null}
-                        pageTitle={pageTitle}
-                        pageImageUrl={pageImageUrl ?? null}
-                        pageImageSize={pageImageSize ?? null}
-                        onSaveTable={onSaveTable}
-                        confirmed={block.confirmed}
-                        onConfirmed={(v) => onConfirmed(block.id, v)}
-                        canEdit={canEdit}
-                      />
-                    </>
-                  ) : noContent ? (
-                    <p className="text-[12px] text-[color:var(--color-ink-2)]">
-                      {t('content.noContentBody')}
-                    </p>
-                  ) : (
-                    <TaggedTextEditor
-                      value={block.content}
-                      tags={blockTags}
-                      vkKind="block"
-                      vkId={block.id}
-                      fontSize={activeFontSize}
-                      dir={activeTextDirection}
-                      onChange={(next) => onContent(block.id, next)}
-                      onFocus={(e) => {
-                        activeTextareaRef.current = {
-                          el: e.currentTarget,
-                          kind: 'block',
-                          id: block.id,
-                        }
-                        onSelect(block.id)
-                      }}
-                      placeholder={t('inspector.transcriptionPlaceholder')}
-                      ariaLabel={t('content.blockAria', { label: labelName(block.label) })}
-                      onCreateTag={
-                        onCreateTag ? (input) => onCreateTag(block.id, input) : undefined
-                      }
-                      onUpdateTag={
-                        onUpdateTag
-                          ? (tagId, patch) => onUpdateTag(block.id, tagId, patch)
-                          : undefined
-                      }
-                      onDeleteTag={
-                        onDeleteTag ? (tagId) => onDeleteTag(block.id, tagId) : undefined
-                      }
-                    />
-                  )}
-                  {selectedId === block.id &&
-                    onUpdateBlock &&
-                    canvasImageSize &&
-                    canvasImageSize.w > 0 &&
-                    canvasImageSize.h > 0 && (
-                      <BlockGeometryControls
-                        block={block}
-                        imageNatural={canvasImageSize}
-                        onUpdateBlock={onUpdateBlock}
-                        onAnnounce={setAnnouncement}
-                        splitAxis={splitAxis}
-                        onSplitAxisChange={onSplitAxisChange}
-                        onSplitBlock={onSplitBlock}
-                      />
-                    )}
-                </RowShell>
+                  selected={selected}
+                  isPrimarySelected={selectedId === block.id}
+                  color={colorFor?.(block.label)}
+                  labels={labels}
+                  onLabel={onLabel}
+                  onContent={onContent}
+                  onConfirmed={onConfirmed}
+                  onDelete={onDelete}
+                  onDeleteSelection={selected && isMultiSelect ? deleteSelection : undefined}
+                  onSelect={onSelect}
+                  orderedIds={orderedIds}
+                  canMerge={canMerge}
+                  onMergeBlocks={onMergeBlocks}
+                  onMove={onMove}
+                  onUpdateBlock={onUpdateBlock}
+                  splitAxis={selectedId === block.id ? splitAxis : undefined}
+                  onSplitAxisChange={onSplitAxisChange}
+                  onSplitBlock={onSplitBlock}
+                  onAnnounce={setAnnouncement}
+                  canvasImageSize={canvasImageSize}
+                  pageId={pageId}
+                  pageTitle={pageTitle}
+                  pageImageUrl={pageImageUrl}
+                  pageImageSize={pageImageSize}
+                  projectId={projectId}
+                  canEdit={canEdit}
+                  onSaveTable={onSaveTable}
+                  tableVersion={block.serverId ? (tableVersions?.[block.serverId] ?? 0) : 0}
+                  tableRedetect={blockTableRedetect}
+                  onDismissRedetect={onDismissRedetect}
+                  onRedetectNow={onRedetectNow}
+                  activeFontSize={activeFontSize}
+                  textDirection={activeTextDirection}
+                  activeTextareaRef={activeTextareaRef}
+                  sourceLabel={sourceLabel}
+                  commentsExpanded={commentsExpanded}
+                  onToggleComments={toggleComments}
+                  onCreateTag={onCreateTag}
+                  onUpdateTag={onUpdateTag}
+                  onDeleteTag={onDeleteTag}
+                  onCreateComment={onCreateComment}
+                  onToggleCommentResolved={onToggleCommentResolved}
+                  onDeleteComment={onDeleteComment}
+                  consensusRow={consensus?.row}
+                />
               )
             })}
 

@@ -5,7 +5,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { IconCheck, IconHistory, IconNext, IconPrev, IconRedo, IconUndo } from '../../app/icons'
 import { Modal } from '../../app/ui'
@@ -34,7 +34,7 @@ export function isTeamWork(
   return Boolean(page?.work?.assignee_id || page?.work?.reviewer_id)
 }
 
-export default function StudioHeader({
+const StudioHeader = memo(function StudioHeader({
   backTo,
   pageName,
   index,
@@ -343,4 +343,6 @@ export default function StudioHeader({
       )}
     </div>
   )
-}
+})
+
+export default StudioHeader

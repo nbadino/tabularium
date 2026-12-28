@@ -11,7 +11,7 @@
  * - `useTableGrids` the tables; `useConsensusReview` the model comparison;
  *   `usePageApproval` verifying the page; `usePanelLayout` the panes.
  */
-import { useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ErrorBoundary } from '../app/ErrorBoundary'
 import { useInference } from '../app/inference'
@@ -21,7 +21,7 @@ import { ErrorNotice } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { cleanRelPath, pageLabel } from '../lib/pageLabel'
-import type { LabelDef } from '../lib/types'
+import type { BlockTagType, LabelDef } from '../lib/types'
 import {
   DeleteToast,
   DoneToast,
@@ -46,12 +46,13 @@ import TransformDrawer from '../studio/components/TransformDrawer'
 import { isOpen, overlayRects } from '../studio/consensus'
 import { summarizePage } from '../studio/prefill'
 import StudioCanvas from '../studio/StudioCanvas'
+import type { DisplayBlock } from '../studio/types'
 import { useConsensusReview } from '../studio/useConsensusReview'
 import { useDisplaySettings } from '../studio/useDisplaySettings'
 import { useDraftActions } from '../studio/useDraftActions'
 import { statusAfterWork, useOpenPage } from '../studio/useOpenPage'
 import { usePageApproval } from '../studio/usePageApproval'
-import { usePageBlocks } from '../studio/usePageBlocks'
+import { type BlockTagCreateInput, usePageBlocks } from '../studio/usePageBlocks'
 import { usePageTransform } from '../studio/usePageTransform'
 import { CONTENT_MIN, SIDEBAR_MAX, SIDEBAR_MIN, usePanelLayout } from '../studio/usePanelLayout'
 import { usePrefill } from '../studio/usePrefill'
@@ -62,6 +63,41 @@ import { useStudioNavigation } from '../studio/useStudioNavigation'
 import { StudioShortcutsProvider } from '../studio/useStudioShortcuts'
 import { useTableGrids } from '../studio/useTableGrids'
 import { useToast } from '../studio/useToast'
+
+function samePoints(a: DisplayBlock['points'], b: DisplayBlock['points']): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].x !== b[i].x || a[i].y !== b[i].y) return false
+  }
+  return true
+}
+
+/**
+ * Keeps the previous block array reference when only text (`content`, `tags`, `comments`) changed,
+ * so `StudioCanvas` and `BlockLayer` skip reconciliation during steady-state transcription typing.
+ */
+function sameCanvasBlocks(prev: DisplayBlock[], next: DisplayBlock[]): boolean {
+  if (prev === next) return true
+  if (prev.length !== next.length) return false
+  for (let i = 0; i < prev.length; i += 1) {
+    const a = prev[i]
+    const b = next[i]
+    if (a === b) continue
+    if (
+      a.id !== b.id ||
+      a.orderIdx !== b.orderIdx ||
+      a.kind !== b.kind ||
+      a.label !== b.label ||
+      a.confirmed !== b.confirmed ||
+      a.prefill !== b.prefill ||
+      !samePoints(a.points, b.points)
+    ) {
+      return false
+    }
+  }
+  return true
+}
 
 export default function AnnotationPage() {
   return (
@@ -168,37 +204,66 @@ function AnnotationStudio() {
       labelToast.show(tn('annotate.draftsAutoConfirmedToast', count)),
     onError: setError,
   })
-  const confirmedBlockServerIds = new Set(
-    ann.blocks.map((b) => b.serverId).filter((x): x is number => x != null),
+  const hasPendingDrafts = useMemo(() => {
+    const confirmed = new Set(ann.blocks.map((b) => b.serverId))
+    return blocks.drafts.some((d) => !confirmed.has(d.serverId))
+  }, [ann.blocks, blocks.drafts])
+  const selectedDraft = useMemo(
+    () =>
+      ann.selectedId?.startsWith('draft-')
+        ? (blocks.drafts.find((d) => `draft-${d.serverId}` === ann.selectedId) ?? null)
+        : null,
+    [ann.selectedId, blocks.drafts],
   )
-  const hasPendingDrafts = blocks.drafts.some((d) => !confirmedBlockServerIds.has(d.serverId))
-  const selectedDraft = ann.selectedId?.startsWith('draft-')
-    ? (blocks.drafts.find((d) => `draft-${d.serverId}` === ann.selectedId) ?? null)
-    : null
-  const draftPreview =
-    selectedDraft?.points && selectedDraft.points.length >= 2
-      ? {
-          points: selectedDraft.points.map(([x, y]) => ({ x: x * ratio, y: y * ratio })),
-          label: selectedDraft.label,
-        }
-      : null
+  const draftPreview = useMemo(
+    () =>
+      selectedDraft?.points && selectedDraft.points.length >= 2
+        ? {
+            points: selectedDraft.points.map(([x, y]) => ({ x: x * ratio, y: y * ratio })),
+            label: selectedDraft.label,
+          }
+        : null,
+    [selectedDraft, ratio],
+  )
 
-  const deleteBlock = (id: string) => {
-    const block = ann.blocks.find((x) => x.id === id)
-    const step = ann.deleteBlock(id)
-    deleteToast.show({ label: block ? labelName(block.label) : t('layers.tab'), step })
-  }
-  const deleteBlocks = (ids: string[]) => {
-    if (ids.length === 0) return
-    if (ids.length === 1) {
-      deleteBlock(ids[0])
-      return
+  const canvasBlocksRef = useRef<DisplayBlock[]>(ann.blocks)
+  const canvasBlocks = useMemo(() => {
+    if (sameCanvasBlocks(canvasBlocksRef.current, ann.blocks)) {
+      return canvasBlocksRef.current
     }
-    const step = ann.deleteBlocks(ids)
-    if (step != null) {
-      deleteToast.show({ label: t('layers.tab'), count: ids.length, step })
-    }
-  }
+    canvasBlocksRef.current = ann.blocks
+    return ann.blocks
+  }, [ann.blocks])
+
+  const blocksRef = useRef(blocks)
+  blocksRef.current = blocks
+  const draftsRef = useRef(drafts)
+  draftsRef.current = drafts
+  const reviewRef = useRef(review)
+  reviewRef.current = review
+
+  const deleteBlock = useCallback(
+    (id: string) => {
+      const block = blocksRef.current.ann.blocks.find((x) => x.id === id)
+      const step = ann.deleteBlock(id)
+      deleteToast.show({ label: block ? labelName(block.label) : t('layers.tab'), step })
+    },
+    [ann.deleteBlock, deleteToast.show, t],
+  )
+  const deleteBlocks = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return
+      if (ids.length === 1) {
+        deleteBlock(ids[0])
+        return
+      }
+      const step = ann.deleteBlocks(ids)
+      if (step != null) {
+        deleteToast.show({ label: t('layers.tab'), count: ids.length, step })
+      }
+    },
+    [ann.deleteBlocks, deleteBlock, deleteToast.show, t],
+  )
   const onLabelCreated = (next: LabelDef[], name: string) => {
     open.setLabels(next)
     ann.setActiveLabel(name)
@@ -208,37 +273,61 @@ function AnnotationStudio() {
 
   // One way to finish a page (docs/UX_SIMPLIFICATION.md, Studio): verify it and
   // move on. An assigned page follows the review workflow, so it only moves on.
-  const currentProject = nav.projects.find((p) => p.id === projectId)
+  const currentProject = useMemo(
+    () => nav.projects.find((p) => p.id === projectId),
+    [nav.projects, projectId],
+  )
   const canEdit = currentProject?.access ? currentProject.access.can_edit : true
   const assigned = Boolean(page?.work?.assignee_id || page?.work?.reviewer_id)
-  const finish: StudioFinish | null = !page
-    ? null
-    : assigned || approval.approved
-      ? { kind: 'next', onClick: nav.openNext, disabled: !nav.next || busy }
-      : {
-          kind: nav.next ? 'verify' : 'last',
-          disabled: approval.approving || busy,
-          onClick: () =>
-            void approval.approve().then((done) => {
-              if (done) nav.openNext()
-            }),
-        }
+  const finish: StudioFinish | null = useMemo(
+    () =>
+      !page
+        ? null
+        : assigned || approval.approved
+          ? { kind: 'next', onClick: nav.openNext, disabled: !nav.next || busy }
+          : {
+              kind: nav.next ? 'verify' : 'last',
+              disabled: approval.approving || busy,
+              onClick: () => {
+                // The page after the one being approved, even if the person moves meanwhile.
+                const target = nav.next
+                void approval.approve().then((done) => {
+                  if (done && target) void nav.openPage(target.id)
+                })
+              },
+            },
+    [
+      page,
+      assigned,
+      approval.approved,
+      approval.approving,
+      approval.approve,
+      nav.openNext,
+      nav.openPage,
+      nav.next,
+      busy,
+    ],
+  )
 
   const { mode, isCompact } = layout
   const allPanes = mode === 'all'
-  const reviewScope = reviewRun
-    ? {
-        label: t('annotate.reviewRun', { id: reviewRun.id, count: pages.length }),
-        backTo: projectPath(reviewRun.project_id, `recognitions/${reviewRun.id}`),
-        backLabel: t('annotate.backToResults'),
-      }
-    : open.queued && projectId !== ''
-      ? {
-          label: tn('reviewQueue.scope', pages.length),
-          backTo: projectPath(projectId, 'review'),
-          backLabel: t('reviewQueue.back'),
-        }
-      : null
+  const reviewScope = useMemo(
+    () =>
+      reviewRun
+        ? {
+            label: t('annotate.reviewRun', { id: reviewRun.id, count: pages.length }),
+            backTo: projectPath(reviewRun.project_id, `recognitions/${reviewRun.id}`),
+            backLabel: t('annotate.backToResults'),
+          }
+        : open.queued && projectId !== ''
+          ? {
+              label: tn('reviewQueue.scope', pages.length),
+              backTo: projectPath(projectId, 'review'),
+              backLabel: t('reviewQueue.back'),
+            }
+          : null,
+    [reviewRun, pages.length, open.queued, projectId, t],
+  )
   const proposed =
     projectId === ''
       ? undefined
@@ -248,6 +337,224 @@ function AnnotationStudio() {
           ? (nextTask.rel_path ?? pages.find((p) => p.id === nextTask.id)?.rel_path ?? '')
           : undefined
 
+  const onPrevPage = useCallback(() => nav.step(-1), [nav.step])
+  const onNextPage = useCallback(() => nav.step(1), [nav.step])
+  const onToggleHistory = useCallback(() => setHistoryOpen((v) => !v), [])
+  const headerUndo = useMemo(
+    () => ({
+      canUndo: ann.canUndo,
+      canRedo: ann.canRedo,
+      onUndo: ann.undo,
+      onRedo: ann.redo,
+      disabled: busy,
+    }),
+    [ann.canUndo, ann.canRedo, ann.undo, ann.redo, busy],
+  )
+  const headerHistory = useMemo(
+    () => ({
+      open: historyOpen,
+      onToggle: onToggleHistory,
+      disabled: !page || busy,
+    }),
+    [historyOpen, onToggleHistory, page, busy],
+  )
+  const isTeam = Boolean(page && isTeamWork(currentProject, page))
+  const teamRevision = ann.getRevision()
+  const teamWorkControl = useMemo(
+    () =>
+      isTeam && page ? (
+        <PageWorkControl
+          key={page.id}
+          page={page}
+          revision={teamRevision}
+          disabled={busy}
+          beforeAction={async () => {
+            await blocksRef.current.flush()
+            return blocksRef.current.ann.getRevision()
+          }}
+          onReview={() => layout.setMode('all')}
+          onChanged={(work, mutated) =>
+            open.patchPage(work.page_id, {
+              work,
+              status: statusAfterWork(page.status, work, mutated),
+            })
+          }
+        />
+      ) : null,
+    [isTeam, page, teamRevision, busy, layout.setMode, open.patchPage],
+  )
+
+  const onMergeBlocks = useCallback(() => {
+    ann.mergeBlocks()
+  }, [ann.mergeBlocks])
+  const onTransform = useCallback(
+    () => (transform.open ? transform.closeDrawer() : transform.openDrawer()),
+    [transform.open, transform.closeDrawer, transform.openDrawer],
+  )
+  const onPrefillOpen = useCallback(() => prefill.setDialogOpen(true), [prefill.setDialogOpen])
+  const onConsensusToggle = useCallback(() => review.setOn((on) => !on), [review.setOn])
+  const onShowFlowToggle = useCallback(() => setShowFlow((on) => !on), [])
+  const onNewLabelOpen = useCallback(() => setNewLabelOpen(true), [])
+  const onSaveNow = useCallback(() => {
+    void ann.saveNow()
+  }, [ann.saveNow])
+  const onClearPage = useCallback(() => {
+    void prefill.clearPage()
+  }, [prefill.clearPage])
+  const onResetViewing = useCallback(() => display.resetViewing(true), [display.resetViewing])
+  const toolbarDisplay = useMemo(
+    () => ({
+      settings: display.settings,
+      onChange: display.update,
+      onReset: onResetViewing,
+    }),
+    [display.settings, display.update, onResetViewing],
+  )
+
+  const onCanvasSelect = useCallback(
+    (id: string | null, opts?: { toggle?: boolean; range?: boolean }) => {
+      ann.selectBlock(id, opts)
+      if (id && !opts?.toggle && !opts?.range) reviewRef.current.selectFromBlock(id)
+    },
+    [ann.selectBlock],
+  )
+  const onMoveBlocks = useCallback(
+    (ids: string[], dx: number, dy: number) => {
+      tables.moveBoxes(ids, dx, dy, previewSize)
+    },
+    [tables.moveBoxes, previewSize],
+  )
+  const onSplitBlock = useCallback(
+    (id: string, axis: 'horizontal' | 'vertical', cutCoord: number) =>
+      ann.splitBlock(id, axis, cutCoord) !== null,
+    [ann.splitBlock],
+  )
+  const onToggleOverlays = useCallback(
+    () => display.update({ showOverlays: !display.settings.showOverlays }),
+    [display.update, display.settings.showOverlays],
+  )
+  const canvasOverlay = useMemo(
+    () =>
+      review.on && review.consensus
+        ? {
+            rects: overlayRects(review.consensus, review.view, ratio, {
+              resolved: review.resolved,
+              covered: new Set(
+                review.clusters
+                  .filter((c) => review.mineOf(c.id).some((item) => item.kind === 'block'))
+                  .map((c) => c.id),
+              ),
+              tagOf: (cluster) =>
+                review.resolved.has(cluster.id)
+                  ? '✓'
+                  : isOpen(cluster, review.resolved) || cluster.id === review.selected
+                    ? verdictTag(cluster, review.consensus!, t)
+                    : '',
+            }),
+            selected: review.selected,
+            onSelect: review.select,
+          }
+        : undefined,
+    [
+      review.on,
+      review.consensus,
+      review.view,
+      ratio,
+      review.resolved,
+      review.clusters,
+      review.on ? review.mineOf : null,
+      review.selected,
+      review.on ? review.select : null,
+      t,
+    ],
+  )
+
+  const pageWidth = page?.width
+  const pageHeight = page?.height
+  const pageImageSize = useMemo(
+    () => (pageWidth != null && pageHeight != null ? { w: pageWidth, h: pageHeight } : null),
+    [pageWidth, pageHeight],
+  )
+  const consensusPane = useMemo(
+    () => consensusContent(review),
+    [
+      review.on,
+      review.consensus,
+      review.loading,
+      review.view,
+      review.clusters,
+      review.resolved,
+      review.decisions,
+      review.selected,
+      review.on ? review.mineOf : null,
+    ],
+  )
+  const onFontSizeChange = useCallback(
+    (fontSize: number) => display.update({ fontSize }),
+    [display.update],
+  )
+  const onDraftLabel = useCallback((id: number, label: string) => {
+    void draftsRef.current.setLabel(id, label)
+  }, [])
+  const onDraftReject = useCallback((id: number) => {
+    void draftsRef.current.reject(id)
+  }, [])
+  const onCreateTag = useCallback((blockId: string, input: BlockTagCreateInput) => {
+    const cur = blocksRef.current
+    const b = cur.ann.blocks.find((x) => x.id === blockId)
+    return cur.createTag({ serverId: b?.serverId ?? null, clientId: blockId }, input)
+  }, [])
+  const onUpdateTag = useCallback(
+    (
+      blockId: string,
+      tagId: number,
+      patch: { tag_type?: BlockTagType; attrs?: Record<string, string> },
+    ) => {
+      const cur = blocksRef.current
+      const b = cur.ann.blocks.find((x) => x.id === blockId)
+      return cur.updateTag({ serverId: b?.serverId ?? null, clientId: blockId }, tagId, patch)
+    },
+    [],
+  )
+  const onDeleteTag = useCallback((blockId: string, tagId: number) => {
+    const cur = blocksRef.current
+    const b = cur.ann.blocks.find((x) => x.id === blockId)
+    return cur.deleteTag({ serverId: b?.serverId ?? null, clientId: blockId }, tagId)
+  }, [])
+  const onCreateComment = useCallback((blockId: string, body: string) => {
+    const cur = blocksRef.current
+    const b = cur.ann.blocks.find((x) => x.id === blockId)
+    return cur.createComment({ serverId: b?.serverId ?? null, clientId: blockId }, body)
+  }, [])
+  const onToggleCommentResolved = useCallback(
+    (blockId: string, commentId: number, resolved: boolean) => {
+      const cur = blocksRef.current
+      const b = cur.ann.blocks.find((x) => x.id === blockId)
+      return cur.toggleCommentResolved(
+        { serverId: b?.serverId ?? null, clientId: blockId },
+        commentId,
+        resolved,
+      )
+    },
+    [],
+  )
+  const onDeleteComment = useCallback((blockId: string, commentId: number) => {
+    const cur = blocksRef.current
+    const b = cur.ann.blocks.find((x) => x.id === blockId)
+    return cur.deleteComment({ serverId: b?.serverId ?? null, clientId: blockId }, commentId)
+  }, [])
+  const sourceLabel = useCallback(
+    (source: string) => {
+      // The saved model's name when the comparison knows it, else what the source says.
+      const model = source.split(':')[1]
+      return (
+        review.consensus?.models.find((m) => m.model_name === model)?.name ??
+        defaultSourceName(source)
+      )
+    },
+    [review.consensus],
+  )
+
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <StudioHeader
@@ -256,48 +563,16 @@ function AnnotationStudio() {
         index={nav.index}
         total={pages.length}
         finish={finish}
-        onPrev={() => nav.step(-1)}
-        onNext={() => nav.step(1)}
+        onPrev={onPrevPage}
+        onNext={onNextPage}
         sidebarOpen={layout.sidebarShown}
         mode={mode}
         onMode={layout.setMode}
-        undo={{
-          canUndo: ann.canUndo,
-          canRedo: ann.canRedo,
-          onUndo: ann.undo,
-          onRedo: ann.redo,
-          disabled: busy,
-        }}
-        history={{
-          open: historyOpen,
-          onToggle: () => setHistoryOpen((v) => !v),
-          disabled: !page || busy,
-        }}
+        undo={headerUndo}
+        history={headerHistory}
         onToggleSidebar={layout.toggleSidebar}
       >
-        {page &&
-          isTeamWork(
-            nav.projects.find((p) => p.id === projectId),
-            page,
-          ) && (
-            <PageWorkControl
-              key={page.id}
-              page={page}
-              revision={ann.getRevision()}
-              disabled={busy}
-              beforeAction={async () => {
-                await blocks.flush()
-                return ann.getRevision()
-              }}
-              onReview={() => layout.setMode('all')}
-              onChanged={(work, mutated) =>
-                open.patchPage(work.page_id, {
-                  work,
-                  status: statusAfterWork(page.status, work, mutated),
-                })
-              }
-            />
-          )}
+        {teamWorkControl}
       </StudioHeader>
       {error != null && (
         <div className="shrink-0 px-3 py-2">
@@ -367,9 +642,7 @@ function AnnotationStudio() {
             selectedCount={ann.selectedIds.length}
             canMerge={ann.canMerge}
             selectionHasTable={ann.selectionHasTable}
-            onMerge={() => {
-              ann.mergeBlocks()
-            }}
+            onMerge={onMergeBlocks}
             labels={labels}
             activeLabel={ann.activeLabel}
             onActiveLabel={ann.setActiveLabel}
@@ -377,22 +650,18 @@ function AnnotationStudio() {
             navBusy={navBusy}
             prefillBusy={prefillBusy}
             transformOpen={transform.open}
-            onTransform={() => (transform.open ? transform.closeDrawer() : transform.openDrawer())}
-            onPrefill={() => prefill.setDialogOpen(true)}
+            onTransform={onTransform}
+            onPrefill={onPrefillOpen}
             onStopPrefill={prefill.stop}
             consensusOn={review.on}
-            onConsensus={() => review.setOn((on) => !on)}
+            onConsensus={onConsensusToggle}
             showFlow={showFlow}
-            onShowFlow={() => setShowFlow((on) => !on)}
-            onNewLabel={() => setNewLabelOpen(true)}
-            onSave={() => void ann.saveNow()}
+            onShowFlow={onShowFlowToggle}
+            onNewLabel={onNewLabelOpen}
+            onSave={onSaveNow}
             canClear={blocks.drafts.length + ann.blocks.length > 0}
-            onClear={() => void prefill.clearPage()}
-            display={{
-              settings: display.settings,
-              onChange: display.update,
-              onReset: () => display.resetViewing(true),
-            }}
+            onClear={onClearPage}
+            display={toolbarDisplay}
           />
           <div className="relative min-h-0 flex-1">
             {navBusy && (
@@ -450,7 +719,7 @@ function AnnotationStudio() {
                     interactive={!busy && mode !== 'transcription' && !transform.open}
                     imageUrl={previewUrl}
                     imageNatural={previewSize}
-                    blocks={ann.blocks}
+                    blocks={canvasBlocks}
                     selectedId={ann.selectedId}
                     selectedIds={ann.selectedIds}
                     tool={ann.tool}
@@ -460,62 +729,23 @@ function AnnotationStudio() {
                     activeLabel={ann.activeLabel}
                     showFlow={showFlow}
                     colorFor={ann.colorFor}
-                    onSelect={(id, opts) => {
-                      ann.selectBlock(id, opts)
-                      if (id && !opts?.toggle && !opts?.range) review.selectFromBlock(id)
-                    }}
+                    onSelect={onCanvasSelect}
                     onAddBlock={ann.addBlock}
                     onUpdateBlock={tables.moveBox}
-                    onMoveBlocks={(ids, dx, dy) => {
-                      tables.moveBoxes(ids, dx, dy, previewSize)
-                    }}
+                    onMoveBlocks={onMoveBlocks}
                     onDeleteBlock={deleteBlock}
+                    onSplitBlock={onSplitBlock}
                     onDeleteBlocks={deleteBlocks}
-                    onBulkLabel={(ids, label) => {
-                      ann.setBlocksLabel(ids, label)
-                    }}
-                    onBulkConfirmed={(ids, confirmed) => {
-                      ann.setBlocksConfirmed(ids, confirmed)
-                    }}
-                    onSplitBlock={(id, axis, cutCoord) =>
-                      ann.splitBlock(id, axis, cutCoord) !== null
-                    }
+                    onBulkLabel={ann.setBlocksLabel}
+                    onBulkConfirmed={ann.setBlocksConfirmed}
                     canMerge={ann.canMerge}
-                    onMergeBlocks={() => {
-                      ann.mergeBlocks()
-                    }}
+                    onMergeBlocks={onMergeBlocks}
                     scanFilter={display.filter}
                     showOverlays={display.settings.showOverlays}
                     overlayOpacity={display.settings.overlayOpacity}
-                    onToggleOverlays={() =>
-                      display.update({ showOverlays: !display.settings.showOverlays })
-                    }
+                    onToggleOverlays={onToggleOverlays}
                     draftPreview={draftPreview}
-                    overlay={
-                      review.on && review.consensus
-                        ? {
-                            rects: overlayRects(review.consensus, review.view, ratio, {
-                              resolved: review.resolved,
-                              covered: new Set(
-                                review.clusters
-                                  .filter((c) =>
-                                    review.mineOf(c.id).some((item) => item.kind === 'block'),
-                                  )
-                                  .map((c) => c.id),
-                              ),
-                              tagOf: (cluster) =>
-                                review.resolved.has(cluster.id)
-                                  ? '✓'
-                                  : isOpen(cluster, review.resolved) ||
-                                      cluster.id === review.selected
-                                    ? verdictTag(cluster, review.consensus!, t)
-                                    : '',
-                            }),
-                            selected: review.selected,
-                            onSelect: review.select,
-                          }
-                        : undefined
-                    }
+                    overlay={canvasOverlay}
                   />
                 </ErrorBoundary>
               </div>
@@ -562,25 +792,19 @@ function AnnotationStudio() {
                   : undefined
               }
               pageImageUrl={previewUrl}
-              pageImageSize={page ? { w: page.width, h: page.height } : null}
+              pageImageSize={pageImageSize}
               labels={labels}
               selectedId={ann.selectedId}
               selectedIds={ann.selectedIds}
               onSelect={ann.selectBlock}
               canMerge={ann.canMerge}
               selectionHasTable={ann.selectionHasTable}
-              onMergeBlocks={() => {
-                ann.mergeBlocks()
-              }}
+              onMergeBlocks={onMergeBlocks}
               onContent={ann.setBlockContent}
               onLabel={ann.setBlockLabel}
-              onBulkLabel={(ids, label) => {
-                ann.setBlocksLabel(ids, label)
-              }}
+              onBulkLabel={ann.setBlocksLabel}
               onConfirmed={ann.setBlockConfirmed}
-              onBulkConfirmed={(ids, confirmed) => {
-                ann.setBlocksConfirmed(ids, confirmed)
-              }}
+              onBulkConfirmed={ann.setBlocksConfirmed}
               onDelete={deleteBlock}
               onDeleteBlocks={deleteBlocks}
               onSaveTable={tables.save}
@@ -589,17 +813,17 @@ function AnnotationStudio() {
               onDismissRedetect={tables.dismissRedetect}
               onRedetectNow={tables.redetectNow}
               onDraftContent={drafts.setContent}
-              onDraftLabel={(id, label) => void drafts.setLabel(id, label)}
+              onDraftLabel={onDraftLabel}
               onDraftGrid={drafts.setGrid}
               onSaveDraftGrid={drafts.saveGrid}
               onDraftConfirmed={drafts.setConfirmed}
               onConfirmAllDrafts={drafts.confirmAllDrafts}
-              onDraftReject={(id) => void drafts.reject(id)}
+              onDraftReject={onDraftReject}
               onMove={ann.moveBlock}
               onUpdateBlock={tables.moveBox}
               splitAxis={ann.splitAxis}
               onSplitAxisChange={ann.setSplitAxis}
-              onSplitBlock={(id, axis, cutCoord) => ann.splitBlock(id, axis, cutCoord) !== null}
+              onSplitBlock={onSplitBlock}
               canvasImageSize={previewSize}
               onReorderReset={ann.reorderReset}
               colorFor={ann.colorFor}
@@ -608,55 +832,16 @@ function AnnotationStudio() {
               activeAdapterId={inf.adapterId}
               onLabelsSaved={open.setLabels}
               working={prefill.working}
-              consensus={consensusContent(review)}
+              consensus={consensusPane}
               fontSize={display.settings.fontSize}
-              onFontSizeChange={(fontSize) => display.update({ fontSize })}
-              onCreateTag={(blockId, input) => {
-                const b = ann.blocks.find((x) => x.id === blockId)
-                return blocks.createTag({ serverId: b?.serverId ?? null, clientId: blockId }, input)
-              }}
-              onUpdateTag={(blockId, tagId, patch) => {
-                const b = ann.blocks.find((x) => x.id === blockId)
-                return blocks.updateTag(
-                  { serverId: b?.serverId ?? null, clientId: blockId },
-                  tagId,
-                  patch,
-                )
-              }}
-              onDeleteTag={(blockId, tagId) => {
-                const b = ann.blocks.find((x) => x.id === blockId)
-                return blocks.deleteTag({ serverId: b?.serverId ?? null, clientId: blockId }, tagId)
-              }}
-              onCreateComment={(blockId, body) => {
-                const b = ann.blocks.find((x) => x.id === blockId)
-                return blocks.createComment(
-                  { serverId: b?.serverId ?? null, clientId: blockId },
-                  body,
-                )
-              }}
-              onToggleCommentResolved={(blockId, commentId, resolved) => {
-                const b = ann.blocks.find((x) => x.id === blockId)
-                return blocks.toggleCommentResolved(
-                  { serverId: b?.serverId ?? null, clientId: blockId },
-                  commentId,
-                  resolved,
-                )
-              }}
-              onDeleteComment={(blockId, commentId) => {
-                const b = ann.blocks.find((x) => x.id === blockId)
-                return blocks.deleteComment(
-                  { serverId: b?.serverId ?? null, clientId: blockId },
-                  commentId,
-                )
-              }}
-              sourceLabel={(source) => {
-                // The saved model's name when the comparison knows it, else what the source says.
-                const model = source.split(':')[1]
-                return (
-                  review.consensus?.models.find((m) => m.model_name === model)?.name ??
-                  defaultSourceName(source)
-                )
-              }}
+              onFontSizeChange={onFontSizeChange}
+              onCreateTag={onCreateTag}
+              onUpdateTag={onUpdateTag}
+              onDeleteTag={onDeleteTag}
+              onCreateComment={onCreateComment}
+              onToggleCommentResolved={onToggleCommentResolved}
+              onDeleteComment={onDeleteComment}
+              sourceLabel={sourceLabel}
             />
           </fieldset>
         </section>

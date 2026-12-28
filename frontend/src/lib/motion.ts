@@ -20,8 +20,8 @@ export function prefersReducedMotion(): boolean {
 
 /**
  * When `shape` changes (a row that closes into a single line and vice versa) the element slides
- * from the old height to the new one. The height is noted at every render, so the "old" one is
- * what was really visible an instant before.
+ * from the old height to the new one. The height is noted only when `shape` changes, not at every
+ * render: text typed in between is not counted in the "old" height.
  */
 export function useHeightTransition(ref: RefObject<HTMLElement | null>, shape: unknown): void {
   const height = useRef<number | null>(null)
@@ -45,7 +45,7 @@ export function useHeightTransition(ref: RefObject<HTMLElement | null>, shape: u
     }
     anim.onfinish = done
     anim.oncancel = done
-  })
+  }, [ref, shape])
 }
 
 /**
@@ -55,7 +55,7 @@ export function useHeightTransition(ref: RefObject<HTMLElement | null>, shape: u
  * (`relative`): `offsetTop` is thus measured from the list and not from what is above it — the
  * model's stream, which by growing would make every row "move" at every token.
  */
-export function useFlipList(ref: RefObject<HTMLElement | null>): void {
+export function useFlipList(ref: RefObject<HTMLElement | null>, orderKey: string): void {
   const tops = useRef(new Map<string, number>())
   useLayoutEffect(() => {
     const list = ref.current
@@ -74,5 +74,5 @@ export function useFlipList(ref: RefObject<HTMLElement | null>): void {
         })
     })
     tops.current = next
-  })
+  }, [ref, orderKey])
 }

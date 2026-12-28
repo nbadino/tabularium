@@ -6,7 +6,7 @@
  * review, not boxes on the image. The one exception is tables, whose region must be corrected on
  * the image (see `mapCanvasBlocks`).
  */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirm } from '../app/confirm'
 import { tn, useI18n } from '../i18n'
 import { apiDelete } from '../lib/api'
@@ -234,16 +234,22 @@ export function usePrefill({
     }
   }
 
+  const clearPageRef = useRef(clearPage)
+  clearPageRef.current = clearPage
+  const stableClearPage = useCallback(() => clearPageRef.current(), [])
+  const stop = useCallback(() => abortRef.current?.abort(), [])
+  const dismissNotice = useCallback(() => setNotice(null), [])
+
   return {
     dialogOpen,
     setDialogOpen,
     run,
-    stop: () => abortRef.current?.abort(),
-    clearPage,
+    stop,
+    clearPage: stableClearPage,
     liveOutput,
     setLiveOutput,
     notice,
-    dismissNotice: () => setNotice(null),
+    dismissNotice,
     /** What the panel says while the model writes; null when it does not. */
     working:
       busy && progress

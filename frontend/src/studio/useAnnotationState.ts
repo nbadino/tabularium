@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '../i18n'
 import { ApiError, apiGet, apiPut } from '../lib/api'
 import { bboxPoints, toPage } from '../lib/coords'
@@ -245,6 +245,26 @@ export function useAnnotationState(
   keyboardEnabled = true,
 ): UseAnnotationStateReturn {
   const hist = useHistory<DisplayBlock[]>([])
+  const {
+    present: blocks,
+    set: histSet,
+    push: histPush,
+    mapAll: histMapAll,
+    dropSteps: histDropSteps,
+    undo: histUndo,
+    redo: histRedo,
+    reset: histReset,
+    clear: histClear,
+    lastStep,
+    canUndo,
+    canRedo,
+  } = hist
+  const blocksRef = useRef(blocks)
+  blocksRef.current = blocks
+  const canUndoRef = useRef(canUndo)
+  canUndoRef.current = canUndo
+  const canRedoRef = useRef(canRedo)
+  canRedoRef.current = canRedo
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const setSelectedId = useCallback((id: string | null) => {
     setSelectedIds(id ? [id] : [])
@@ -328,29 +348,33 @@ export function useAnnotationState(
   // A draft's step writes to the server by itself. Until it is done nothing else is undone: it may
   // read the page again, which would overwrite what was undone in the meantime.
   const stepRunning = useRef(false)
-  const travel = (direction: 'undo' | 'redo') => {
-    if (stepRunning.current || !(direction === 'undo' ? hist.canUndo : hist.canRedo)) return
-    const step = hist[direction]()
-    if (!step) {
-      markDirty()
-      return
-    }
-    stepRunning.current = true
-    void step[direction]().finally(() => {
-      stepRunning.current = false
-    })
-  }
-  const undo = () => travel('undo')
-  const redo = () => travel('redo')
+  const travel = useCallback(
+    (direction: 'undo' | 'redo') => {
+      if (stepRunning.current || !(direction === 'undo' ? canUndoRef.current : canRedoRef.current))
+        return
+      const step = direction === 'undo' ? histUndo() : histRedo()
+      if (!step) {
+        markDirty()
+        return
+      }
+      stepRunning.current = true
+      void step[direction]().finally(() => {
+        stepRunning.current = false
+      })
+    },
+    [histUndo, histRedo, markDirty],
+  )
+  const undo = useCallback(() => travel('undo'), [travel])
+  const redo = useCallback(() => travel('redo'), [travel])
 
   const reset = useCallback(
     (
-      blocks: DisplayBlock[] = [],
+      nextBlocks: DisplayBlock[] = [],
       annotationRevision = page?.annotation_revision ?? 0,
       keepSteps?: (serverId: number) => boolean,
     ) => {
-      hist.reset(blocks, keepSteps)
-      savedRef.current = byServerId(blocks)
+      histReset(nextBlocks, keepSteps)
+      savedRef.current = byServerId(nextBlocks)
       deletedGridsRef.current.clear()
       deletedRef.current.clear()
       conflictRef.current = false
@@ -359,7 +383,7 @@ export function useAnnotationState(
       clearDirty()
       setSave({ state: 'idle' })
     },
-    [hist, clearDirty, page?.annotation_revision],
+    [histReset, clearDirty, page?.annotation_revision, setSelectedId],
   )
 
   const syncRevision = useCallback((annotationRevision: number | undefined) => {
@@ -375,23 +399,23 @@ export function useAnnotationState(
    */
   const adoptRemote = useCallback(
     (
-      blocks: DisplayBlock[],
+      nextBlocks: DisplayBlock[],
       annotationRevision?: number,
       keepSteps?: (serverId: number) => boolean,
     ) => {
-      hist.reset(blocks, keepSteps)
-      savedRef.current = byServerId(blocks)
+      histReset(nextBlocks, keepSteps)
+      savedRef.current = byServerId(nextBlocks)
       deletedGridsRef.current.clear()
       deletedRef.current.clear()
       conflictRef.current = false
       if (typeof annotationRevision === 'number') {
         annotationRevisionRef.current = annotationRevision
       }
-      setSelectedIds((cur) => cur.filter((id) => blocks.some((b) => b.id === id)))
+      setSelectedIds((cur) => cur.filter((id) => nextBlocks.some((b) => b.id === id)))
       clearDirty()
       setSave({ state: 'idle' })
     },
-    [hist, clearDirty],
+    [histReset, clearDirty],
   )
 
   const getRevision = useCallback(() => annotationRevisionRef.current, [])
@@ -401,7 +425,7 @@ export function useAnnotationState(
     (input: { kind: 'rect' | 'polygon'; points: { x: number; y: number }[]; label: string }) => {
       markDirty()
       const id = nextId()
-      hist.set((prev) => {
+      histSet((prev) => {
         const nextOrder = prev.reduce((max, b) => Math.max(max, b.orderIdx ?? 0), 0) + 1
         const block: DisplayBlock = {
           id,
@@ -417,15 +441,15 @@ export function useAnnotationState(
       })
       setSelectedId(id)
     },
-    [hist, markDirty],
+    [histSet, markDirty, setSelectedId],
   )
 
   const updateBlockPoints = useCallback(
     (id: string, points: { x: number; y: number }[]) => {
       markDirty()
-      hist.set((prev) => prev.map((b) => (b.id === id ? { ...b, points } : b)))
+      histSet((prev) => prev.map((b) => (b.id === id ? { ...b, points } : b)))
     },
-    [hist],
+    [histSet, markDirty],
   )
 
   /**
@@ -436,30 +460,30 @@ export function useAnnotationState(
   const insertServerBlock = useCallback(
     (block: DisplayBlock) => {
       markDirty()
-      hist.set((prev) => [...prev, block])
+      histSet((prev) => [...prev, block])
     },
-    [hist],
+    [histSet, markDirty],
   )
 
   const setBlockLabel = useCallback(
     (id: string, label: string) => {
       markDirty()
-      hist.set((prev) => prev.map((b) => (b.id === id ? { ...b, label } : b)))
+      histSet((prev) => prev.map((b) => (b.id === id ? { ...b, label } : b)))
     },
-    [hist, markDirty],
+    [histSet, markDirty],
   )
 
   const setBlocksLabel = useCallback(
     (ids: string[], label: string): number => {
       const targetIds = new Set(ids)
-      const matching = hist.present.filter((b) => targetIds.has(b.id))
+      const matching = blocksRef.current.filter((b) => targetIds.has(b.id))
       if (matching.length === 0) return 0
       if (matching.every((b) => b.label === label)) return 0
       markDirty()
-      hist.set((prev) => prev.map((b) => (targetIds.has(b.id) ? { ...b, label } : b)))
+      histSet((prev) => prev.map((b) => (targetIds.has(b.id) ? { ...b, label } : b)))
       return matching.length
     },
-    [hist, markDirty],
+    [histSet, markDirty],
   )
 
   const setBlockContent = useCallback(
@@ -467,7 +491,7 @@ export function useAnnotationState(
       markDirty()
       // Typing is a single gesture: keystrokes close together in the same cell do not generate an
       // undo step per letter.
-      hist.set(
+      histSet(
         (prev) =>
           prev.map((b) =>
             b.id === id
@@ -483,28 +507,28 @@ export function useAnnotationState(
         },
       )
     },
-    [hist],
+    [histSet, markDirty],
   )
 
   const setBlockConfirmed = useCallback(
     (id: string, confirmed: boolean) => {
       markDirty()
-      hist.set((prev) => prev.map((b) => (b.id === id ? { ...b, confirmed } : b)))
+      histSet((prev) => prev.map((b) => (b.id === id ? { ...b, confirmed } : b)))
     },
-    [hist, markDirty],
+    [histSet, markDirty],
   )
 
   const setBlocksConfirmed = useCallback(
     (ids: string[], confirmed: boolean): number => {
       const targetIds = new Set(ids)
-      const matching = hist.present.filter((b) => targetIds.has(b.id))
+      const matching = blocksRef.current.filter((b) => targetIds.has(b.id))
       if (matching.length === 0) return 0
       if (matching.every((b) => b.confirmed === confirmed)) return 0
       markDirty()
-      hist.set((prev) => prev.map((b) => (targetIds.has(b.id) ? { ...b, confirmed } : b)))
+      histSet((prev) => prev.map((b) => (targetIds.has(b.id) ? { ...b, confirmed } : b)))
       return matching.length
     },
-    [hist, markDirty],
+    [histSet, markDirty],
   )
 
   const translateBlocks = useCallback(
@@ -515,11 +539,11 @@ export function useAnnotationState(
       bounds?: { w: number; h: number },
     ): { dx: number; dy: number; movedIds: string[] } | null => {
       const targetIds = new Set(ids)
-      const matching = hist.present.filter((b) => targetIds.has(b.id))
+      const matching = blocksRef.current.filter((b) => targetIds.has(b.id))
       const translated = translateBlocksPoints(matching, dx, dy, bounds)
       if (!translated) return null
       markDirty()
-      hist.set((prev) =>
+      histSet((prev) =>
         prev.map((b) => {
           const nextPoints = translated.pointsById.get(b.id)
           return nextPoints ? { ...b, points: nextPoints } : b
@@ -531,16 +555,16 @@ export function useAnnotationState(
         movedIds: matching.map((b) => b.id),
       }
     },
-    [hist, markDirty],
+    [histSet, markDirty],
   )
 
   const patchBlockMeta = useCallback(
     (serverId: number, patch: { tags?: BlockTag[]; comments?: BlockComment[] }) => {
-      hist.mapAll((snapshot) =>
+      histMapAll((snapshot) =>
         snapshot.map((b) => (b.serverId === serverId ? { ...b, ...patch } : b)),
       )
     },
-    [hist],
+    [histMapAll],
   )
 
   const getServerId = useCallback((clientId: string): number | null => {
@@ -553,7 +577,7 @@ export function useAnnotationState(
   const deleteBlock = useCallback(
     (id: string) => {
       markDirty()
-      return hist.set((prev) => {
+      return histSet((prev) => {
         const gone = prev.find((b) => b.id === id)
         if (gone?.serverId) deletedRef.current.add(gone.serverId)
         const next = prev.filter((b) => b.id !== id)
@@ -561,7 +585,7 @@ export function useAnnotationState(
         return next
       })
     },
-    [hist, markDirty],
+    [histSet, markDirty],
   )
 
   const deleteBlocks = useCallback(
@@ -569,10 +593,10 @@ export function useAnnotationState(
       const candidateIds = ids ?? selectedIds
       const targetIds = new Set(candidateIds)
       if (targetIds.size === 0) return null
-      const matching = hist.present.filter((b) => targetIds.has(b.id))
+      const matching = blocksRef.current.filter((b) => targetIds.has(b.id))
       if (matching.length === 0) return null
       markDirty()
-      return hist.set((prev) => {
+      return histSet((prev) => {
         for (const b of prev) {
           if (targetIds.has(b.id) && b.serverId != null) {
             deletedRef.current.add(b.serverId)
@@ -583,7 +607,7 @@ export function useAnnotationState(
         return next
       })
     },
-    [hist, markDirty, selectedIds],
+    [histSet, markDirty, selectedIds],
   )
 
   const splitBlock = useCallback(
@@ -593,14 +617,14 @@ export function useAnnotationState(
       cutCoord: number,
       minSize = 3,
     ): { firstId: string; secondId: string } | null => {
-      const target = hist.present.find((b) => b.id === id)
+      const target = blocksRef.current.find((b) => b.id === id)
       if (!target || target.label === 'Table') return null
       const split = splitBlockGeometry(target.kind, target.points, axis, cutCoord, minSize)
       if (!split) return null
       const [firstContent, secondContent] = splitTextByRatio(target.content, split.ratio)
       const secondId = nextId()
       markDirty()
-      hist.set((prev) => {
+      histSet((prev) => {
         const current = prev.find((b) => b.id === id)
         if (!current) return prev
         const sorted = [...prev].sort(
@@ -638,17 +662,18 @@ export function useAnnotationState(
       setSelectedIds([target.id])
       return { firstId: target.id, secondId }
     },
-    [hist, markDirty],
+    [histSet, markDirty],
   )
 
   const mergeBlocks = useCallback(
     (ids?: string[]): string | null => {
+      const present = blocksRef.current
       const candidateIds = ids ?? selectedIds
       const uniqueIds = Array.from(new Set(candidateIds))
-      const chosenRaw = hist.present.filter((b) => uniqueIds.includes(b.id))
+      const chosenRaw = present.filter((b) => uniqueIds.includes(b.id))
       if (chosenRaw.length < 2) return null
       if (chosenRaw.some((b) => b.label === 'Table')) return null
-      const indexById = new Map(hist.present.map((b, i) => [b.id, i]))
+      const indexById = new Map(present.map((b, i) => [b.id, i]))
       const chosen = [...chosenRaw].sort((a, b) => {
         const oa = a.orderIdx ?? Number.MAX_SAFE_INTEGER
         const ob = b.orderIdx ?? Number.MAX_SAFE_INTEGER
@@ -665,7 +690,7 @@ export function useAnnotationState(
         .join('\n')
       const mergedConfirmed = chosen.every((b) => b.confirmed)
       markDirty()
-      hist.set((prev) => {
+      histSet((prev) => {
         for (const b of prev) {
           if (absorbedIds.has(b.id) && b.serverId != null) {
             deletedRef.current.add(b.serverId)
@@ -690,7 +715,7 @@ export function useAnnotationState(
       setSelectedIds([primary.id])
       return primary.id
     },
-    [hist, markDirty, selectedIds],
+    [histSet, markDirty, selectedIds],
   )
 
   const applyReading = useCallback(
@@ -708,7 +733,7 @@ export function useAnnotationState(
       }))
       const patches = new Map((change.patch ?? []).map((item) => [item.id, item]))
       const removed = new Set(change.remove ?? [])
-      const step = hist.set((prev) => {
+      const step = histSet((prev) => {
         for (const b of prev)
           if (removed.has(b.id) && b.serverId) deletedRef.current.add(b.serverId)
         const kept = prev
@@ -724,13 +749,13 @@ export function useAnnotationState(
       else setSelectedIds((cur) => cur.filter((id) => !removed.has(id)))
       return step
     },
-    [hist, markDirty, setSelectedId],
+    [histSet, markDirty, setSelectedId],
   )
 
   const moveBlock = useCallback(
     (id: string, dir: -1 | 1) => {
       markDirty()
-      hist.set((prev) => {
+      histSet((prev) => {
         const sorted = [...prev].sort(
           (a, b) =>
             (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
@@ -743,33 +768,34 @@ export function useAnnotationState(
         return prev.map((b) => ({ ...b, orderIdx: posById.get(b.id) ?? b.orderIdx }))
       })
     },
-    [hist, markDirty],
+    [histSet, markDirty],
   )
 
   const reorderReset = useCallback(() => {
     markDirty()
-    hist.set((prev) => {
+    histSet((prev) => {
       const sorted = [...prev].sort(
         (a, b) => (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
       )
       const posById = new Map(sorted.map((b, idx) => [b.id, idx + 1]))
       return prev.map((b) => ({ ...b, orderIdx: posById.get(b.id) ?? b.orderIdx }))
     })
-  }, [hist, markDirty])
+  }, [histSet, markDirty])
 
   // --- salvataggio ----------------------------------------------------------
   /** A single trip to the server. The serialisation is in `saveNow`. */
   const saveOnce = useCallback(async () => {
     if (!page) return
+    const present = blocksRef.current
     const sentVersion = changeVersion.current
-    const clientIds = hist.present.map((b) => b.id)
+    const clientIds = present.map((b) => b.id)
     setSave({ state: 'saving' })
     const r = ratio
     const presentServerIds = new Set(
-      hist.present.map((b) => b.serverId).filter((x): x is number => x != null),
+      present.map((b) => b.serverId).filter((x): x is number => x != null),
     )
     const deleted = [...deletedRef.current].filter((id) => !presentServerIds.has(id))
-    const items = hist.present.map((b) => ({
+    const items = present.map((b) => ({
       id: b.serverId ?? undefined,
       label: b.label,
       kind: b.kind,
@@ -787,7 +813,7 @@ export function useAnnotationState(
       items,
     }
     try {
-      const sent = hist.present
+      const sent = present
       const sentIds = new Set(sent.map((b) => b.id))
       for (const [id, block] of savedRef.current) {
         if (block.label !== 'Table' || sentIds.has(block.id)) continue
@@ -831,7 +857,7 @@ export function useAnnotationState(
         )
         const byServer = new Map(res.items.map((b) => [b.id, b]))
         savedRef.current = new Map(sent.map((b, i) => [assigned[i], b]))
-        hist.mapAll((snapshot) =>
+        histMapAll((snapshot) =>
           snapshot.map((b) => {
             const serverId =
               byClient.get(b.id) ?? (b.serverId != null && gone.has(b.serverId) ? null : b.serverId)
@@ -846,7 +872,7 @@ export function useAnnotationState(
             }
           }),
         )
-        hist.dropSteps((id) => gone.has(id))
+        histDropSteps((id) => gone.has(id))
       }
       if (gridError) throw gridError // still dirty: the next save tries again
       // Only now: while clean, the live echo of the first write would reload the page.
@@ -870,7 +896,7 @@ export function useAnnotationState(
       if (conflict) conflictRef.current = true
       setSave({ state: conflict ? 'conflict' : 'error', message: describeError(e).messaggio })
     }
-  }, [page, ratio, hist, clearDirty])
+  }, [page, ratio, histMapAll, histDropSteps, clearDirty])
 
   const latestSave = useRef(saveOnce)
   latestSave.current = saveOnce
@@ -1005,28 +1031,59 @@ export function useAnnotationState(
   }, [undo, redo, keyboardEnabled, shortcutMode, tool, toggleSplitAxis])
 
   // --- derived --------------------------------------------------------------
-  const activeSelectedIds = selectedIds.filter((id) => hist.present.some((b) => b.id === id))
+  const activeSelectedIdsRef = useRef<string[]>([])
+  const activeSelectedIds = useMemo(() => {
+    const presentIds = new Set(blocks.map((b) => b.id))
+    const next = selectedIds.filter((id) => presentIds.has(id))
+    const prev = activeSelectedIdsRef.current
+    if (prev.length === next.length && prev.every((id, i) => id === next[i])) {
+      return prev
+    }
+    activeSelectedIdsRef.current = next
+    return next
+  }, [selectedIds, blocks])
   const selectedId =
     activeSelectedIds.length > 0 ? activeSelectedIds[activeSelectedIds.length - 1] : null
-  const selectedBlocks = activeSelectedIds
-    .map((id) => hist.present.find((b) => b.id === id))
-    .filter((b): b is DisplayBlock => Boolean(b))
+  const selectedBlocks = useMemo(
+    () =>
+      activeSelectedIds
+        .map((id) => blocks.find((b) => b.id === id))
+        .filter((b): b is DisplayBlock => Boolean(b)),
+    [activeSelectedIds, blocks],
+  )
   const selectionHasTable = selectedBlocks.some((b) => b.label === 'Table')
   const canMerge = selectedBlocks.length >= 2 && !selectionHasTable
-  const selectedBlock = hist.present.find((b) => b.id === selectedId) ?? null
-  const selectedBboxPage = selectedBlock
-    ? (() => {
-        const bb = bboxPoints(selectedBlock.points)
-        const tl = toPage({ x: bb.x, y: bb.y }, ratio)
-        const br = toPage({ x: bb.x + bb.w, y: bb.y + bb.h }, ratio)
-        return { x: tl.x, y: tl.y, w: br.x - tl.x, h: br.y - tl.y }
-      })()
-    : null
+  const selectedBlock = useMemo(
+    () => blocks.find((b) => b.id === selectedId) ?? null,
+    [blocks, selectedId],
+  )
+  const selectedBboxPage = useMemo(
+    () =>
+      selectedBlock
+        ? (() => {
+            const bb = bboxPoints(selectedBlock.points)
+            const tl = toPage({ x: bb.x, y: bb.y }, ratio)
+            const br = toPage({ x: bb.x + bb.w, y: bb.y + bb.h }, ratio)
+            return { x: tl.x, y: tl.y, w: br.x - tl.x, h: br.y - tl.y }
+          })()
+        : null,
+    [selectedBlock, ratio],
+  )
 
-  const colorFor = (label: string) => labels.find((l) => l.name === label)?.color ?? '#64748b'
+  const labelColors = useMemo(() => new Map(labels.map((l) => [l.name, l.color])), [labels])
+  const colorFor = useCallback(
+    (label: string) => labelColors.get(label) ?? '#64748b',
+    [labelColors],
+  )
+  const forgetBlock = useCallback(
+    (serverId: number) => histDropSteps((id) => id === serverId),
+    [histDropSteps],
+  )
+  const getDirty = useCallback(() => dirtyRef.current, [])
+  const getWriting = useCallback(() => inFlightRef.current, [])
 
   return {
-    blocks: hist.present,
+    blocks,
     selectedIds: activeSelectedIds,
     selectedId,
     setSelectedId,
@@ -1039,14 +1096,14 @@ export function useAnnotationState(
     activeLabel,
     setActiveLabel,
     save,
-    canUndo: hist.canUndo,
-    canRedo: hist.canRedo,
+    canUndo,
+    canRedo,
     undo,
     redo,
-    pushStep: hist.push,
-    forgetBlock: (serverId) => hist.dropSteps((id) => id === serverId),
-    clearHistory: hist.clear,
-    lastStep: hist.lastStep,
+    pushStep: histPush,
+    forgetBlock,
+    clearHistory: histClear,
+    lastStep,
     addBlock,
     updateBlockPoints,
     splitBlock,
@@ -1069,13 +1126,13 @@ export function useAnnotationState(
     reorderReset,
     saveNow,
     dirty,
-    getDirty: () => dirtyRef.current,
+    getDirty,
     flush,
     runExternal,
     reset,
     adoptRemote,
     getRevision,
-    getWriting: () => inFlightRef.current,
+    getWriting,
     syncRevision,
     selectedBlock,
     selectedBboxPage,

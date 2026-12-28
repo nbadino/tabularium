@@ -5,7 +5,7 @@
  * The rule: with nothing unsaved the new version is adopted in silence; with unsaved work nothing
  * is thrown away, the person is told and chooses.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirm } from '../app/confirm'
 import {
   connectPage,
@@ -153,9 +153,14 @@ export function useRemoteChanges({
     notifyEditing(ann.dirty)
   }, [ann.dirty, page?.id])
 
+  const peers = useMemo(
+    () => live.participants.filter((p) => p.connId !== live.selfId),
+    [live.participants, live.selfId],
+  )
+
   return {
     /** Everyone on the page but us. */
-    peers: live.participants.filter((p) => p.connId !== live.selfId),
+    peers,
     /** Someone else's version, waiting for a choice because there is unsaved work here. */
     change,
     dismiss: () => setChange(null),

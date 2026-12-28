@@ -1,5 +1,5 @@
 /** Which panes of the Studio are open and how wide: the choice follows the user between sessions. */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { clamp } from './canvasGeometry'
 
 const SPLIT_KEY = 'tabularium.studio.split'
@@ -73,21 +73,33 @@ export function usePanelLayout() {
     return window.innerWidth >= 1440
   })
 
-  const setMode = (next: StudioMode) => {
+  const setMode = useCallback((next: StudioMode) => {
     setStudioMode(next)
     remember(MODE_KEY, next)
-  }
-  const setPane = (pane: Pane, value: number) =>
-    setSplit((cur) => {
-      const next = { ...cur, [pane]: Math.round(value) }
-      remember(SPLIT_KEY, JSON.stringify(next))
-      return next
-    })
-  const toggleSidebar = () =>
-    setSidebarOpen((open) => {
-      remember(SIDEBAR_KEY, open ? '0' : '1')
-      return !open
-    })
+  }, [])
+  const setPane = useCallback(
+    (pane: Pane, value: number) =>
+      setSplit((cur) => {
+        const next = { ...cur, [pane]: Math.round(value) }
+        remember(SPLIT_KEY, JSON.stringify(next))
+        return next
+      }),
+    [],
+  )
+  const resetPane = useCallback((pane: Pane) => setPane(pane, SPLIT_DEFAULT[pane]), [setPane])
+  const flipSidebar = useCallback(
+    () =>
+      setSidebarOpen((open) => {
+        remember(SIDEBAR_KEY, open ? '0' : '1')
+        return !open
+      }),
+    [],
+  )
+  const toggleSidebar = useCallback(() => {
+    if (mode === 'all') return flipSidebar()
+    setMode('all')
+    if (!sidebarOpen) flipSidebar()
+  }, [mode, sidebarOpen, flipSidebar, setMode])
 
   return {
     isCompact: viewportWidth < 768,
@@ -99,12 +111,8 @@ export function usePanelLayout() {
     contentWidth: Math.min(split.content, contentRoom),
     contentMax: Math.round(contentRoom),
     setPane,
-    resetPane: (pane: Pane) => setPane(pane, SPLIT_DEFAULT[pane]),
+    resetPane,
     /** From a single-pane view the button brings back every pane, page list included. */
-    toggleSidebar: () => {
-      if (mode === 'all') return toggleSidebar()
-      setMode('all')
-      if (!sidebarOpen) toggleSidebar()
-    },
+    toggleSidebar,
   }
 }

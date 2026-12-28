@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../../app/auth'
 import { IconCheck, IconNext, IconPrev, IconWarn } from '../../app/icons'
@@ -56,7 +56,7 @@ function sumsLabel({ failed, rows, cols }: { failed: number; rows: number; cols:
   return failed > 0 ? tn(`sidebar.sumsFailed${which}`, failed) : translate(`sidebar.sumsOk${which}`)
 }
 
-export default function PageSidebar({
+const PageSidebar = memo(function PageSidebar({
   projects,
   projectId,
   pages,
@@ -76,24 +76,34 @@ export default function PageSidebar({
   const [statusFilter, setStatusFilter] = useState<'all' | 'drafts' | 'approved'>('all')
   const [pageQuery, setPageQuery] = useState('')
   const [pageLimit, setPageLimit] = useState(INITIAL_PAGE_LIMIT)
-  const hasAssignments = pages.some((p) => p.work?.assignee_id || p.work?.reviewer_id)
+  const hasAssignments = useMemo(
+    () => pages.some((p) => p.work?.assignee_id || p.work?.reviewer_id),
+    [pages],
+  )
   const activeScope = hasAssignments ? scope : 'all'
   const needle = pageQuery.trim().toLocaleLowerCase()
-  const visiblePages = pages.filter(
-    (page) =>
-      (!needle || pageLabel(page).toLocaleLowerCase().includes(needle)) &&
-      (statusFilter === 'all' ||
-        (statusFilter === 'drafts'
-          ? (page.drafts ?? 0) > 0 && page.status === 'new'
-          : page.status === 'approved' || page.status === 'exported')) &&
-      (activeScope === 'all' ||
-        (activeScope === 'mine'
-          ? page.work?.assignee_id === user?.id &&
-            ['annotation', 'changes_requested'].includes(page.work?.state ?? '')
-          : page.work?.reviewer_id === user?.id && page.work?.state === 'pending')),
+  const visiblePages = useMemo(
+    () =>
+      pages.filter(
+        (page) =>
+          (!needle || pageLabel(page).toLocaleLowerCase().includes(needle)) &&
+          (statusFilter === 'all' ||
+            (statusFilter === 'drafts'
+              ? (page.drafts ?? 0) > 0 && page.status === 'new'
+              : page.status === 'approved' || page.status === 'exported')) &&
+          (activeScope === 'all' ||
+            (activeScope === 'mine'
+              ? page.work?.assignee_id === user?.id &&
+                ['annotation', 'changes_requested'].includes(page.work?.state ?? '')
+              : page.work?.reviewer_id === user?.id && page.work?.state === 'pending')),
+      ),
+    [pages, needle, statusFilter, activeScope, user?.id],
   )
 
-  const index = currentPage ? visiblePages.findIndex((p) => p.id === currentPage.id) : -1
+  const index = useMemo(
+    () => (currentPage ? visiblePages.findIndex((p) => p.id === currentPage.id) : -1),
+    [currentPage, visiblePages],
+  )
   const prev = index > 0 ? visiblePages[index - 1] : null
   const next =
     index >= 0
@@ -101,7 +111,7 @@ export default function PageSidebar({
         ? visiblePages[index + 1]
         : null
       : (visiblePages[0] ?? null)
-  const renderedPages = (() => {
+  const renderedPages = useMemo(() => {
     const initial = visiblePages.slice(0, pageLimit)
     if (
       !currentPage ||
@@ -111,7 +121,7 @@ export default function PageSidebar({
       return initial
     }
     return [...initial.slice(0, Math.max(0, pageLimit - 1)), currentPage]
-  })()
+  }, [visiblePages, pageLimit, currentPage])
 
   useEffect(() => {
     setScope('all')
@@ -399,4 +409,6 @@ export default function PageSidebar({
       )}
     </aside>
   )
-}
+})
+
+export default PageSidebar

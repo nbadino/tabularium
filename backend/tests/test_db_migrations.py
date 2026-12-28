@@ -13,8 +13,13 @@ import pytest
 from app import config, db
 
 
+@pytest.fixture(autouse=True)
+def _isolated_db(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "tabularium.db")
+
+
 def _fresh_conn() -> sqlite3.Connection:
-    """Connection to a clean DB (conftest's tmp root)."""
+    """Connection to a clean DB (isolated per test in tmp_path)."""
     config.ensure_dirs()
     if config.DB_PATH.exists():
         config.DB_PATH.unlink()

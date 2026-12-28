@@ -1,5 +1,5 @@
 import type Konva from 'konva'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Arrow, Circle, Group, Label, Line, Rect, Tag, Text, Transformer } from 'react-konva'
 import { labelName } from '../../i18n/labelName'
 import { bboxPoints, type Pt } from '../../lib/coords'
@@ -47,7 +47,7 @@ interface BlockLayerProps {
   onDeleteVertex?: (id: string, index: number) => void
 }
 
-export default function BlockLayer({
+const BlockLayer = memo(function BlockLayer({
   blocks,
   selectedId,
   selectedIds,
@@ -480,4 +480,6 @@ export default function BlockLayer({
       />
     </>
   )
-}
+})
+
+export default BlockLayer
