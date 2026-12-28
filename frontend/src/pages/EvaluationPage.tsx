@@ -10,6 +10,7 @@ import { useModelNames } from '../app/models/names'
 import { PipelineStrip } from '../app/PipelineView'
 import { buildPipeline, usePipelineState } from '../app/pipeline'
 import { projectPath } from '../app/projectPaths'
+import { TextDiffPanel } from '../app/TextDiffPanel'
 import {
   Collapsible,
   ErrorNotice,
@@ -23,6 +24,7 @@ import {
 } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
+import { downloadCsv, formatEvaluationCsv, pageTextSummary } from '../lib/csvExport'
 import { API_BASE } from '../lib/endpoints'
 import { describeError } from '../lib/errors'
 import { evaluationHeadline } from '../lib/evaluationHeadline'
@@ -263,18 +265,33 @@ export default function EvaluationPage() {
 
   const a = report?.aggregates
 
+  const exportCsv = () => {
+    if (!report) return
+    const csv = formatEvaluationCsv(report.pages)
+    downloadCsv(`evaluation-project-${report.project_id}.csv`, csv)
+  }
+
   return (
     <div className="p-3">
       <PageHeader
         title={t('evaluate.title')}
         aux={
-          projectId !== '' ? (
-            <Link
-              to={projectPath(Number(projectId), 'fine-tuning/compare')}
-              className="btn btn-sm no-underline"
-            >
-              {t('benchmark.title')}
-            </Link>
+          projectId !== '' || (report && report.pages.length > 0) ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {report && report.pages.length > 0 && (
+                <button type="button" className="btn btn-sm" onClick={exportCsv}>
+                  {t('evaluate.exportCsv')}
+                </button>
+              )}
+              {projectId !== '' && (
+                <Link
+                  to={projectPath(Number(projectId), 'fine-tuning/compare')}
+                  className="btn btn-sm no-underline"
+                >
+                  {t('benchmark.title')}
+                </Link>
+              )}
+            </div>
           ) : undefined
         }
       />
@@ -589,32 +606,48 @@ export default function EvaluationPage() {
               aux={<span>{pages(report.pages.length)}</span>}
             >
               <ul className="ruled max-h-[28rem] overflow-y-auto">
-                {report.pages.map((p) => (
-                  <li key={p.page_id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelPage(p)}
-                      aria-pressed={selPage?.page_id === p.page_id}
-                      className={`flex w-full items-center gap-2 px-2 py-1 text-left text-[12px] ${
-                        selPage?.page_id === p.page_id
-                          ? 'bg-[color:var(--color-sig-wash)] font-semibold'
-                          : 'hover:bg-[color:var(--color-fill)]'
-                      }`}
-                    >
-                      <span className="mono min-w-0 flex-1 truncate">{pageLabel(p)}</span>
-                      {p.error ? (
-                        <span className="shrink-0 text-[color:var(--color-sig-text)]">
-                          {t('evaluate.error')}
-                        </span>
-                      ) : (
-                        <span className="mono shrink-0 text-[color:var(--color-ink-2)]">
-                          {p.layout.matched}/{p.layout.n_gt}{' '}
-                          {t('evaluate.ordShort', { n: p.order.levenshtein_norm.toFixed(2) })}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
+                {report.pages.map((p) => {
+                  const summary = pageTextSummary(p)
+                  return (
+                    <li key={p.page_id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelPage(p)}
+                        aria-pressed={selPage?.page_id === p.page_id}
+                        className={`flex w-full items-center gap-2 px-2 py-1 text-left text-[12px] ${
+                          selPage?.page_id === p.page_id
+                            ? 'bg-[color:var(--color-sig-wash)] font-semibold'
+                            : 'hover:bg-[color:var(--color-fill)]'
+                        }`}
+                      >
+                        <span className="mono min-w-0 flex-1 truncate">{pageLabel(p)}</span>
+                        {p.error ? (
+                          <span className="shrink-0 text-[color:var(--color-sig-text)]">
+                            {t('evaluate.error')}
+                          </span>
+                        ) : (
+                          <span className="mono flex shrink-0 items-center gap-2 text-[color:var(--color-ink-2)]">
+                            <span>
+                              {p.layout.matched}/{p.layout.n_gt}{' '}
+                              {t('evaluate.ordShort', { n: p.order.levenshtein_norm.toFixed(2) })}
+                            </span>
+                            {summary.meanCer != null && (
+                              <span
+                                className={`rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] ${
+                                  summary.meanCer > 0
+                                    ? 'bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]'
+                                    : 'bg-[color:var(--color-ok-wash)] text-[color:var(--color-ok)]'
+                                }`}
+                              >
+                                {t('evaluate.cerShort', { n: summary.meanCer.toFixed(3) })}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  )
+                })}
               </ul>
             </Module>
 
@@ -643,33 +676,7 @@ export default function EvaluationPage() {
           </div>
 
           {selPage && selPage.text && selPage.text.length > 0 && (
-            <Module
-              tab={t('evaluate.textRec')}
-              quiet
-              aux={<span>{tn('evaluate.firstLines', Math.min(10, selPage.text.length))}</span>}
-              flush
-            >
-              <ul className="ruled">
-                {selPage.text.slice(0, 10).map((tItem, i) => (
-                  <li
-                    key={i}
-                    className="grid gap-1 px-2 py-1.5 text-[12px] sm:grid-cols-[8rem_1fr_1fr]"
-                  >
-                    <span className="lbl !mb-0">{tItem.label}</span>
-                    <span className="mono">
-                      <span className="text-[color:var(--color-ink-3)]">{t('evaluate.yours')}</span>
-                      {tItem.gt.slice(0, 90)}
-                    </span>
-                    <span className="mono">
-                      <span className="text-[color:var(--color-ink-3)]">
-                        {t('evaluate.predicted')}
-                      </span>
-                      {tItem.hyp.slice(0, 90)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Module>
+            <TextDiffPanel blocks={selPage.text} title={t('evaluate.textRec')} />
           )}
 
           {selPage && selPage.actions && selPage.actions.length > 0 && (

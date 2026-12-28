@@ -232,3 +232,104 @@ it('drops out-of-order onProject responses so stale project runs do not overwrit
     expect(screen.getByTestId('loc')).toHaveTextContent('/risultati?project=2&run=22'),
   )
 })
+
+it('compares a recognition run against verified annotations or another run on demand', async () => {
+  const runA = {
+    ...makeRun(10, 1, '000001_folio.png', 2),
+    items: [
+      {
+        id: 100,
+        page_id: 50,
+        rel_path: '000001_folio.png',
+        page_status: 'approved',
+        state: 'finished',
+        detected: 2,
+        inserted: 2,
+        blocks: 2,
+        drafts: 0,
+      },
+    ],
+  }
+  const runB = {
+    ...makeRun(20, 1, '000001_folio.png', 2),
+    items: [
+      {
+        id: 200,
+        page_id: 50,
+        rel_path: '000001_folio.png',
+        page_status: 'approved',
+        state: 'finished',
+        detected: 2,
+        inserted: 2,
+        blocks: 2,
+        drafts: 0,
+      },
+    ],
+  }
+
+  vi.mocked(apiGet).mockImplementation(async (path: string) => {
+    if (path === '/projects') return { items: [{ id: 1, name: 'Archive', pages_count: 1 }] }
+    if (path === '/recognition-runs?project_id=1') return { items: [runA, runB] }
+    if (path === '/projects/1/recognition-runs/10') return runA
+    if (path === '/projects/1/recognition-runs/10?result_page=50') {
+      return {
+        ...runA,
+        items: [
+          {
+            ...runA.items[0],
+            result: {
+              blocks: [{ id: 1, label: 'Text', content: 'Incipit epistola beati' }],
+            },
+          },
+        ],
+      }
+    }
+    if (path === '/projects/1/recognition-runs/20?result_page=50') {
+      return {
+        ...runB,
+        items: [
+          {
+            ...runB.items[0],
+            result: {
+              blocks: [{ id: 2, label: 'Text', content: 'Incipit epistola sancti' }],
+            },
+          },
+        ],
+      }
+    }
+    if (path === '/pages/50/annotations') {
+      return {
+        items: [{ id: 9, label: 'Text', content: 'Incipit epistola sancti', confirmed: true }],
+      }
+    }
+    return runA
+  })
+
+  render(
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/risultati?project=1&run=10']}>
+        <ResultsPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
+
+  expect(await screen.findByText('folio.png')).toBeInTheDocument()
+  const compareSelect = screen.getByRole('combobox', { name: 'Confronta con' })
+
+  // Select Verified annotations and expand the page row
+  fireEvent.click(compareSelect)
+  fireEvent.click(screen.getByRole('option', { name: 'Annotazioni verificate' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Anteprima' }))
+
+  expect(await screen.findByText(/CER medio/)).toBeInTheDocument()
+  expect(document.querySelectorAll('li del').length).toBeGreaterThan(0)
+  expect(document.querySelectorAll('li ins').length).toBeGreaterThan(0)
+
+  // Switch comparison to Run #20 while row is already expanded
+  fireEvent.click(compareSelect)
+  fireEvent.click(screen.getByRole('option', { name: /Esecuzione #20/ }))
+  await waitFor(() =>
+    expect(apiGet).toHaveBeenCalledWith('/projects/1/recognition-runs/20?result_page=50'),
+  )
+  expect(await screen.findByText(/Esecuzione #20 vs Esecuzione #10/)).toBeInTheDocument()
+})

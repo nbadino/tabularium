@@ -1366,6 +1366,8 @@ export interface BenchmarkEntry {
   pages_evaluated: number
   seconds: number
   aggregates: EvalReport['aggregates']
+  pages?: EvalPage[]
+  warnings?: string[]
 }
 
 export interface BenchmarkReport {

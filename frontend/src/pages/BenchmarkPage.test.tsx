@@ -168,4 +168,115 @@ describe('BenchmarkPage', () => {
       },
     })
   })
+
+  it('reveals per-page text diffs for a ranked model without re-running inference and exports CSV', async () => {
+    const { apiGet } = await import('../lib/api')
+    const origImpl = vi.mocked(apiGet).getMockImplementation()
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:bench-csv')
+    const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path.endsWith('/benchmark/latest')) {
+        return {
+          available: true,
+          project_id: 1,
+          gold_pages: 1,
+          scope: 'gold',
+          config: { with_text: true, limit: 10, use_cache: true },
+          leaderboard: [
+            {
+              adapter_id: 'paddleocr-vl',
+              model: 'PaddleOCR-VL-1.8',
+              url: 'http://127.0.0.1:8888/v1',
+              reachable: true,
+              pages_evaluated: 1,
+              seconds: 2.4,
+              aggregates: {
+                layout: {
+                  n_gt: 2,
+                  n_pred: 2,
+                  matched: 2,
+                  precision: 1,
+                  recall: 1,
+                  f1: 1,
+                  mean_iou_of_matched: 0.9,
+                },
+                layout_strict: {
+                  n_gt: 2,
+                  n_pred: 2,
+                  matched: 2,
+                  precision: 1,
+                  recall: 1,
+                  f1: 1,
+                  mean_iou_of_matched: 0.9,
+                },
+                order: { mean_levenshtein_norm: 0, exact_pct: 100 },
+                text: { n: 1, mean_cer: 0.084, mean_wer: 0.2 },
+                tables: { n: 0, structure_ok_pct: null, mean_cell_cer: null, mean_teds: null },
+              },
+              pages: [
+                {
+                  page_id: 1,
+                  rel_path: '000001_folio_001.png',
+                  layout: {
+                    n_gt: 2,
+                    n_pred: 2,
+                    matched: 2,
+                    precision: 1,
+                    recall: 1,
+                    mean_iou: 0.9,
+                  },
+                  order: { levenshtein_norm: 0, exact: true, n: 2 },
+                  gt_items: [],
+                  pred_items: [],
+                  text: [
+                    {
+                      label: 'Title',
+                      cer: 0.084,
+                      wer: 0.2,
+                      gt: 'Incipit epistola sancti',
+                      hyp: 'Incipit epistola beati',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          targets: [],
+        }
+      }
+      return origImpl ? origImpl(path) : {}
+    })
+
+    try {
+      render(
+        <TestQueryProvider>
+          <MemoryRouter initialEntries={['/projects/1/fine-tuning/compare']}>
+            <Routes>
+              <Route path="/projects/:id/fine-tuning/compare" element={<BenchmarkPage />} />
+            </Routes>
+          </MemoryRouter>
+        </TestQueryProvider>,
+      )
+
+      const inspectBtn = await screen.findByRole('button', { name: 'Ispeziona testo' })
+      await userEvent.click(inspectBtn)
+
+      expect((await screen.findAllByText('CER 0.084')).length).toBeGreaterThanOrEqual(2)
+      expect(screen.getByText(/folio_001\.png/)).toBeInTheDocument()
+      expect(document.querySelectorAll('li del').length).toBeGreaterThan(0)
+      expect(document.querySelectorAll('li ins').length).toBeGreaterThan(0)
+      expect(posted).toHaveLength(0)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Esporta CSV' }))
+      expect(createUrlSpy).toHaveBeenCalledTimes(1)
+      expect(clickSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      if (origImpl) vi.mocked(apiGet).mockImplementation(origImpl)
+      createUrlSpy.mockRestore()
+      revokeUrlSpy.mockRestore()
+      clickSpy.mockRestore()
+    }
+  })
 })
