@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { writeActiveProject } from '../app/activeProject'
 import { useAuth, useCanAdminister } from '../app/auth'
+import { BulkAssignControls, BulkWorkResultBanner, useBulkWorkAssign } from '../app/BulkWorkAssign'
 import { CollectionNameDialog, DeleteCollectionDialog } from '../app/CollectionDialogs'
 import CollectionsPanel from '../app/CollectionsPanel'
 import type { CollectionFilter } from '../app/collections'
@@ -43,6 +44,7 @@ import XmlImportDialog from '../app/XmlImportDialog'
 import ZipImportDialog from '../app/ZipImportDialog'
 import { getLocale, tn, useI18n } from '../i18n'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
+import type { BulkWorkTarget } from '../lib/bulkWork'
 import { defaultEngine } from '../lib/defaultEngine'
 import { API_BASE } from '../lib/endpoints'
 import { describeError } from '../lib/errors'
@@ -52,7 +54,6 @@ import { primaryAction } from '../lib/primaryAction'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { applyRangeSelection } from '../lib/rangeSelect'
 import type {
-  BulkWorkReport,
   CollectionItem,
   PageItem,
   PageReorderResponse,
@@ -155,13 +156,6 @@ export default function ProjectDetailPage() {
   const selectionAnchorRef = useRef<number | null>(null)
   const shiftClickRef = useRef(false)
   const [workMembers, setWorkMembers] = useState<WorkMember[]>([])
-  const [bulkAssignee, setBulkAssignee] = useState('')
-  const [bulkReviewer, setBulkReviewer] = useState('')
-  const [bulkAssignBusy, setBulkAssignBusy] = useState(false)
-  const [bulkAssignNotice, setBulkAssignNotice] = useState<string | null>(null)
-  const [bulkAssignSkipped, setBulkAssignSkipped] = useState<
-    Array<{ page_id: number; reason: string }>
-  >([])
   const [assigneeFilter, setAssigneeFilter] = useState('')
   const [approveDrafts, setApproveDrafts] = useState(false)
   const [approveBusy, setApproveBusy] = useState(false)
@@ -432,8 +426,7 @@ export default function ProjectDetailPage() {
     setSelected(new Set())
     selectionAnchorRef.current = null
     setAssigneeFilter('')
-    setBulkAssignNotice(null)
-    setBulkAssignSkipped([])
+    bulkAssign.resetResult()
     apiGet<Project>(`/projects/${projectId}`, { signal: controller.signal })
       .then((p) => {
         if (!alive || controller.signal.aborted) return
@@ -1284,42 +1277,28 @@ export default function ProjectDetailPage() {
     })
   }
 
-  const applyBulkAssign = async () => {
-    if (bulkAssignBusy || selected.size === 0) return
-    if (bulkAssignee && bulkAssignee === bulkReviewer) return
-    const assigneeId = bulkAssignee ? Number(bulkAssignee) : null
-    const reviewerId = bulkReviewer ? Number(bulkReviewer) : null
-    const selectedPages = pages.filter((p) => selected.has(p.id))
-    const needsConfirm = selectedPages.filter((p) => {
-      const w = p.work
-      if (!w || w.state === 'annotation') return false
-      return (w.assignee_id ?? null) !== assigneeId || (w.reviewer_id ?? null) !== reviewerId
-    })
-    let confirmReassign = false
-    if (needsConfirm.length > 0) {
-      const ok = await confirm({
-        title: t('work.bulkReassignTitle'),
-        message: tn('work.bulkReassignHint', needsConfirm.length),
-      })
-      if (!ok) return
-      confirmReassign = true
-    }
-    const expectedVersions: Record<number, number> = {}
-    for (const p of selectedPages) {
-      expectedVersions[p.id] = p.work?.version ?? 0
-    }
-    setBulkAssignBusy(true)
-    setBulkAssignNotice(null)
-    setBulkAssignSkipped([])
-    setError(null)
-    try {
-      const res = await apiPost<BulkWorkReport>(`/projects/${projectId}/pages/bulk-work`, {
-        page_ids: selectedPages.map((p) => p.id),
-        assignee_id: assigneeId,
-        reviewer_id: reviewerId,
-        expected_versions: expectedVersions,
-        confirm_reassign: confirmReassign,
-      })
+  const selectedBulkTargets = useMemo<BulkWorkTarget[]>(
+    () =>
+      pages
+        .filter((p) => selected.has(p.id))
+        .map((p) => ({
+          pageId: p.id,
+          state: p.work?.state ?? 'annotation',
+          assigneeId: p.work?.assignee_id ?? null,
+          reviewerId: p.work?.reviewer_id ?? null,
+          version: p.work?.version ?? 0,
+        })),
+    [pages, selected],
+  )
+
+  const bulkAssign = useBulkWorkAssign({
+    projectId,
+    targets: selectedBulkTargets,
+    setSelected,
+    onClearSelectionAnchor: () => {
+      selectionAnchorRef.current = null
+    },
+    onSuccess: (res) => {
       const updatedById = new Map(res.items.map((item) => [item.page_id, item]))
       if (updatedById.size > 0) {
         setPages((cur) =>
@@ -1334,26 +1313,9 @@ export default function ProjectDetailPage() {
           }),
         )
       }
-      setBulkAssignNotice(
-        t('work.bulkResult', {
-          updated: res.updated,
-          unchanged: res.unchanged,
-          skipped: res.skipped_count,
-        }),
-      )
-      setBulkAssignSkipped(res.skipped.map((s) => ({ page_id: s.page_id, reason: s.reason })))
-      if (res.skipped_count === 0) {
-        setSelected(new Set())
-        selectionAnchorRef.current = null
-      } else {
-        setSelected(new Set(res.skipped.map((s) => s.page_id)))
-      }
-    } catch (e) {
-      setError(e)
-    } finally {
-      setBulkAssignBusy(false)
-    }
-  }
+    },
+    onError: setError,
+  })
 
   const th =
     'px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]'
@@ -2160,56 +2122,18 @@ export default function ProjectDetailPage() {
                     </button>
                   )}
                 {auth.enabled && canManage && (
-                  <div className="flex flex-wrap items-center gap-1.5 border-l border-[color:var(--color-rule)] pl-2">
-                    <label className="inline-flex items-center gap-1 text-[12px] text-[color:var(--color-ink-2)]">
-                      <span>{t('work.annotator')}</span>
-                      <select
-                        aria-label={t('work.annotator')}
-                        className="fld !w-auto !py-0.5 !text-[12px]"
-                        value={bulkAssignee}
-                        disabled={bulkAssignBusy}
-                        onChange={(e) => setBulkAssignee(e.target.value)}
-                      >
-                        <option value="">{t('work.unassigned')}</option>
-                        {workMembers.map((m) => (
-                          <option key={m.id} value={String(m.id)}>
-                            {m.username}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="inline-flex items-center gap-1 text-[12px] text-[color:var(--color-ink-2)]">
-                      <span>{t('work.reviewer')}</span>
-                      <select
-                        aria-label={t('work.reviewer')}
-                        className="fld !w-auto !py-0.5 !text-[12px]"
-                        value={bulkReviewer}
-                        disabled={bulkAssignBusy}
-                        onChange={(e) => setBulkReviewer(e.target.value)}
-                      >
-                        <option value="">{t('work.unassigned')}</option>
-                        {workMembers.map((m) => (
-                          <option
-                            key={m.id}
-                            value={String(m.id)}
-                            disabled={String(m.id) === bulkAssignee}
-                          >
-                            {m.username}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={
-                        bulkAssignBusy || Boolean(bulkAssignee && bulkAssignee === bulkReviewer)
-                      }
-                      onClick={() => void applyBulkAssign()}
-                    >
-                      {t('work.bulkAssign')}
-                    </button>
-                  </div>
+                  <BulkAssignControls
+                    className="flex flex-wrap items-center gap-1.5 border-l border-[color:var(--color-rule)] pl-2"
+                    members={workMembers}
+                    assignee={bulkAssign.assignee}
+                    reviewer={bulkAssign.reviewer}
+                    onAssigneeChange={bulkAssign.setAssignee}
+                    onReviewerChange={bulkAssign.setReviewer}
+                    busy={bulkAssign.busy}
+                    onApply={() => void bulkAssign.apply()}
+                    annotatorAriaLabel={t('work.annotator')}
+                    reviewerAriaLabel={t('work.reviewer')}
+                  />
                 )}
                 <button
                   type="button"
@@ -2315,29 +2239,15 @@ export default function ProjectDetailPage() {
               {moveNotice}
             </p>
           )}
-          {bulkAssignNotice && (
-            <div
-              role="status"
-              className="mb-3 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]"
-            >
-              <p className="font-semibold text-[color:var(--color-ink)]">{bulkAssignNotice}</p>
-              {bulkAssignSkipped.length > 0 && (
-                <ul className="mt-1 list-inside list-disc space-y-0.5 text-[color:var(--color-ink-2)]">
-                  {bulkAssignSkipped.map((item) => {
-                    const match = pages.find((p) => p.id === item.page_id)
-                    return (
-                      <li key={item.page_id}>
-                        <span className="mono">
-                          {match ? pageLabel(match) : `#${item.page_id}`}
-                        </span>
-                        : {item.reason}
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </div>
-          )}
+          <BulkWorkResultBanner
+            className="mb-3"
+            notice={bulkAssign.notice}
+            skipped={bulkAssign.skipped}
+            resolvePageLabel={(pageId) => {
+              const match = pages.find((p) => p.id === pageId)
+              return match ? pageLabel(match) : `#${pageId}`
+            }}
+          />
 
           {view === 'thumbs' &&
             pages.length > 0 &&

@@ -655,10 +655,9 @@ def align_page_endpoint(
     img = pagesvc.load_original_source_image(page)
     if img is None:
         raise pagesvc.source_missing(page)
-    # Engine and diagnostics are module state: read them under the same lock as the run.
-    with dewarp._transform_lock:  # noqa: SLF001
-        aligned, angle = dewarp.align_page(img, payload.level, payload.strength)
-        engine, diagnostics = dewarp.last_engine(), dewarp.last_diagnostics()
+    result = dewarp.align_page_result(img, payload.level, payload.strength)
+    aligned, angle = result.image, result.angle
+    engine, diagnostics = result.actual_engine, result.diagnostics
     noop = payload.level == "basic" and abs(angle) < 0.05
     if noop and pagesvc._active_transform_path(page_id) is None:  # noqa: SLF001
         return {"page_id": page_id, "applied": False, "angle": 0.0, "level": "basic"}
@@ -962,9 +961,8 @@ def page_tile(
     y: int,
     _auth: ResourceRead,
 ) -> FileResponse:
-    with connect():
-        page = _get_page_or_404(page_id)
-        tile = pagesvc.ensure_tile(page, level, x, y)
+    page = _get_page_or_404(page_id)
+    tile = pagesvc.ensure_tile(page, level, x, y)
     return FileResponse(
         tile, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"}
     )
