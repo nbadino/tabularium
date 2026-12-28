@@ -74,6 +74,7 @@ import type { DisplayBlock, PrefillDraft } from '../types'
 import ContentPane from './ContentPane'
 import { TableWorkspacePanel } from './TableWorkspacePanel'
 import VirtualKeyboardDialog from './VirtualKeyboardDialog'
+import VirtualKeyboardStrip from './VirtualKeyboardStrip'
 
 function makeBlock(patch: Partial<DisplayBlock>): DisplayBlock {
   return {
@@ -213,6 +214,50 @@ describe('VirtualKeyboard in ContentPane', () => {
     textarea.setSelectionRange(textarea.value.length, textarea.value.length)
     fireEvent.keyDown(window, { altKey: true, code: 'Digit1', key: '1' })
     expect(textarea.value).toBe('Dazio £38½')
+  })
+
+  it('hides shortcut badges with aria-hidden and exposes matching aria-keyshortcuts on glyph buttons', () => {
+    render(
+      <VirtualKeyboardStrip
+        layout={{
+          version: 1,
+          groups: [
+            {
+              id: 'project_set',
+              name: 'Project set',
+              keys: [
+                ...DEFAULT_PROJECT_KEYBOARD.groups[0].keys,
+                { id: 'k-empty-shortcut', value: '¤', shortcut: '' },
+              ],
+            },
+          ],
+        }}
+        onInsert={vi.fn()}
+      />,
+    )
+
+    const expectedShortcuts: Array<[string, string]> = [
+      ['ſ', 'Alt+S'],
+      ['æ', 'Alt+A'],
+      ['£', 'Alt+L'],
+      ['½', 'Alt+1'],
+    ]
+
+    for (const [glyph, shortcut] of expectedShortcuts) {
+      const btn = screen.getByRole('button', { name: new RegExp(glyph) })
+      expect(btn).toHaveAttribute('aria-keyshortcuts', shortcut)
+      const badge = btn.querySelector('span[aria-hidden="true"]')
+      expect(badge).not.toBeNull()
+      expect(badge).toHaveTextContent(shortcut)
+    }
+
+    const noShortcutBtn = screen.getByRole('button', { name: /œ/ })
+    expect(noShortcutBtn).not.toHaveAttribute('aria-keyshortcuts')
+    expect(noShortcutBtn.querySelector('span[aria-hidden="true"]')).toBeNull()
+
+    const emptyShortcutBtn = screen.getByRole('button', { name: /¤/ })
+    expect(emptyShortcutBtn).not.toHaveAttribute('aria-keyshortcuts')
+    expect(emptyShortcutBtn.querySelector('span[aria-hidden="true"]')).toBeNull()
   })
 })
 

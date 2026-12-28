@@ -144,6 +144,7 @@ export default function VirtualKeyboardStrip({
                 onClick={() => onInsert(keyItem.value)}
                 title={titleParts.join(' ')}
                 aria-label={t('virtualKeyboard.insertKeyAria', { value: display })}
+                aria-keyshortcuts={keyItem.shortcut || undefined}
                 data-glyph={keyItem.value}
                 className="flex h-9 min-w-0 flex-col items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-1 transition-[background-color,transform] duration-100 hover:bg-[color:var(--color-fill-2)] active:scale-[0.97]"
               >
@@ -151,7 +152,10 @@ export default function VirtualKeyboardStrip({
                   {display}
                 </span>
                 {keyItem.shortcut && (
-                  <span className="text-2xs leading-none text-[color:var(--color-ink-3)]">
+                  <span
+                    aria-hidden="true"
+                    className="text-2xs leading-none text-[color:var(--color-ink-3)]"
+                  >
                     {keyItem.shortcut}
                   </span>
                 )}
