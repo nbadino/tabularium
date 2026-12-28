@@ -50,7 +50,8 @@ def test_migration_adds_collections_and_nullable_page_column():
     assert int(db.SCHEMA_VERSION) >= 21
 
 
-def test_migration_from_v20_keeps_pages_without_collection():
+def test_migration_from_v20_keeps_pages_without_collection(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "tabularium.db")
     config.ensure_dirs()
     if config.DB_PATH.exists():
         config.DB_PATH.unlink()
