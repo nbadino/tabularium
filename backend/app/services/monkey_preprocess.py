@@ -24,8 +24,11 @@ it avoids installing torch/timm next to the application.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
+import threading
+from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image
@@ -40,7 +43,28 @@ DEVICE = os.environ.get("TABULARIUM_MONKEY_PREPROCESS_DEVICE", "cpu").strip() or
 
 ADAPTER_ID = "monkeyocrv2-parsing"
 
+
+def _parse_concurrency(raw: str | None) -> int:
+    if raw is None or not raw.strip():
+        return 1
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        return 1
+    return max(1, value)
+
+
+MAX_CONCURRENCY = _parse_concurrency(os.environ.get("TABULARIUM_MONKEY_PREPROCESS_CONCURRENCY"))
+_preprocess_semaphore = threading.BoundedSemaphore(MAX_CONCURRENCY)
+_state_lock = threading.Lock()
 _last_error: str | None = None
+
+
+@dataclass(frozen=True)
+class PreprocessResult:
+    image: Image.Image | None
+    error: str | None = None
+
 
 _SCRIPT = """
 import sys
@@ -55,9 +79,17 @@ print("__PREPROCESS_DONE__")
 """
 
 
+def _record_result(result: PreprocessResult) -> PreprocessResult:
+    global _last_error
+    with _state_lock:
+        _last_error = result.error
+    return result
+
+
 def last_error() -> str | None:
     """Reason of the last failure, for the transformation's diagnostics."""
-    return _last_error
+    with _state_lock:
+        return _last_error
 
 
 def _repo_dir() -> Path:
@@ -98,17 +130,11 @@ def available() -> bool:
     )
 
 
-def preprocess(image: Image.Image, timeout: float = 600.0) -> Image.Image | None:
-    """Apply the official preprocessor to a page.
-
-    Returns `None` (and sets `last_error()`) when the environment is not ready or the subprocess
-    fails: the caller falls back, it does not stop.
-    """
-    global _last_error
-    _last_error = None
+def _preprocess_impl(image: Image.Image, timeout: float = 600.0) -> PreprocessResult:
     if not available():
-        _last_error = "monkeyocr_preprocessor_unavailable"
-        return None
+        return _record_result(
+            PreprocessResult(image=None, error="monkeyocr_preprocessor_unavailable")
+        )
 
     interpreter = python_bin()
     tmp = Path(tempfile.mkdtemp(prefix="monkeypre_"))
@@ -116,37 +142,62 @@ def preprocess(image: Image.Image, timeout: float = 600.0) -> Image.Image | None
         src = tmp / "in.png"
         dst = tmp / "out.png"
         image.convert("RGB").save(src, format="PNG", compress_level=1)
-        proc = subprocess.run(
-            [
-                str(interpreter),
-                "-u",
-                "-c",
-                _SCRIPT,
-                str(parsing_dir()),
-                str(weights_dir()),
-                DEVICE,
-                str(src),
-                str(dst),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-        )
+        with _preprocess_semaphore:
+            proc = subprocess.run(
+                [
+                    str(interpreter),
+                    "-u",
+                    "-c",
+                    _SCRIPT,
+                    str(parsing_dir()),
+                    str(weights_dir()),
+                    DEVICE,
+                    str(src),
+                    str(dst),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
         if proc.returncode != 0 or not dst.exists():
             # The last lines are enough to tell OOM, missing weight and absent dependency apart;
             # the whole traceback is not needed in the UI.
             tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-3:]
-            _last_error = " / ".join(tail) or f"exit {proc.returncode}"
-            return None
+            error = " / ".join(tail) or f"exit {proc.returncode}"
+            return _record_result(PreprocessResult(image=None, error=error))
         with Image.open(dst) as out:
-            return out.convert("RGB").copy()
+            return _record_result(PreprocessResult(image=out.convert("RGB").copy(), error=None))
     except subprocess.TimeoutExpired:
-        _last_error = "monkeyocr_preprocessor_timeout"
-        return None
+        return _record_result(PreprocessResult(image=None, error="monkeyocr_preprocessor_timeout"))
     except Exception as exc:  # noqa: BLE001
-        _last_error = f"{type(exc).__name__}: {exc}"
-        return None
+        return _record_result(PreprocessResult(image=None, error=f"{type(exc).__name__}: {exc}"))
     finally:
-        import shutil
-
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def preprocess(image: Image.Image, timeout: float = 600.0) -> Image.Image | None:
+    """Apply the official preprocessor to a page.
+
+    Returns ``None`` (and updates :func:`last_error`) when the environment is not ready or the
+    subprocess fails: the caller falls back, it does not stop.
+    """
+    return _preprocess_impl(image, timeout=timeout).image
+
+
+_DEFAULT_PREPROCESS = preprocess
+
+
+def preprocess_with_result(image: Image.Image, timeout: float = 600.0) -> PreprocessResult:
+    """Apply the official preprocessor and return a per-request ``PreprocessResult``.
+
+    Callers receive the output image and error string directly without reading module-level
+    ``_last_error``.
+    """
+    if preprocess is not _DEFAULT_PREPROCESS:
+        out = preprocess(image) if timeout == 600.0 else preprocess(image, timeout=timeout)
+        if isinstance(out, PreprocessResult):
+            return out
+        if out is not None:
+            return PreprocessResult(image=out, error=None)
+        return PreprocessResult(image=None, error=last_error())
+    return _preprocess_impl(image, timeout=timeout)
