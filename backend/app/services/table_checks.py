@@ -225,10 +225,6 @@ def _close(total: Fraction, parts: Fraction, converted: bool) -> bool:
     return abs(total - parts) < 1 if converted else total == parts
 
 
-def _numeric_row(m, r, cols) -> bool:
-    return any(number(m[r][k]) is not None for k in cols)
-
-
 def find_checks(grid: dict) -> list[dict]:
     """The table's sums, each with ``ok``: it adds up on the values read.
 
