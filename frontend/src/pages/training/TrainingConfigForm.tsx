@@ -1,5 +1,6 @@
 /** Model recipe first, then automatic rental or an existing training GPU. */
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useConfirm } from '../../app/confirm'
 import { IconPlayground } from '../../app/icons'
@@ -19,6 +20,7 @@ import { useI18n } from '../../i18n'
 import { apiGet, apiPost } from '../../lib/api'
 import { DEFAULT_MODEL_ID } from '../../lib/constants'
 import { describeError } from '../../lib/errors'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../lib/queries'
 import type {
   AutoTrainingJob,
   Project,
@@ -365,93 +367,119 @@ export default function TrainingConfigForm({
 
   // Poll the manually rented Vast.ai instance over POST until SSH is ready or timeout expires.
   // Transient polling errors are retried without ever auto-deleting the instance.
+  const manualRentalAttemptsRef = useRef(0)
+  const manualRentalPolling = Boolean(manualRental?.polling)
+  const manualRentalInstanceId = manualRental?.instanceId ?? null
+
   useEffect(() => {
-    if (!manualRental?.polling) return
-    const instanceId = manualRental.instanceId
-    let alive = true
-    let attempts = 0
-    let timer: ReturnType<typeof setTimeout> | null = null
+    if (manualRentalPolling) {
+      manualRentalAttemptsRef.current = 0
+    }
+  }, [manualRentalInstanceId, manualRentalPolling])
 
-    const poll = async () => {
-      attempts += 1
-      try {
-        const inst = await apiPost<{
-          id?: number
-          status?: string
-          gpu_name?: string | null
-          label?: string | null
-          dph_total?: number | null
-          ssh_ready?: boolean
-          ssh_host?: string | null
-          ssh_port?: number | null
-        }>('/system/cloud/vast/instance', {
+  const manualRentalQuery = useQuery({
+    queryKey: queryKeys.trainingVastRental(manualRentalInstanceId ?? 0),
+    enabled: manualRentalPolling && manualRentalInstanceId != null,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      manualRentalAttemptsRef.current += 1
+      return apiPost<{
+        id?: number
+        status?: string
+        gpu_name?: string | null
+        label?: string | null
+        dph_total?: number | null
+        ssh_ready?: boolean
+        ssh_host?: string | null
+        ssh_port?: number | null
+      }>(
+        '/system/cloud/vast/instance',
+        {
           credential_ref: 'vault:vast_api_key',
-          instance_id: instanceId,
-        })
-        if (!alive) return
-        const host = inst.ssh_host ?? null
-        const port = inst.ssh_port ?? 22
-        const ready = Boolean(host && inst.ssh_ready !== false)
-        if (ready && host) {
-          set({ ssh_host: host, ssh_port: port })
-          setRentNotice(t('training.where.rentReady'))
-          setManualRental((prev) =>
-            prev && prev.instanceId === instanceId
-              ? {
-                  ...prev,
-                  status: inst.status ?? prev.status,
-                  gpuName: inst.gpu_name ?? inst.label ?? prev.gpuName,
-                  dphTotal: inst.dph_total ?? prev.dphTotal,
-                  sshReady: true,
-                  sshHost: host,
-                  sshPort: port,
-                  polling: false,
-                  timedOut: false,
-                  pollError: false,
-                }
-              : prev,
-          )
-          return
-        }
-        const expired = attempts >= 30
-        setManualRental((prev) =>
-          prev && prev.instanceId === instanceId
-            ? {
-                ...prev,
-                status: inst.status ?? prev.status,
-                gpuName: inst.gpu_name ?? inst.label ?? prev.gpuName,
-                dphTotal: inst.dph_total ?? prev.dphTotal,
-                polling: !expired,
-                timedOut: expired,
-                pollError: false,
-              }
-            : prev,
-        )
-        if (!expired) timer = setTimeout(() => void poll(), 8000)
-      } catch {
-        if (!alive) return
-        const expired = attempts >= 30
-        setManualRental((prev) =>
-          prev && prev.instanceId === instanceId
-            ? {
-                ...prev,
-                polling: !expired,
-                timedOut: expired,
-                pollError: true,
-              }
-            : prev,
-        )
-        if (!expired) timer = setTimeout(() => void poll(), 8000)
-      }
-    }
+          instance_id: manualRentalInstanceId,
+        },
+        { signal },
+      )
+    },
+    refetchInterval: (query) => {
+      if (!manualRentalPolling) return false
+      if (manualRentalAttemptsRef.current >= 30) return false
+      const inst = query.state.data
+      if (inst && inst.ssh_host && inst.ssh_ready !== false) return false
+      return 8000
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
 
-    void poll()
-    return () => {
-      alive = false
-      if (timer) clearTimeout(timer)
+  useEffect(() => {
+    if (!manualRentalPolling || manualRentalInstanceId == null) return
+    const instanceId = manualRentalInstanceId
+    if (
+      manualRentalQuery.errorUpdatedAt > manualRentalQuery.dataUpdatedAt &&
+      manualRentalQuery.error
+    ) {
+      const expired = manualRentalAttemptsRef.current >= 30
+      setManualRental((prev) =>
+        prev && prev.instanceId === instanceId
+          ? {
+              ...prev,
+              polling: !expired,
+              timedOut: expired,
+              pollError: true,
+            }
+          : prev,
+      )
+      return
     }
+    const inst = manualRentalQuery.data
+    if (!inst || manualRentalQuery.dataUpdatedAt === 0) return
+    const host = inst.ssh_host ?? null
+    const port = inst.ssh_port ?? 22
+    const ready = Boolean(host && inst.ssh_ready !== false)
+    if (ready && host) {
+      set({ ssh_host: host, ssh_port: port })
+      setRentNotice(t('training.where.rentReady'))
+      setManualRental((prev) =>
+        prev && prev.instanceId === instanceId
+          ? {
+              ...prev,
+              status: inst.status ?? prev.status,
+              gpuName: inst.gpu_name ?? inst.label ?? prev.gpuName,
+              dphTotal: inst.dph_total ?? prev.dphTotal,
+              sshReady: true,
+              sshHost: host,
+              sshPort: port,
+              polling: false,
+              timedOut: false,
+              pollError: false,
+            }
+          : prev,
+      )
+      return
+    }
+    const expired = manualRentalAttemptsRef.current >= 30
+    setManualRental((prev) =>
+      prev && prev.instanceId === instanceId
+        ? {
+            ...prev,
+            status: inst.status ?? prev.status,
+            gpuName: inst.gpu_name ?? inst.label ?? prev.gpuName,
+            dphTotal: inst.dph_total ?? prev.dphTotal,
+            polling: !expired,
+            timedOut: expired,
+            pollError: false,
+          }
+        : prev,
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [manualRental?.instanceId, manualRental?.polling])
+  }, [
+    manualRentalPolling,
+    manualRentalInstanceId,
+    manualRentalQuery.data,
+    manualRentalQuery.dataUpdatedAt,
+    manualRentalQuery.error,
+    manualRentalQuery.errorUpdatedAt,
+  ])
 
   // Rent and prepare a Vast host for training by itself (M18): it looks for the cheapest offer,
   // rents it with `prepare_training`, waits for the SSH endpoint and fills in the fields by

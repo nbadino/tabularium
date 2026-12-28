@@ -2,16 +2,27 @@ import { useMemo, useState } from 'react'
 import { useI18n } from '../i18n'
 import { apiDownloadFile } from '../lib/api'
 import { saveBlob } from '../lib/saveBlob'
-import type { CollectionsOverview, PageItem } from '../lib/types'
+import { TAG_TYPES } from '../lib/standoff'
+import type { BlockTagType, CollectionsOverview, PageItem } from '../lib/types'
 import { type CollectionFilter, UNASSIGNED } from './collections'
+import {
+  appendExportFilterParams,
+  EXPORT_REGION_LABELS,
+  ExportContentFilters,
+  ExportDocxOptions,
+  ExportPagePicker,
+  type TagMode,
+} from './ExportFilters'
 import { ErrorNotice, Modal, Select } from './ui'
 
 export const ARCHIVAL_FORMATS = [
   { key: 'page_zip', ext: 'zip' },
   { key: 'alto_zip', ext: 'zip' },
+  { key: 'tei_xml', ext: 'xml' },
 ] as const
 
 export const STANDARD_FORMATS = [
+  { key: 'docx', ext: 'docx' },
   { key: 'pdf', ext: 'pdf' },
   { key: 'markdown', ext: 'md' },
   { key: 'text', ext: 'txt' },
@@ -24,7 +35,7 @@ export type ProjectExportFormat =
 
 const ALL_FORMATS = [...ARCHIVAL_FORMATS, ...STANDARD_FORMATS] as const
 
-function isArchivalFormat(fmt: ProjectExportFormat): boolean {
+function isArchivalZipFormat(fmt: ProjectExportFormat): boolean {
   return fmt === 'page_zip' || fmt === 'alto_zip'
 }
 
@@ -61,6 +72,19 @@ export default function ExportDialog({
   const [approvedOnly, setApprovedOnly] = useState(false)
   const [includeMets, setIncludeMets] = useState(true)
   const [includeImages, setIncludeImages] = useState(false)
+  const [pageSelectionMode, setPageSelectionMode] = useState<'all' | 'custom'>('all')
+  const [selectedPageIds, setSelectedPageIds] = useState<Set<number>>(() => new Set())
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [selectedLabels, setSelectedLabels] = useState<Set<string>>(
+    () => new Set(EXPORT_REGION_LABELS),
+  )
+  const [tagMode, setTagMode] = useState<TagMode>('all')
+  const [selectedTagTypes, setSelectedTagTypes] = useState<Set<BlockTagType>>(
+    () => new Set(TAG_TYPES),
+  )
+  const [pageBreaks, setPageBreaks] = useState(true)
+  const [lineBreaks, setLineBreaks] = useState(false)
+  const [includePageHeaders, setIncludePageHeaders] = useState(true)
   const [received, setReceived] = useState<number | null>(null)
   const [error, setError] = useState<unknown>(null)
 
@@ -86,15 +110,62 @@ export default function ExportDialog({
     return pages.filter((p) => p.collection_id === cid)
   }, [pages, collection])
 
-  const approvedCount = useMemo(
-    () => scopedPages.filter((p) => p.status === 'approved' || p.status === 'exported').length,
+  const approvedPages = useMemo(
+    () => scopedPages.filter((p) => p.status === 'approved' || p.status === 'exported'),
     [scopedPages],
   )
 
-  const activeCount = approvedOnly ? approvedCount : scopedPages.length
+  const matchingPages = approvedOnly ? approvedPages : scopedPages
+  const matchingSelectedIds = useMemo(
+    () => matchingPages.filter((p) => selectedPageIds.has(p.id)).map((p) => p.id),
+    [matchingPages, selectedPageIds],
+  )
+
+  const activeCount =
+    pageSelectionMode === 'custom' ? matchingSelectedIds.length : matchingPages.length
   const ext = ALL_FORMATS.find((item) => item.key === format)?.ext ?? 'zip'
-  const isXml = isArchivalFormat(format)
+  const isZip = isArchivalZipFormat(format)
+  const isDocx = format === 'docx'
+  const isTei = format === 'tei_xml'
   const busy = received !== null
+
+  const handlePageModeChange = (next: 'all' | 'custom') => {
+    setPageSelectionMode(next)
+    if (next === 'custom' && matchingSelectedIds.length === 0) {
+      setSelectedPageIds(new Set(matchingPages.map((p) => p.id)))
+    }
+    if (next === 'all') setPickerOpen(false)
+  }
+
+  const togglePage = (id: number) => {
+    setSelectedPageIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleLabel = (label: string) => {
+    setSelectedLabels((prev) => {
+      const next = new Set(prev)
+      if (next.has(label)) {
+        if (next.size > 1) next.delete(label)
+      } else {
+        next.add(label)
+      }
+      return next
+    })
+  }
+
+  const toggleTagType = (tagType: BlockTagType) => {
+    setSelectedTagTypes((prev) => {
+      const next = new Set(prev)
+      if (next.has(tagType)) next.delete(tagType)
+      else next.add(tagType)
+      return next
+    })
+  }
 
   const download = async () => {
     setError(null)
@@ -103,10 +174,21 @@ export default function ExportDialog({
       const query = new URLSearchParams({ format })
       if (collection !== 'all') query.set('collection', collection)
       if (approvedOnly) query.set('approved_only', 'true')
-      if (isXml) {
+      if (isZip) {
         query.set('include_mets', String(includeMets))
         query.set('include_images', String(includeImages))
       }
+      appendExportFilterParams(query, {
+        pageSelectionMode,
+        selectedPageIds: matchingSelectedIds,
+        excludedLabels: EXPORT_REGION_LABELS.filter((l) => !selectedLabels.has(l)),
+        tagMode,
+        selectedTagTypes: TAG_TYPES.filter((tt) => selectedTagTypes.has(tt)),
+        isDocx,
+        pageBreaks,
+        lineBreaks,
+        includePageHeaders,
+      })
       const { blob, filename } = await apiDownloadFile(
         `/projects/${projectId}/export?${query}`,
         setReceived,
@@ -119,8 +201,23 @@ export default function ExportDialog({
     }
   }
 
+  const activeTagCount =
+    tagMode === 'none' ? 0 : tagMode === 'all' ? TAG_TYPES.length : selectedTagTypes.size
+
+  const summaryText = isZip
+    ? t(includeMets ? 'project.export.summaryZipMets' : 'project.export.summaryZip', {
+        n: activeCount,
+      })
+    : isTei
+      ? activeTagCount > 0
+        ? t('project.export.summaryTeiTags', { n: activeCount, tags: activeTagCount })
+        : t('project.export.summaryTei', { n: activeCount })
+      : isDocx
+        ? t('project.export.summaryDocx', { n: activeCount })
+        : t('project.export.summaryStandard', { ext: ext.toUpperCase(), n: activeCount })
+
   return (
-    <Modal title={t('project.export.title')} onClose={onClose} maxWidth="max-w-[680px]">
+    <Modal title={t('project.export.title')} onClose={onClose} maxWidth="max-w-[840px]">
       <div className="p-5">
         {error != null && (
           <div className="mb-4">
@@ -128,7 +225,7 @@ export default function ExportDialog({
           </div>
         )}
 
-        <div className="grid gap-x-7 gap-y-5 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <div className="grid gap-x-7 gap-y-5 md:grid-cols-[minmax(0,6fr)_minmax(0,6fr)]">
           {/* Left column: format selection */}
           <fieldset className="min-w-0 space-y-4" disabled={busy}>
             <legend className="text-[13px] font-semibold text-[color:var(--color-ink)]">
@@ -206,7 +303,7 @@ export default function ExportDialog({
                           {t(`recognition.export.${item.key}`)}
                         </span>
                       </span>
-                      <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                      <span className="mono rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] leading-none text-[color:var(--color-ink-2)]">
                         .{item.ext}
                       </span>
                     </label>
@@ -216,9 +313,9 @@ export default function ExportDialog({
             </div>
           </fieldset>
 
-          {/* Right column: scope, archival package options, download action */}
-          <div className="flex min-w-0 flex-col justify-between gap-5">
-            <div className="space-y-5">
+          {/* Right column: scope, content filters, format options, download action */}
+          <div className="flex min-w-0 flex-col justify-between gap-4">
+            <div className="space-y-4">
               {/* Pages scope */}
               <div className="space-y-2.5">
                 <label className="block">
@@ -262,13 +359,37 @@ export default function ExportDialog({
                     disabled={busy}
                     onChange={(e) => setApprovedOnly(e.target.checked)}
                   />
-                  <span>{t('project.export.approvedOnly', { n: approvedCount })}</span>
+                  <span>{t('project.export.approvedOnly', { n: approvedPages.length })}</span>
                 </label>
+
+                <ExportPagePicker
+                  pages={matchingPages}
+                  mode={pageSelectionMode}
+                  selectedIds={selectedPageIds}
+                  pickerOpen={pickerOpen}
+                  disabled={busy}
+                  onModeChange={handlePageModeChange}
+                  onTogglePicker={() => setPickerOpen((open) => !open)}
+                  onTogglePage={togglePage}
+                  onSelectAll={() => setSelectedPageIds(new Set(matchingPages.map((p) => p.id)))}
+                  onClear={() => setSelectedPageIds(new Set())}
+                />
               </div>
 
-              {/* Archival package options (XML formats only) */}
-              {isXml && (
-                <div className="space-y-2.5 border-t border-[color:var(--color-rule)] pt-4">
+              {/* Content filters: region labels & inline tags */}
+              <ExportContentFilters
+                selectedLabels={selectedLabels}
+                tagMode={tagMode}
+                selectedTagTypes={selectedTagTypes}
+                disabled={busy}
+                onToggleLabel={toggleLabel}
+                onTagModeChange={setTagMode}
+                onToggleTagType={toggleTagType}
+              />
+
+              {/* Archival package options (PAGE/ALTO ZIP only) */}
+              {isZip && (
+                <div className="space-y-2 border-t border-[color:var(--color-rule)] pt-4">
                   <div className="text-[13px] font-semibold text-[color:var(--color-ink)]">
                     {t('project.export.archivalPackage')}
                   </div>
@@ -297,14 +418,27 @@ export default function ExportDialog({
                   </label>
                 </div>
               )}
+
+              {/* Word layout options (DOCX only) */}
+              {isDocx && (
+                <ExportDocxOptions
+                  pageBreaks={pageBreaks}
+                  lineBreaks={lineBreaks}
+                  includePageHeaders={includePageHeaders}
+                  disabled={busy}
+                  onPageBreaksChange={setPageBreaks}
+                  onLineBreaksChange={setLineBreaks}
+                  onIncludePageHeadersChange={setIncludePageHeaders}
+                />
+              )}
             </div>
 
             {/* Bottom action area */}
-            <div className="space-y-2 pt-2">
+            <div className="space-y-2 border-t border-[color:var(--color-rule)] pt-3">
               <button
                 type="button"
                 className="btn btn-primary w-full justify-center py-2 text-[13px]"
-                disabled={busy}
+                disabled={busy || (pageSelectionMode === 'custom' && activeCount === 0)}
                 aria-busy={busy}
                 onClick={() => void download()}
               >
@@ -315,17 +449,10 @@ export default function ExportDialog({
                   : t('recognition.export.download', { ext })}
               </button>
               <p
-                className="text-center text-[12px] text-[color:var(--color-ink-2)]"
+                className="text-center text-[12px] tabular-nums text-[color:var(--color-ink-2)]"
                 aria-live="polite"
               >
-                {isXml
-                  ? t(includeMets ? 'project.export.summaryZipMets' : 'project.export.summaryZip', {
-                      n: activeCount,
-                    })
-                  : t('project.export.summaryStandard', {
-                      ext: ext.toUpperCase(),
-                      n: activeCount,
-                    })}
+                {summaryText}
               </p>
             </div>
           </div>

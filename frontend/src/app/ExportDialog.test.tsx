@@ -140,3 +140,65 @@ it('shows ErrorNotice inside the dialog when the backend reports zero annotated 
   await user.click(screen.getByRole('button', { name: 'Scarica .zip' }))
   expect(await screen.findByRole('alert')).toBeInTheDocument()
 })
+
+it('exports TEI-XML with custom selected pages, filtered region labels, and selected inline tags', async () => {
+  const user = userEvent.setup()
+  download.mockResolvedValue({ blob: new Blob(['<TEI/>']), filename: 'codex-tei.xml' })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+  render(
+    <ExportDialog projectId={5} pages={pages} collectionsOverview={overview} onClose={vi.fn()} />,
+  )
+
+  await user.click(screen.getByRole('radio', { name: /TEI-XML/ }))
+  // Switch to custom page picker and uncheck page 3
+  await user.click(screen.getByRole('button', { name: 'Seleziona pagine' }))
+  await user.click(screen.getByRole('button', { name: 'Scegli pagine…' }))
+  await user.click(screen.getByRole('checkbox', { name: 'p3.png' }))
+  expect(screen.getByText('2 di 3 pagine selezionate')).toBeInTheDocument()
+
+  // Deselect one region label (Formula)
+  await user.click(screen.getByRole('button', { name: 'Formula' }))
+
+  // Switch inline tags to Selected and uncheck Barrato & Apice
+  await user.click(screen.getByRole('button', { name: 'Selezionati' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Barrato' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Apice' }))
+
+  expect(
+    screen.getByText('Genera un’edizione TEI-XML per 2 pagine con 3 tipi di tag.'),
+  ).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Scarica .xml' }))
+  await waitFor(() => expect(click).toHaveBeenCalled())
+  const url = download.mock.calls[0][0] as string
+  expect(url).toContain('format=tei_xml')
+  expect(url).toContain('page_ids=1%2C2')
+  // Only what was unticked: footnotes, captions and custom classes stay in the export.
+  expect(new URLSearchParams(url.split('?')[1]).get('exclude_labels')).toBe('Formula')
+  expect(url).toContain('tag_mode=selected')
+  expect(url).toContain('tag_types=unclear%2Cabbreviation%2Cgap')
+  click.mockRestore()
+})
+
+it('exports Word (.docx) with custom layout flags', async () => {
+  const user = userEvent.setup()
+  download.mockResolvedValue({ blob: new Blob(['PK']), filename: 'codex.docx' })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+  render(
+    <ExportDialog projectId={5} pages={pages} collectionsOverview={overview} onClose={vi.fn()} />,
+  )
+
+  await user.click(screen.getByRole('radio', { name: /Word/ }))
+  await user.click(screen.getByRole('checkbox', { name: 'Interruzione di pagina tra scansioni' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Mantieni le interruzioni di riga' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Includi intestazioni di pagina' }))
+  await user.click(screen.getByRole('button', { name: 'Scarica .docx' }))
+
+  await waitFor(() => expect(click).toHaveBeenCalled())
+  expect(download.mock.calls[0][0]).toBe(
+    '/projects/5/export?format=docx&page_breaks=false&line_breaks=true&include_page_headers=false',
+  )
+  click.mockRestore()
+})

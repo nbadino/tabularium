@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { scopeLabel } from '../app/collections'
@@ -77,7 +77,17 @@ export default function EvaluationPage() {
   const [selPage, setSelPage] = useState<EvalPage | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [startingModel, setStartingModel] = useState(false)
+  const [localStartPolling, setLocalStartPolling] = useState(false)
   const [localStartAllowed, setLocalStartAllowed] = useState(false)
+  const localStartAttemptsRef = useRef(0)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -152,35 +162,90 @@ export default function EvaluationPage() {
     await modelCheckQuery.refetch()
   }
 
-  const startLocalModel = async () => {
-    setStartingModel(true)
-    setError(null)
-    try {
-      await apiPost(`/models/${encodeURIComponent(inference.adapterId)}/serve/start`, {})
-      for (let i = 0; i < 150; i += 1) {
-        await new Promise((resolve) => window.setTimeout(resolve, 2000))
-        const health = await testInferenceConnection({
+  const localStartQuery = useQuery({
+    queryKey: queryKeys.evaluationLocalStart(inference.adapterId, inference.url, inference.model),
+    enabled: localStartPolling,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      localStartAttemptsRef.current += 1
+      return testInferenceConnection(
+        {
           url: inference.url,
           model: inference.model,
           adapterId: inference.adapterId,
-        })
-        if (health.ok) {
-          setInference({
-            available: true,
-            latencyMs: health.latency_ms ?? null,
-            error: null,
-            modelsAvailable: health.models_available ?? [],
-          })
-          void queryClient.invalidateQueries({ queryKey: queryKeys.inference })
-          void queryClient.invalidateQueries({
-            queryKey: queryKeys.inferenceTest(inference.url, inference.model, inference.adapterId),
-          })
-          break
-        }
-      }
+        },
+        signal,
+      )
+    },
+    refetchInterval: (query) => {
+      if (!localStartPolling) return false
+      if (query.state.status === 'error') return false
+      if (query.state.data?.ok) return false
+      if (localStartAttemptsRef.current >= 150) return false
+      return 2000
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  useEffect(() => {
+    if (!localStartPolling) return
+    if (localStartQuery.errorUpdatedAt > localStartQuery.dataUpdatedAt && localStartQuery.error) {
+      setError(localStartQuery.error)
+      setLocalStartPolling(false)
+      setStartingModel(false)
+      return
+    }
+    const health = localStartQuery.data
+    if (!health || localStartQuery.dataUpdatedAt === 0) return
+    if (health.ok) {
+      setInference({
+        available: true,
+        latencyMs: health.latency_ms ?? null,
+        error: null,
+        modelsAvailable: health.models_available ?? [],
+      })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.inference })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.inferenceTest(inference.url, inference.model, inference.adapterId),
+      })
+      setLocalStartPolling(false)
+      setStartingModel(false)
+    } else if (localStartAttemptsRef.current >= 150) {
+      setLocalStartPolling(false)
+      setStartingModel(false)
+    }
+  }, [
+    localStartPolling,
+    localStartQuery.data,
+    localStartQuery.dataUpdatedAt,
+    localStartQuery.error,
+    localStartQuery.errorUpdatedAt,
+    inference.adapterId,
+    inference.model,
+    inference.url,
+    queryClient,
+  ])
+
+  const startLocalModel = async () => {
+    setStartingModel(true)
+    setLocalStartPolling(false)
+    localStartAttemptsRef.current = 0
+    setError(null)
+    try {
+      await apiPost(`/models/${encodeURIComponent(inference.adapterId)}/serve/start`, {})
+      if (!mountedRef.current) return
+      // The outcome of an earlier start must not end this one.
+      queryClient.removeQueries({
+        queryKey: queryKeys.evaluationLocalStart(
+          inference.adapterId,
+          inference.url,
+          inference.model,
+        ),
+      })
+      setLocalStartPolling(true)
     } catch (e) {
+      if (!mountedRef.current) return
       setError(e)
-    } finally {
       setStartingModel(false)
     }
   }
@@ -207,7 +272,13 @@ export default function EvaluationPage() {
         with_text: withText,
         limit: 50,
       })
+      // The cached status is still the one before this run: replace it, or it would end the run
+      // on screen and bring the old report back until the next poll.
+      const queryKey = queryKeys.evaluationStatus(projectId)
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData<EvalStatus>(queryKey, { state: 'running' })
       setRunning(true)
+      void queryClient.invalidateQueries({ queryKey })
     } catch (e) {
       setError(e)
     }
@@ -215,39 +286,53 @@ export default function EvaluationPage() {
 
   // The evaluation is a background job (exact TEDS on large tables takes seconds per
   // table): poll its status, and pick up a run or a report that outlived a page refresh.
+  const evalStatusQuery = useQuery({
+    queryKey: queryKeys.evaluationStatus(projectId === '' ? -1 : projectId),
+    enabled: projectId !== '',
+    retry: false,
+    queryFn: ({ signal }) =>
+      apiGet<EvalStatus>(`/projects/${projectId}/evaluate/status`, { signal }),
+    refetchInterval: (query) => {
+      if (query.state.status === 'error') return false
+      return running || query.state.data?.state === 'running' ? 2000 : false
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
   useEffect(() => {
     if (projectId === '') return
-    let active = true
-    let timer: number | undefined
-    const poll = async () => {
-      try {
-        const status = await apiGet<EvalStatus>(`/projects/${projectId}/evaluate/status`)
-        if (!active) return
-        if (status.state === 'running') {
-          if (running) timer = window.setTimeout(() => void poll(), 2000)
-          else setRunning(true)
-          return
-        }
-        if (status.state === 'done' && status.report) {
-          setReport(status.report)
-          setSelPage(status.report.pages[0] ?? null)
-        } else if (status.state === 'error' && running) {
-          setError(new Error(status.error ?? ''))
-        }
+    if (evalStatusQuery.errorUpdatedAt > evalStatusQuery.dataUpdatedAt && evalStatusQuery.error) {
+      if (running) {
+        setError(evalStatusQuery.error)
         setRunning(false)
-      } catch (e) {
-        if (active && running) {
-          setError(e)
-          setRunning(false)
-        }
       }
+      return
     }
-    void poll()
-    return () => {
-      active = false
-      window.clearTimeout(timer)
+    const status = evalStatusQuery.data
+    if (!status || evalStatusQuery.dataUpdatedAt === 0) return
+    if (status.state === 'running') {
+      if (!running) setRunning(true)
+      return
     }
-  }, [projectId, running])
+    if (status.state === 'done' && status.report) {
+      const next = status.report
+      setReport(next)
+      // The status is read again on focus: the page being looked at stays open.
+      setSelPage(
+        (cur) => next.pages.find((p) => p.page_id === cur?.page_id) ?? next.pages[0] ?? null,
+      )
+    } else if (status.state === 'error' && running) {
+      setError(new Error(status.error ?? ''))
+    }
+    setRunning(false)
+  }, [
+    projectId,
+    running,
+    evalStatusQuery.data,
+    evalStatusQuery.dataUpdatedAt,
+    evalStatusQuery.error,
+    evalStatusQuery.errorUpdatedAt,
+  ])
 
   const project = projects.find((p) => p.id === projectId) ?? null
   const { workflow, dataset, training } = usePipelineState(projectId === '' ? null : projectId, {

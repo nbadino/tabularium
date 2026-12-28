@@ -62,6 +62,40 @@ describe('DataTable & Th', () => {
     expect(caption).not.toHaveClass('sr-only')
   })
 
+  it('adds scroll-pad-sticky-thead to the wrapper when stickyHeader is enabled', () => {
+    const { container, rerender } = render(
+      <DataTable caption="Serie" stickyHeader wrapperClassName="max-h-[60vh] overflow-auto border">
+        <thead>
+          <tr>
+            <Th>Colonna</Th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Valore</td>
+          </tr>
+        </tbody>
+      </DataTable>,
+    )
+    expect(container.firstElementChild).toHaveClass('overflow-auto', 'scroll-pad-sticky-thead')
+
+    rerender(
+      <DataTable caption="Serie" wrapperClassName="max-h-[60vh] overflow-auto border">
+        <thead>
+          <tr>
+            <Th>Colonna</Th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Valore</td>
+          </tr>
+        </tbody>
+      </DataTable>,
+    )
+    expect(container.firstElementChild).not.toHaveClass('scroll-pad-sticky-thead')
+  })
+
   it('migrates all ten page data tables to DataTable and Th with caption and scope', () => {
     const pagesDir = resolve(__dirname, '../pages')
     const migratedFiles = [
