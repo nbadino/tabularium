@@ -102,13 +102,6 @@ def _root() -> Path:
     return _DEFAULT_ROOT.resolve()
 
 
-def _refresh() -> None:
-    global ROOT_DIR, DATA_DIR, DB_PATH
-    ROOT_DIR = _root()
-    DATA_DIR = ROOT_DIR / "projects"
-    DB_PATH = ROOT_DIR / "tabularium.db"
-
-
 ROOT_DIR: Path = _root()
 DATA_DIR: Path = ROOT_DIR / "projects"
 DB_PATH: Path = ROOT_DIR / "tabularium.db"

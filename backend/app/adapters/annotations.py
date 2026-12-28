@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, Iterator
+from typing import Any
 
 from ..db import connect
 from .pages import grid_hash
@@ -38,13 +39,6 @@ class AnnotationWriter:
         rows = self.conn.execute(
             "SELECT * FROM blocks WHERE page_id=? ORDER BY COALESCE(order_idx, 2147483647), id",
             (page_id,),
-        ).fetchall()
-        return [dict(row) for row in rows]
-
-    def identities(self, page_id: int) -> list[dict[str, Any]]:
-        """Every block id with the two flags the autosave reasons about."""
-        rows = self.conn.execute(
-            "SELECT id, prefill_source, confirmed FROM blocks WHERE page_id=?", (page_id,)
         ).fetchall()
         return [dict(row) for row in rows]
 

@@ -391,7 +391,7 @@ def _workflow_error(field_key: str, message: str) -> AppError:
     )
 
 
-def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
+def _validated_workflow_field(field: WorkflowField, value: Any) -> Any:
     """Validate one declared workflow field, by kind. No model is named here."""
     kind = field.kind
     if kind == "bool":
@@ -480,7 +480,7 @@ def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
 
 
 def _validate_workflow(
-    adapter_id: str, values: dict[str, Any], spec: "SettingsSpec"
+    adapter_id: str, values: dict[str, Any], spec: SettingsSpec
 ) -> dict[str, Any]:
     """Validate a workflow payload against the model's declared field schema."""
     fields = {field.key: field for field in spec.workflow}

@@ -190,3 +190,72 @@ it('exposes PAGE XML and ALTO XML ZIP downloads for recognition runs', async () 
   expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('run-24-alto.zip')
   click.mockRestore()
 })
+
+it('exports recognition run to TEI-XML and Word (.docx) with custom page, label, and tag filters', async () => {
+  const user = userEvent.setup()
+  download.mockResolvedValue({ blob: new Blob(['<TEI/>']), filename: 'run-24-tei.xml' })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const runWithItems = {
+    ...run,
+    total_pages: 2,
+    items: [
+      {
+        id: 1,
+        run_id: 24,
+        page_id: 11,
+        rel_path: 'folio_1.png',
+        page_status: 'approved',
+        collection_id: null,
+        state: 'finished',
+        detected: 2,
+        inserted: 2,
+        blocks: 2,
+        drafts: 0,
+        result: null,
+        error: null,
+        started_at: null,
+        ended_at: null,
+      },
+      {
+        id: 2,
+        run_id: 24,
+        page_id: 12,
+        rel_path: 'folio_2.png',
+        page_status: 'approved',
+        collection_id: null,
+        state: 'finished',
+        detected: 2,
+        inserted: 2,
+        blocks: 2,
+        drafts: 0,
+        result: null,
+        error: null,
+        started_at: null,
+        ended_at: null,
+      },
+    ],
+  } as RecognitionRun
+
+  render(<RunExport run={runWithItems} busyRun={false} primary onError={vi.fn()} />)
+
+  await user.click(screen.getByRole('radio', { name: /TEI-XML/ }))
+  await user.click(screen.getByRole('button', { name: 'Seleziona pagine' }))
+  await user.click(screen.getByRole('button', { name: 'Scegli pagine…' }))
+  await user.click(screen.getByRole('checkbox', { name: 'folio_2.png' }))
+  await user.click(screen.getByRole('button', { name: 'Nessuno' }))
+  await user.click(screen.getByRole('button', { name: 'Scarica .xml' }))
+
+  await waitFor(() => expect(click).toHaveBeenCalled())
+  expect(download.mock.calls[0][0]).toBe(
+    '/projects/1/recognition-runs/24/export?scope=reviewed&format=tei_xml&page_ids=11&tag_mode=none',
+  )
+
+  download.mockResolvedValueOnce({ blob: new Blob(['PK']), filename: 'run-24.docx' })
+  await user.click(screen.getByRole('radio', { name: /Word/ }))
+  await user.click(screen.getByRole('button', { name: 'Scarica .docx' }))
+  await waitFor(() => expect(download).toHaveBeenCalledTimes(2))
+  expect(download.mock.calls[1][0]).toBe(
+    '/projects/1/recognition-runs/24/export?scope=reviewed&format=docx&page_ids=11&tag_mode=none',
+  )
+  click.mockRestore()
+})

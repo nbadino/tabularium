@@ -5,15 +5,22 @@ import {
   clampViewport,
   cutGuideSegment,
   defaultCenterRectPoints,
+  insertPolygonVertex,
   mergeBlocksGeometry,
   moveBlockPoints,
+  movePolygonVertex,
+  nudgePolygonVertex,
   nudgeResizeBlockPoints,
   pointInBlock,
+  polygonEdgeMidpoints,
+  removePolygonVertex,
   resizeBlockPoints,
   splitBlockGeometry,
   splitPolygonPoints,
   splitRectPoints,
   splitTextByRatio,
+  translateBlocksPoints,
+  unionBbox,
   wheelDeltaPixels,
   wheelZoomFactor,
 } from './canvasGeometry'
@@ -262,5 +269,107 @@ describe('split and merge geometry helpers', () => {
         { x: 120, y: 90 },
       ],
     })
+  })
+
+  it('computes unionBbox and translates multiple blocks with a single union-clamped delta', () => {
+    const b1 = {
+      id: 'b1',
+      points: [
+        { x: 10, y: 20 },
+        { x: 50, y: 40 },
+      ],
+    }
+    const b2 = {
+      id: 'b2',
+      points: [
+        { x: 80, y: 50 },
+        { x: 110, y: 80 },
+      ],
+    }
+    expect(unionBbox([b1, b2])).toEqual({ x: 10, y: 20, w: 100, h: 60 })
+
+    // Image is 120x100: union right edge is 110 (max +dx = 10), bottom edge is 80 (max +dy = 20)
+    const moved = translateBlocksPoints([b1, b2], 40, 35, { w: 120, h: 100 })
+    expect(moved).not.toBeNull()
+    expect(moved!.dx).toBe(10)
+    expect(moved!.dy).toBe(20)
+    // Both blocks shift by exact same (+10, +20), preserving relative spacing (30px gap on X)
+    expect(moved!.pointsById.get('b1')).toEqual([
+      { x: 20, y: 40 },
+      { x: 60, y: 60 },
+    ])
+    expect(moved!.pointsById.get('b2')).toEqual([
+      { x: 90, y: 70 },
+      { x: 120, y: 100 },
+    ])
+  })
+})
+
+describe('polygon vertex editing helpers', () => {
+  const image = { w: 200, h: 150 }
+  const quad = [
+    { x: 20, y: 20 },
+    { x: 120, y: 20 },
+    { x: 120, y: 100 },
+    { x: 20, y: 100 },
+  ]
+
+  it('moves and nudges a single vertex clamped within image bounds', () => {
+    expect(movePolygonVertex(quad, 1, { x: 250, y: -10 }, image)).toEqual([
+      { x: 20, y: 20 },
+      { x: 200, y: 0 },
+      { x: 120, y: 100 },
+      { x: 20, y: 100 },
+    ])
+    // Referentially unchanged when target equals current point or index is out of range.
+    expect(movePolygonVertex(quad, 0, { x: 20, y: 20 }, image)).toBe(quad)
+    expect(movePolygonVertex(quad, 9, { x: 50, y: 50 }, image)).toBe(quad)
+
+    expect(nudgePolygonVertex(quad, 2, -15, 80, image)).toEqual([
+      { x: 20, y: 20 },
+      { x: 120, y: 20 },
+      { x: 105, y: 150 },
+      { x: 20, y: 100 },
+    ])
+  })
+
+  it('inserts a vertex at an edge midpoint (including wrap-around edge) clamped to image bounds', () => {
+    expect(insertPolygonVertex(quad, 0, image)).toEqual([
+      { x: 20, y: 20 },
+      { x: 70, y: 20 },
+      { x: 120, y: 20 },
+      { x: 120, y: 100 },
+      { x: 20, y: 100 },
+    ])
+    // Closing edge (index 3 -> index 0) inserts at index 4.
+    expect(insertPolygonVertex(quad, 3, image)).toEqual([
+      { x: 20, y: 20 },
+      { x: 120, y: 20 },
+      { x: 120, y: 100 },
+      { x: 20, y: 100 },
+      { x: 20, y: 60 },
+    ])
+    // Explicit point is clamped to image bounds.
+    expect(insertPolygonVertex(quad, 1, image, { x: 300, y: -5 })[2]).toEqual({ x: 200, y: 0 })
+  })
+
+  it('removes a vertex only when at least 4 vertices exist and computes edge midpoints', () => {
+    const tri = removePolygonVertex(quad, 1)
+    expect(tri).toEqual([
+      { x: 20, y: 20 },
+      { x: 120, y: 100 },
+      { x: 20, y: 100 },
+    ])
+    // Cannot drop below 3 vertices.
+    expect(removePolygonVertex(tri!, 0)).toBeNull()
+    expect(removePolygonVertex(quad, -1)).toBeNull()
+
+    expect(polygonEdgeMidpoints(quad)).toEqual([
+      { x: 70, y: 20 },
+      { x: 120, y: 60 },
+      { x: 70, y: 100 },
+      { x: 20, y: 60 },
+    ])
+    expect(polygonEdgeMidpoints(quad.slice(0, 2))).toEqual([])
   })
 })

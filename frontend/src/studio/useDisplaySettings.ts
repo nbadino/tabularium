@@ -14,6 +14,8 @@ export const OVERLAY_OPACITY_MAX = 100
 export const FONT_SIZE_MIN = 11
 export const FONT_SIZE_MAX = 20
 
+export type TextDirection = 'auto' | 'ltr' | 'rtl'
+
 export interface DisplaySettings {
   /** Scan brightness percentage (50–200). */
   brightness: number
@@ -27,6 +29,8 @@ export interface DisplaySettings {
   overlayOpacity: number
   /** Font size in pixels for transcription textareas (11–20). */
   fontSize: number
+  /** Base text direction for transcription editors (`auto`, `ltr`, or `rtl`). */
+  textDirection: TextDirection
 }
 
 export const DISPLAY_DEFAULTS: DisplaySettings = {
@@ -36,6 +40,13 @@ export const DISPLAY_DEFAULTS: DisplaySettings = {
   showOverlays: true,
   overlayOpacity: 100,
   fontSize: 12,
+  textDirection: 'auto',
+}
+
+function normalizeTextDirection(value: unknown): TextDirection {
+  return value === 'auto' || value === 'ltr' || value === 'rtl'
+    ? value
+    : DISPLAY_DEFAULTS.textDirection
 }
 
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
@@ -66,6 +77,7 @@ export function normalizeDisplaySettings(
       OVERLAY_OPACITY_MAX,
     ),
     fontSize: clampNumber(raw.fontSize, DISPLAY_DEFAULTS.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX),
+    textDirection: normalizeTextDirection(raw.textDirection),
   }
 }
 
@@ -120,14 +132,17 @@ export function isDisplayModified(
   settings: Pick<
     DisplaySettings,
     'brightness' | 'contrast' | 'invert' | 'showOverlays' | 'overlayOpacity'
-  >,
+  > &
+    Partial<Pick<DisplaySettings, 'textDirection'>>,
   includeOverlays = true,
 ): boolean {
   if (isScanFilterModified(settings)) return true
   if (!includeOverlays) return false
   return (
     settings.showOverlays !== DISPLAY_DEFAULTS.showOverlays ||
-    settings.overlayOpacity !== DISPLAY_DEFAULTS.overlayOpacity
+    settings.overlayOpacity !== DISPLAY_DEFAULTS.overlayOpacity ||
+    (settings.textDirection !== undefined &&
+      settings.textDirection !== DISPLAY_DEFAULTS.textDirection)
   )
 }
 
@@ -173,6 +188,7 @@ export function useDisplaySettings() {
               invert: DISPLAY_DEFAULTS.invert,
               showOverlays: DISPLAY_DEFAULTS.showOverlays,
               overlayOpacity: DISPLAY_DEFAULTS.overlayOpacity,
+              textDirection: DISPLAY_DEFAULTS.textDirection,
             }
           : {
               brightness: DISPLAY_DEFAULTS.brightness,

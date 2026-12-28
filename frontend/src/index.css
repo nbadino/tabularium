@@ -119,10 +119,17 @@
     color-scheme: light;
     /* The digits of the data line up in columns: it is a measuring surface. */
     font-variant-numeric: tabular-nums;
+    /* Shared sticky region offsets for WCAG 2.2 SC 2.4.11 Focus Not Obscured (Technique C43).
+       Static fallbacks apply before Layout's ResizeObserver measures the live header height. */
+    --sticky-header-h: 52px;
+    --sticky-thead-h: 36px;
+    --sticky-bar-h: 60px;
+    --focus-clearance: 12px;
   }
 
   html {
     -webkit-text-size-adjust: 100%;
+    scroll-padding-top: calc(var(--sticky-header-h, 52px) + var(--focus-clearance, 12px));
   }
 
   body {
@@ -202,6 +209,26 @@
   textarea::placeholder {
     color: var(--color-ink-3);
     opacity: 1;
+  }
+
+  /* Disclosure summaries meet WCAG 2.2 SC 2.5.8 (W3C C42) 24px minimum height while preserving
+     vertical alignment and a clear disclosure marker for native <details> elements. A
+     `list-none` summary draws its own. */
+  details > summary {
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+  }
+  details:not(.menu-unfold) > summary:not(.list-none)::before {
+    content: "▸";
+    display: inline-block;
+    margin-inline-end: 6px;
+    font-size: 0.85em;
+    line-height: 1;
+    transition: transform 120ms ease;
+  }
+  details:not(.menu-unfold)[open] > summary:not(.list-none)::before {
+    transform: rotate(90deg);
   }
 }
 
@@ -653,9 +680,11 @@
     cursor: not-allowed;
   }
 
-  /* 24x24px interactive checkbox target (WCAG 2.2 SC 2.5.8 / C42) with a crisp 14px painted box
-     so native keyboard and screen-reader semantics stay intact across browsers. */
-  .check-target {
+  /* 24x24px interactive checkbox and radio targets (WCAG 2.2 SC 2.5.8 / C42) with crisp 14px
+     painted indicators so native keyboard and screen-reader semantics stay intact across browsers. */
+  .check-target,
+  input[type="checkbox"],
+  input[type="radio"] {
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -673,7 +702,12 @@
     background: transparent;
     cursor: pointer;
   }
-  .check-target::before {
+  input[type="radio"] {
+    border-radius: 999px;
+  }
+  .check-target::before,
+  input[type="checkbox"]::before,
+  input[type="radio"]::before {
     content: "";
     width: 14px;
     height: 14px;
@@ -684,14 +718,23 @@
       background-color 120ms ease,
       border-color 120ms ease;
   }
-  .check-target:hover:not(:disabled)::before {
+  input[type="radio"]::before {
+    border-radius: 999px;
+  }
+  .check-target:hover:not(:disabled)::before,
+  input[type="checkbox"]:hover:not(:disabled)::before,
+  input[type="radio"]:hover:not(:disabled)::before {
     border-color: var(--color-ink);
   }
-  .check-target:checked::before {
+  .check-target:checked::before,
+  input[type="checkbox"]:checked::before,
+  .check-target:indeterminate::before,
+  input[type="checkbox"]:indeterminate::before {
     border-color: var(--color-sig);
     background: var(--color-sig);
   }
-  .check-target:checked::after {
+  .check-target:checked::after,
+  input[type="checkbox"]:checked::after {
     content: "";
     position: absolute;
     width: 4px;
@@ -701,9 +744,66 @@
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
   }
-  .check-target:disabled {
+  .check-target:indeterminate::after,
+  input[type="checkbox"]:indeterminate::after {
+    content: "";
+    position: absolute;
+    width: 8px;
+    height: 2px;
+    background: #ffffff;
+  }
+  input[type="radio"]:checked::before {
+    border-color: var(--color-sig);
+    background: var(--color-sheet);
+  }
+  input[type="radio"]:checked::after {
+    content: "";
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-sig);
+  }
+  .check-target:disabled,
+  input[type="checkbox"]:disabled,
+  input[type="radio"]:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+  @media (forced-colors: active) {
+    .check-target::before,
+    input[type="checkbox"]::before,
+    input[type="radio"]::before {
+      border-color: ButtonText;
+      background: Canvas;
+    }
+    .check-target:checked::before,
+    input[type="checkbox"]:checked::before,
+    .check-target:indeterminate::before,
+    input[type="checkbox"]:indeterminate::before {
+      border-color: Highlight;
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+    .check-target:checked::after,
+    input[type="checkbox"]:checked::after {
+      border-color: HighlightText;
+      forced-color-adjust: none;
+    }
+    .check-target:indeterminate::after,
+    input[type="checkbox"]:indeterminate::after {
+      background: HighlightText;
+      forced-color-adjust: none;
+    }
+    input[type="radio"]:checked::before {
+      border-color: Highlight;
+      background: Canvas;
+      forced-color-adjust: none;
+    }
+    input[type="radio"]:checked::after {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
   }
 
   /* ---- status badges: word + sign, never colour alone --------------------- */
@@ -776,17 +876,14 @@
   .studio-bar [role="toolbar"] .btn {
     padding-inline: 8px;
   }
-  /* When the row is not enough, the bar removes things by degrees (`useFitOneRow`): 1 the page's
-     name, 2 the key letters, 3 the word "Undo", 4 the names of the inactive tools, 5 all the
-     names, 6 narrows the class, 7 tightens the spaces. The removed words stay for screen readers
-     and in the title on hover. */
-  .studio-bar[data-fit~="1"] .tb-name,
-  .studio-bar[data-fit~="2"] .tb-key {
+  /* When the row is not enough, the bar removes things by degrees (`useFitOneRow`): 1 the key
+     letters, 2 the names of the inactive tools, 3 all the names, 4 narrows the class, 5 tightens
+     the spaces. The removed words stay for screen readers and in the title on hover. */
+  .studio-bar[data-fit~="1"] .tb-key {
     display: none;
   }
-  .studio-bar[data-fit~="3"] .tb-undo-label,
-  .studio-bar[data-fit~="4"] [role="toolbar"] .btn .tb-label,
-  .studio-bar[data-fit~="5"] [role="toolbar"] .tb-label {
+  .studio-bar[data-fit~="2"] [role="toolbar"] .btn .tb-label,
+  .studio-bar[data-fit~="3"] [role="toolbar"] .tb-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -794,25 +891,18 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .studio-bar[data-fit~="6"] select.fld {
+  .studio-bar[data-fit~="4"] select.fld {
     max-width: 6rem;
     text-overflow: ellipsis;
   }
-  .studio-bar[data-fit~="7"] {
+  .studio-bar[data-fit~="5"] {
     column-gap: 4px;
   }
-  .studio-bar[data-fit~="7"] [role="toolbar"] .btn {
+  .studio-bar[data-fit~="5"] [role="toolbar"] .btn {
     padding-inline: 6px;
   }
   .studio-bar .fld:not(.float-layer *) {
     padding-inline: 8px;
-  }
-
-  /* The title of a work window opened separately: the modules' tab, detached from the corner
-     because it does not sit on a module. */
-  .title-plate {
-    padding: 3px 10px;
-    border-radius: var(--radius-md);
   }
 
   /* ---- menu entries: plain rows, not framed buttons -----------------------
@@ -950,6 +1040,9 @@
     text-transform: uppercase;
     white-space: nowrap;
   }
+  :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto):has(> .dtable) {
+    scroll-padding-top: calc(var(--sticky-thead-h, 36px) + var(--focus-clearance, 12px));
+  }
   /* The first column almost always carries the row's identity (the ship, the port): it bears the
      weight, the others stay for reading. */
   .dtable tbody td:first-child {
@@ -975,65 +1068,6 @@
   .dtable td:empty::after {
     content: "·";
     color: var(--color-ink-3);
-  }
-
-  /* ---- foglio tabella (Jspreadsheet CE) ----------------------------------- */
-  /* The library brings its own Excel theme: here it is brought back to this world's grammar —
-     sheet, 1px rules, fill ground for the headers, the red signal for the selection. No shadows,
-     no rounded corners. */
-  .tabularium-sheet .jss_container {
-    display: block;
-    padding: 0;
-  }
-  .tabularium-sheet .jss_content {
-    border: 1px solid var(--color-rule-strong);
-    background: var(--color-sheet);
-  }
-  .tabularium-sheet .jss_worksheet {
-    background: var(--color-sheet);
-    font-family: var(--font-ui);
-    font-size: 12px;
-    border: 0;
-  }
-  .tabularium-sheet .jss_worksheet > thead > tr > td {
-    background: var(--color-fill);
-    border-color: var(--color-rule);
-    color: var(--color-ink-2);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    padding: 2px 4px;
-  }
-  .tabularium-sheet .jss_worksheet > tbody > tr > td {
-    border-color: var(--color-rule);
-    color: var(--color-ink);
-    padding: 2px 4px;
-  }
-  .tabularium-sheet .jss_worksheet .highlight,
-  .tabularium-sheet .jss_worksheet .selection {
-    background: var(--color-sig-wash);
-  }
-  .tabularium-sheet .jss_worksheet .highlight-top,
-  .tabularium-sheet .jss_worksheet .highlight-left,
-  .tabularium-sheet .jss_worksheet .highlight-right,
-  .tabularium-sheet .jss_worksheet .highlight-bottom {
-    border-color: var(--color-sig);
-  }
-  .tabularium-sheet .jss_corner {
-    background: var(--color-fill);
-    border-color: var(--color-rule);
-  }
-  /* The library's promotional link at the bottom of the sheet: it is of no use to the user. The
-     dependency stays declared in the documents. */
-  .tabularium-sheet .jss_about {
-    display: none;
-  }
-  .tabularium-sheet .jss_search {
-    border: 1px solid var(--color-rule);
-    background: var(--color-sheet);
-    color: var(--color-ink);
-    font: inherit;
   }
 }
 
@@ -1280,6 +1314,12 @@
     position: sticky;
     top: 0;
   }
+  .scroll-pad-sticky-thead {
+    scroll-padding-top: calc(var(--sticky-thead-h, 36px) + var(--focus-clearance, 12px));
+  }
+  .scroll-pad-sticky-bar {
+    scroll-padding-top: calc(var(--sticky-bar-h, 60px) + var(--focus-clearance, 12px));
+  }
   .app-header[data-scrolled] {
     box-shadow: 0 6px 16px -10px rgb(17 17 17 / 0.28);
   }
@@ -1296,6 +1336,9 @@
     overflow-y: auto;
   }
   @media (max-width: 640px), (max-height: 480px) {
+    html {
+      scroll-padding-top: 0;
+    }
     .app-header-sticky {
       position: relative;
       top: auto;

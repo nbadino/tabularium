@@ -725,6 +725,11 @@ export interface TableSeriesPreview {
   }[]
 }
 
+export interface TableSeriesListResponse {
+  items: TableSeries[]
+  preview?: TableSeriesPreview | null
+}
+
 /** Per page: sums recognised in its tables and how many do not add up. */
 export type PageSums = Record<
   number,
@@ -1366,6 +1371,8 @@ export interface BenchmarkEntry {
   pages_evaluated: number
   seconds: number
   aggregates: EvalReport['aggregates']
+  pages?: EvalPage[]
+  warnings?: string[]
 }
 
 export interface BenchmarkReport {

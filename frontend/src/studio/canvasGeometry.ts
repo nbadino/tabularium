@@ -399,14 +399,47 @@ export function cutGuideSegment(
       ]
 }
 
+/** Computes the union bounding rectangle across one or more blocks. */
+export function unionBbox(blocks: Pick<DisplayBlock, 'points'>[]): Box | null {
+  const allPts = blocks.flatMap((b) => b.points)
+  if (allPts.length < 2) return null
+  return bboxPoints(allPts)
+}
+
+/**
+ * Translates all given blocks by the exact same delta, clamped to `image` bounds using their
+ * union bounding box so relative spacing stays fixed.
+ */
+export function translateBlocksPoints(
+  blocks: Pick<DisplayBlock, 'id' | 'points'>[],
+  dx: number,
+  dy: number,
+  image?: Size,
+): { dx: number; dy: number; pointsById: Map<string, Pt[]> } | null {
+  if (blocks.length === 0) return null
+  const box = unionBbox(blocks)
+  if (!box) return null
+  const delta =
+    image && image.w > 0 && image.h > 0 ? clampDragDelta(box, dx, dy, image) : { x: dx, y: dy }
+  if (delta.x === 0 && delta.y === 0) return null
+  const pointsById = new Map<string, Pt[]>()
+  for (const block of blocks) {
+    const shifted = block.points.map((p) => ({ x: p.x + delta.x, y: p.y + delta.y }))
+    pointsById.set(
+      block.id,
+      image && image.w > 0 && image.h > 0 ? clampPoints(shifted, image) : shifted,
+    )
+  }
+  return { dx: delta.x, dy: delta.y, pointsById }
+}
+
 /** Computes the union bounding rectangle across two or more blocks. */
 export function mergeBlocksGeometry(
   blocks: Pick<DisplayBlock, 'kind' | 'points'>[],
 ): { kind: 'rect'; points: Pt[] } | null {
   if (blocks.length < 2) return null
-  const allPts = blocks.flatMap((b) => b.points)
-  if (allPts.length < 2) return null
-  const box = bboxPoints(allPts)
+  const box = unionBbox(blocks)
+  if (!box) return null
   return {
     kind: 'rect',
     points: [
@@ -414,4 +447,69 @@ export function mergeBlocksGeometry(
       { x: box.x + box.w, y: box.y + box.h },
     ],
   }
+}
+
+/** Moves a single polygon vertex to `target`, clamped within `[0, image.w]` × `[0, image.h]`. */
+export function movePolygonVertex(points: Pt[], index: number, target: Pt, image: Size): Pt[] {
+  if (index < 0 || index >= points.length || image.w <= 0 || image.h <= 0) return points
+  const nextPt: Pt = {
+    x: clamp(target.x, 0, image.w),
+    y: clamp(target.y, 0, image.h),
+  }
+  const cur = points[index]
+  if (cur.x === nextPt.x && cur.y === nextPt.y) return points
+  return points.map((p, i) => (i === index ? nextPt : p))
+}
+
+/** Nudges a single polygon vertex by `(dx, dy)`, clamped within image bounds. */
+export function nudgePolygonVertex(
+  points: Pt[],
+  index: number,
+  dx: number,
+  dy: number,
+  image: Size,
+): Pt[] {
+  if (index < 0 || index >= points.length) return points
+  const cur = points[index]
+  return movePolygonVertex(points, index, { x: cur.x + dx, y: cur.y + dy }, image)
+}
+
+/**
+ * Inserts a new vertex along the edge starting at `edgeIndex` (between `points[edgeIndex]` and
+ * `points[(edgeIndex + 1) % points.length]`). Defaults to the edge midpoint when `point` is omitted,
+ * clamped within image bounds.
+ */
+export function insertPolygonVertex(
+  points: Pt[],
+  edgeIndex: number,
+  image: Size,
+  point?: Pt,
+): Pt[] {
+  if (points.length < 2 || edgeIndex < 0 || edgeIndex >= points.length) return points
+  if (image.w <= 0 || image.h <= 0) return points
+  const a = points[edgeIndex]
+  const b = points[(edgeIndex + 1) % points.length]
+  const raw = point ?? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+  const clamped: Pt = {
+    x: clamp(raw.x, 0, image.w),
+    y: clamp(raw.y, 0, image.h),
+  }
+  const next = points.slice()
+  next.splice(edgeIndex + 1, 0, clamped)
+  return next
+}
+
+/** Removes the vertex at `index`, returning `null` if the polygon would fall below 3 vertices. */
+export function removePolygonVertex(points: Pt[], index: number): Pt[] | null {
+  if (points.length <= 3 || index < 0 || index >= points.length) return null
+  return points.filter((_, i) => i !== index)
+}
+
+/** Computes the midpoint of each edge `(i, (i + 1) % points.length)` of a closed polygon. */
+export function polygonEdgeMidpoints(points: Pt[]): Pt[] {
+  if (points.length < 3) return []
+  return points.map((a, i) => {
+    const b = points[(i + 1) % points.length]
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+  })
 }

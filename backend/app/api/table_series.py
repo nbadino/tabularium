@@ -20,13 +20,24 @@ from .deps import ResourceRead
 router = APIRouter(tags=["table-series"], dependencies=[Depends(authsvc.get_current_user)])
 
 
-@router.get("/api/projects/{project_id}/table-series", response_model=TableSeriesOut)
+@router.get(
+    "/api/projects/{project_id}/table-series",
+    response_model=TableSeriesOut,
+    response_model_exclude_unset=True,
+)
 def list_table_series(
     project_id: int,
     _auth: ResourceRead,
     verified_only: bool = False,
+    include_preview: bool = False,
+    continuations: bool = True,
 ) -> dict:
-    return table_series.list_series(project_id, verified_only=verified_only)
+    return table_series.list_series(
+        project_id,
+        verified_only=verified_only,
+        include_preview=include_preview,
+        continuations=continuations,
+    )
 
 
 @router.get(

@@ -1,6 +1,6 @@
 /** Global navigation by activity, with the subsections visible in their context. */
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useI18n } from '../i18n'
 import { apiGet } from '../lib/api'
@@ -247,6 +247,7 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
 export default function Layout() {
   const { t } = useI18n()
   const location = useLocation()
+  const headerRef = useRef<HTMLElement | null>(null)
   // The content has scrolled under the header: the header says so with a shadow.
   const [scrolled, setScrolled] = useState(false)
   const projectId = projectIdOf(location.pathname)
@@ -257,6 +258,40 @@ export default function Layout() {
   // avoids showing stale availability/latency from localStorage, which before were updated only
   // by opening the Home.
   useInferenceSyncQuery()
+  useEffect(() => {
+    const el = headerRef.current
+    if (!el || isCanvasWorkspace) {
+      document.documentElement.style.removeProperty('--sticky-header-h')
+      return
+    }
+    let lastHeight: number | null = null
+    const syncHeaderHeight = (entry?: ResizeObserverEntry) => {
+      const rectHeight = el.getBoundingClientRect().height
+      const rawHeight =
+        rectHeight > 0
+          ? rectHeight
+          : (entry?.borderBoxSize?.[0]?.blockSize ?? entry?.contentRect.height ?? 0)
+      const nextHeight = Math.round(rawHeight)
+      if (nextHeight > 0 && nextHeight !== lastHeight) {
+        lastHeight = nextHeight
+        document.documentElement.style.setProperty('--sticky-header-h', `${nextHeight}px`)
+      }
+    }
+    syncHeaderHeight()
+    if (typeof ResizeObserver === 'undefined') {
+      return () => {
+        document.documentElement.style.removeProperty('--sticky-header-h')
+      }
+    }
+    const observer = new ResizeObserver((entries) => {
+      syncHeaderHeight(entries[entries.length - 1])
+    })
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      document.documentElement.style.removeProperty('--sticky-header-h')
+    }
+  }, [isCanvasWorkspace])
   useEffect(() => {
     if (isCanvasWorkspace) {
       setScrolled(false)
@@ -283,6 +318,7 @@ export default function Layout() {
       </a>
 
       <header
+        ref={headerRef}
         className={`app-header relative z-40 shrink-0 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] ${
           isCanvasWorkspace ? '' : 'app-header-sticky'
         }`}

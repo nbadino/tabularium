@@ -1,6 +1,7 @@
 import { getLocale } from '../i18n'
 import { ApiError, apiGet, apiPost } from './api'
 import { apiUrl } from './endpoints'
+import type { XmlImportMode } from './xmlImport'
 
 /** Why an entry of the archive was not imported (codes from `services/zip_import.py`). */
 export type ZipSkipReason =
@@ -37,6 +38,12 @@ export interface ZipPlan {
   loose_files: number
   /** Two or more folders: the user chooses collections per folder or all together. */
   needs_choice: boolean
+  /** Candidate PAGE / ALTO XML annotation files detected in the archive. */
+  xml_files?: number
+  /** Whether a METS manifest (`METS.xml` / `mets.xml`) was detected. */
+  has_mets?: boolean
+  mets_filename?: string | null
+  xml_formats?: string[]
   skipped: { name: string; reason: ZipSkipReason }[]
   skipped_counts: Partial<Record<ZipSkipReason, number>>
   skipped_total: number
@@ -50,6 +57,14 @@ export interface ZipReport extends ZipPlan {
   errors: string[]
   collections: { id: number; name: string; created: boolean; pages: number }[]
   unassigned_pages: number
+  annotations_imported?: boolean
+  annotation_mode?: XmlImportMode
+  annotations_pages_updated?: number
+  annotations_blocks_imported?: number
+  annotations_blocks_removed?: number
+  annotations_unmatched?: number
+  annotations_invalid?: number
+  annotations_fallback_labels?: number
 }
 
 export interface ZipJob {
@@ -57,13 +72,18 @@ export interface ZipJob {
   project_id?: number
   filename?: string
   status: 'running' | 'done' | 'failed'
-  phase: 'extracting' | 'registering'
+  phase: 'extracting' | 'registering' | 'annotating'
   current: number
   total: number
   report: ZipReport | null
   error: string | null
   created_at?: number
   updated_at?: number
+}
+
+export interface ZipAnnotationOptions {
+  import_annotations: boolean
+  annotation_mode: XmlImportMode
 }
 
 export type ZipLayout = 'collections' | 'flat'
@@ -180,6 +200,7 @@ export async function startZipImport(
   layout: ZipLayout,
   destination: ZipDestination,
   includeFolders?: string[],
+  annotations?: ZipAnnotationOptions,
 ): Promise<string> {
   const target =
     layout === 'collections'
@@ -188,9 +209,15 @@ export async function startZipImport(
         ? { collection_name: destination.name }
         : { collection_id: destination.kind === 'existing' ? destination.id : null }
   const folderScope = includeFolders ? { include_folders: includeFolders } : {}
+  const annotationScope = annotations
+    ? {
+        import_annotations: annotations.import_annotations,
+        annotation_mode: annotations.annotation_mode,
+      }
+    : {}
   const { job_id } = await apiPost<{ job_id: string }>(
     `/projects/${projectId}/zip-uploads/${uploadId}/import`,
-    { layout, ...target, ...folderScope },
+    { layout, ...target, ...folderScope, ...annotationScope },
   )
   return job_id
 }
@@ -203,9 +230,20 @@ export async function importZip(
   onProgress: (job: ZipJob) => void,
   pollMs = 500,
   includeFolders?: string[],
-  options: { signal?: AbortSignal; onStarted?: (jobId: string) => void } = {},
+  options: {
+    signal?: AbortSignal
+    onStarted?: (jobId: string) => void
+    annotations?: ZipAnnotationOptions
+  } = {},
 ): Promise<ZipReport> {
-  const job_id = await startZipImport(projectId, uploadId, layout, destination, includeFolders)
+  const job_id = await startZipImport(
+    projectId,
+    uploadId,
+    layout,
+    destination,
+    includeFolders,
+    options.annotations,
+  )
   options.onStarted?.(job_id)
   for (;;) {
     if (options.signal?.aborted) throw new DOMException('aborted', 'AbortError')

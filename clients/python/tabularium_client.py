@@ -13,6 +13,7 @@ One file, standard library only: copy it next to your script.
 Create the token in Settings > Account > API tokens. Keep it out of the script: whoever has
 it reads what you can read.
 """
+
 from __future__ import annotations
 
 import csv
@@ -42,11 +43,19 @@ class Tabularium:
 
     def request(self, method: str, path: str, body: Any = None, **params: Any) -> bytes:
         """Any route of the API, `path` starting with /api. A list repeats its parameter."""
-        query = {k: str(v).lower() if isinstance(v, bool) else v for k, v in params.items() if v is not None}
+        query = {
+            k: str(v).lower() if isinstance(v, bool) else v
+            for k, v in params.items()
+            if v is not None
+        }
         request = Request(
-            self.url + path + (f"?{urlencode(query, doseq=True)}" if query else ""), method=method,
+            self.url + path + (f"?{urlencode(query, doseq=True)}" if query else ""),
+            method=method,
             data=None if body is None else json.dumps(body).encode(),
-            headers={"Accept-Language": "en", **({} if body is None else {"Content-Type": "application/json"})},
+            headers={
+                "Accept-Language": "en",
+                **({} if body is None else {"Content-Type": "application/json"}),
+            },
         )
         if self.token:
             # Unredirected: a redirect to another host must not receive the token.
@@ -60,7 +69,9 @@ class Tabularium:
                 detail = json.loads(text)["detail"]
             except (ValueError, KeyError, TypeError):
                 detail = text[:200] or error.reason
-            raise TabulariumError(error.code, detail if isinstance(detail, str) else json.dumps(detail)) from None
+            raise TabulariumError(
+                error.code, detail if isinstance(detail, str) else json.dumps(detail)
+            ) from None
 
     def get(self, path: str, **params: Any) -> Any:
         return json.loads(self.request("GET", path, **params))
@@ -78,32 +89,53 @@ class Tabularium:
 
     def tables(self, project: int, verified_only: bool = False) -> list[dict]:
         """The assembled tables: `id`, `columns`, and how many tables, pages and rows they gather."""
-        return self.get(f"/api/projects/{project}/table-series", verified_only=verified_only)["items"]
+        return self.get(f"/api/projects/{project}/table-series", verified_only=verified_only)[
+            "items"
+        ]
 
-    def rows(self, project: int, table: str, verified_only: bool = False, continuations: bool = True) -> list[dict]:
+    def rows(
+        self, project: int, table: str, verified_only: bool = False, continuations: bool = True
+    ) -> list[dict]:
         """One assembled table, each row a dict: origin columns first, then the columns as printed.
 
         Every value is text, as transcribed.
         """
         raw = self.request(
-            "GET", f"/api/projects/{project}/table-series/{table}/export",
-            format="csv", verified_only=verified_only, continuations=continuations,
+            "GET",
+            f"/api/projects/{project}/table-series/{table}/export",
+            format="csv",
+            verified_only=verified_only,
+            continuations=continuations,
         )
         return list(csv.DictReader(io.StringIO(raw.decode("utf-8"), newline="")))
 
     def download_table(
-        self, project: int, table: str, path: str | Path, verified_only: bool = False, continuations: bool = True,
+        self,
+        project: int,
+        table: str,
+        path: str | Path,
+        verified_only: bool = False,
+        continuations: bool = True,
     ) -> Path:
         """One assembled table as Excel, Parquet or CSV, by the extension of `path`."""
         path = Path(path)
-        path.write_bytes(self.request(
-            "GET", f"/api/projects/{project}/table-series/{table}/export",
-            format=path.suffix.lstrip(".").lower(), verified_only=verified_only, continuations=continuations,
-        ))
+        path.write_bytes(
+            self.request(
+                "GET",
+                f"/api/projects/{project}/table-series/{table}/export",
+                format=path.suffix.lstrip(".").lower(),
+                verified_only=verified_only,
+                continuations=continuations,
+            )
+        )
         return path
 
     def download_deposit(self, project: int, path: str | Path, verified_only: bool = True) -> Path:
         """The citable package: CSV and Parquet, pages, column dictionary, citation, checksums."""
         path = Path(path)
-        path.write_bytes(self.request("GET", f"/api/projects/{project}/deposit/package", verified_only=verified_only))
+        path.write_bytes(
+            self.request(
+                "GET", f"/api/projects/{project}/deposit/package", verified_only=verified_only
+            )
+        )
         return path

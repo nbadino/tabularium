@@ -367,10 +367,6 @@ class TableSeriesItem(BaseModel):
     continuation_rows: int
 
 
-class TableSeriesOut(BaseModel):
-    items: list[TableSeriesItem]
-
-
 class TableSeriesRow(BaseModel):
     page_id: int
     block_id: int
@@ -385,6 +381,11 @@ class TableSeriesRow(BaseModel):
 class TableSeriesPreview(BaseModel):
     columns: list[str]
     rows: list[TableSeriesRow]
+
+
+class TableSeriesOut(BaseModel):
+    items: list[TableSeriesItem]
+    preview: TableSeriesPreview | None = None
 
 
 # --- Search ------------------------------------------------------------------
@@ -1209,7 +1210,7 @@ class VirtualKeyboardIn(BaseModel):
     groups: list[VirtualKeyboardGroup] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
-    def _check_total_keys(self) -> "VirtualKeyboardIn":
+    def _check_total_keys(self) -> VirtualKeyboardIn:
         total = sum(len(g.keys) for g in self.groups)
         if total > VIRTUAL_KEYBOARD_MAX_KEYS:
             raise ValueError(

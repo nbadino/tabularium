@@ -1,6 +1,7 @@
 /** Anchored popover for scan brightness/contrast/invert and block overlay visibility/opacity. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { IconSliders } from '../../app/icons'
+import { Popover } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import {
   BRIGHTNESS_MAX,
@@ -11,7 +12,14 @@ import {
   isDisplayModified,
   OVERLAY_OPACITY_MAX,
   OVERLAY_OPACITY_MIN,
+  type TextDirection,
 } from '../useDisplaySettings'
+
+const TEXT_DIRECTION_OPTIONS: ReadonlyArray<{ value: TextDirection; labelKey: string }> = [
+  { value: 'auto', labelKey: 'display.textDirectionAuto' },
+  { value: 'ltr', labelKey: 'display.textDirectionLtr' },
+  { value: 'rtl', labelKey: 'display.textDirectionRtl' },
+]
 
 export interface DisplayControlsPopoverProps {
   settings: DisplaySettings
@@ -67,32 +75,12 @@ export default function DisplayControlsPopover({
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const brightnessId = useId()
   const contrastId = useId()
   const opacityId = useId()
 
   const modified = isDisplayModified(settings, showOverlayControls)
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false)
-      }
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
 
   useEffect(() => {
     if (disabled && open) setOpen(false)
@@ -101,6 +89,7 @@ export default function DisplayControlsPopover({
   return (
     <div ref={rootRef} className="relative inline-flex">
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         aria-expanded={open}
@@ -127,9 +116,11 @@ export default function DisplayControlsPopover({
       </button>
 
       {open && (
-        <div
-          role="dialog"
-          aria-label={t('display.title')}
+        <Popover
+          ariaLabel={t('display.title')}
+          onClose={() => setOpen(false)}
+          outsideClickRef={rootRef}
+          fallbackFocusRef={triggerRef}
           className="float-layer absolute right-0 top-full z-30 mt-1 w-[260px] max-w-[calc(100vw-1.5rem)] p-3.5 text-left"
         >
           <div className="mb-3 flex items-center justify-between">
@@ -248,10 +239,44 @@ export default function DisplayControlsPopover({
                 <p className="mono pt-0.5 text-[11px] text-[color:var(--color-ink-3)]">
                   {t('display.peekHint')}
                 </p>
+
+                <div className="border-t border-[color:var(--color-rule)]" />
+
+                <div>
+                  <div className="mb-1.5 text-[12px] text-[color:var(--color-ink)]">
+                    {t('display.textDirection')}
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t('display.textDirectionAria')}
+                    className="grid grid-cols-3 overflow-hidden rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)]"
+                  >
+                    {TEXT_DIRECTION_OPTIONS.map((option, idx) => {
+                      const active = settings.textDirection === option.value
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onChange({ textDirection: option.value })}
+                          className={`cursor-pointer py-1 text-[11px] transition-colors ${
+                            idx > 0 ? 'border-l border-[color:var(--color-rule)]' : ''
+                          } ${
+                            active
+                              ? 'bg-[color:var(--color-sig-wash)] font-semibold text-[color:var(--color-sig-text)]'
+                              : 'font-medium text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill-2)] hover:text-[color:var(--color-ink)]'
+                          }`}
+                        >
+                          {t(option.labelKey)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
               </>
             )}
           </div>
-        </div>
+        </Popover>
       )}
     </div>
   )

@@ -80,14 +80,14 @@ export function useConsensusReview({
   }
   /** The page's blocks were all replaced: the comparison no longer speaks of them. */
   const drop = () => {
-    setConsensus(null)
+    void setConsensus(null)
     close()
   }
   /** Read the comparison again after the page changed on the server; it may be gone. */
   const reload = async (p: PageItem) => {
     const latest = await apiGet<PageConsensus>(`/pages/${p.id}/consensus`).catch(() => null)
     if (!latest || open.pageIdRef.current !== p.id) return
-    setConsensus(latest)
+    void setConsensus(latest)
     if (!latest.comparison) close()
   }
 
