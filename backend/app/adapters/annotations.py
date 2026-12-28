@@ -41,13 +41,6 @@ class AnnotationWriter:
         ).fetchall()
         return [dict(row) for row in rows]
 
-    def identities(self, page_id: int) -> list[dict[str, Any]]:
-        """Every block id with the two flags the autosave reasons about."""
-        rows = self.conn.execute(
-            "SELECT id, prefill_source, confirmed FROM blocks WHERE page_id=?", (page_id,)
-        ).fetchall()
-        return [dict(row) for row in rows]
-
     def block(self, block_id: int) -> dict[str, Any] | None:
         row = self.conn.execute("SELECT * FROM blocks WHERE id=?", (block_id,)).fetchone()
         return dict(row) if row is not None else None
