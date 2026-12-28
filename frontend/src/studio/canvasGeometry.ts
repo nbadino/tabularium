@@ -399,14 +399,47 @@ export function cutGuideSegment(
       ]
 }
 
+/** Computes the union bounding rectangle across one or more blocks. */
+export function unionBbox(blocks: Pick<DisplayBlock, 'points'>[]): Box | null {
+  const allPts = blocks.flatMap((b) => b.points)
+  if (allPts.length < 2) return null
+  return bboxPoints(allPts)
+}
+
+/**
+ * Translates all given blocks by the exact same delta, clamped to `image` bounds using their
+ * union bounding box so relative spacing stays fixed.
+ */
+export function translateBlocksPoints(
+  blocks: Pick<DisplayBlock, 'id' | 'points'>[],
+  dx: number,
+  dy: number,
+  image?: Size,
+): { dx: number; dy: number; pointsById: Map<string, Pt[]> } | null {
+  if (blocks.length === 0) return null
+  const box = unionBbox(blocks)
+  if (!box) return null
+  const delta =
+    image && image.w > 0 && image.h > 0 ? clampDragDelta(box, dx, dy, image) : { x: dx, y: dy }
+  if (delta.x === 0 && delta.y === 0) return null
+  const pointsById = new Map<string, Pt[]>()
+  for (const block of blocks) {
+    const shifted = block.points.map((p) => ({ x: p.x + delta.x, y: p.y + delta.y }))
+    pointsById.set(
+      block.id,
+      image && image.w > 0 && image.h > 0 ? clampPoints(shifted, image) : shifted,
+    )
+  }
+  return { dx: delta.x, dy: delta.y, pointsById }
+}
+
 /** Computes the union bounding rectangle across two or more blocks. */
 export function mergeBlocksGeometry(
   blocks: Pick<DisplayBlock, 'kind' | 'points'>[],
 ): { kind: 'rect'; points: Pt[] } | null {
   if (blocks.length < 2) return null
-  const allPts = blocks.flatMap((b) => b.points)
-  if (allPts.length < 2) return null
-  const box = bboxPoints(allPts)
+  const box = unionBbox(blocks)
+  if (!box) return null
   return {
     kind: 'rect',
     points: [

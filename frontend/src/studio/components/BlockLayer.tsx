@@ -285,6 +285,7 @@ export default function BlockLayer({
         return (
           <Label
             key={`tag-${b.id}`}
+            id={`tag-${b.id}`}
             x={bb.x}
             y={bb.y - size - 4 / viewportK}
             opacity={opacity}
