@@ -37,7 +37,6 @@ def export_project(
     approved_only: bool = False,
     include_mets: bool = True,
     include_images: bool = False,
-    lang: str | None = None,
 ) -> tuple[Any, str]:
     """Build a project-level export in `fmt` and return `(payload_or_stream, filename)`."""
     if fmt not in PROJECT_EXPORT_FORMATS:

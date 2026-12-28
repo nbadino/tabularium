@@ -84,7 +84,7 @@ def list_series(project_id: int, *, verified_only: bool) -> dict[str, Any]:
 
 
 def _select(
-    project_id: int, series_id: str, continuations: bool, verified_only: bool, lang: str | None
+    project_id: int, series_id: str, continuations: bool, verified_only: bool
 ) -> tuple[list[str], dict[int, domain.Shape]]:
     found, _ = read(project_id, verified_only)
     series = next((s for s in found if s.id == series_id), None)
@@ -119,9 +119,8 @@ def preview(
     *,
     continuations: bool,
     verified_only: bool,
-    lang: str | None = None,
 ) -> dict[str, Any]:
-    columns, taken = _select(project_id, series_id, continuations, verified_only, lang)
+    columns, taken = _select(project_id, series_id, continuations, verified_only)
     rows = []
     for row in _rows(project_id, taken, verified_only):
         rows.append(row)
@@ -139,10 +138,9 @@ def export(
     continuations: bool,
     verified_only: bool,
     base_url: str,
-    lang: str | None = None,
 ) -> None:
     """Write the assembled table to `path`."""
-    columns, taken = _select(project_id, series_id, continuations, verified_only, lang)
+    columns, taken = _select(project_id, series_id, continuations, verified_only)
     total = sum(shape.data_rows for shape in taken.values())
     if fmt == "xlsx" and total + 1 > EXCEL_MAX_ROWS:
         raise AppError(

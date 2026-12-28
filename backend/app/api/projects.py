@@ -905,7 +905,6 @@ def _upload_destination(session_dir: Path, filename: str, saved: int) -> Path:
 def _prepare_upload_session(
     project_id: int,
     collection_id: int | None,
-    lang: str,
     has_files: bool,
 ) -> Path:
     """Validate project/collection/files and create the upload session directory."""
@@ -956,7 +955,6 @@ async def import_uploaded_folder(
         _prepare_upload_session,
         project_id,
         collection_id,
-        lang,
         bool(files),
     )
     saved = unsupported = 0
@@ -1009,7 +1007,6 @@ def _export_attachment(filename: str, *, inline: bool = False) -> dict[str, str]
 @router.get("/api/projects/{project_id}/export")
 def export_project_route(
     project_id: int,
-    request: Request,
     _auth: ResourceRead,
     format: Literal["page_zip", "alto_zip", "pdf", "markdown", "text", "csv", "json"] = "page_zip",
     collection: str | None = None,
@@ -1018,7 +1015,6 @@ def export_project_route(
     include_images: bool = False,
 ):
     """Stream archival XML ZIP packages or document exports for a project's annotated pages."""
-    lang = parse_lang(request.headers.get("accept-language"))
     body, filename = project_export.export_project(
         project_id,
         fmt=format,
@@ -1026,7 +1022,6 @@ def export_project_route(
         approved_only=approved_only,
         include_mets=include_mets,
         include_images=include_images,
-        lang=lang,
     )
     if format in {"page_zip", "alto_zip"}:
         return StreamingResponse(

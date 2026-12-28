@@ -14,7 +14,6 @@ from starlette.background import BackgroundTask
 from ..schemas import TableSeriesOut, TableSeriesPreview
 from ..services import auth as authsvc
 from ..services import table_series
-from ..services.i18n import parse_lang
 from .deps import ResourceRead
 
 router = APIRouter(tags=["table-series"], dependencies=[Depends(authsvc.get_current_user)])
@@ -35,7 +34,6 @@ def list_table_series(
 def preview_table_series(
     project_id: int,
     series_id: str,
-    request: Request,
     _auth: ResourceRead,
     continuations: bool = True,
     verified_only: bool = False,
@@ -46,7 +44,6 @@ def preview_table_series(
         series_id,
         continuations=continuations,
         verified_only=verified_only,
-        lang=parse_lang(request.headers.get("accept-language")),
     )
 
 
@@ -72,7 +69,6 @@ def export_table_series(
             continuations=continuations,
             verified_only=verified_only,
             base_url=os.environ.get("TABULARIUM_PUBLIC_URL", "").strip() or str(request.base_url),
-            lang=parse_lang(request.headers.get("accept-language")),
         )
     except BaseException:
         path.unlink(missing_ok=True)

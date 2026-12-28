@@ -72,7 +72,7 @@ def run_benchmark(
     with connect() as conn:
         _get_project_or_404(conn, project_id)
     resolved_targets = [
-        benchmod.resolve_profile_target(t.model_dump(exclude_none=True), user=user, lang=lang)
+        benchmod.resolve_profile_target(t.model_dump(exclude_none=True), user=user)
         for t in payload.targets
     ]
     # Same gate as Evaluate: a refused endpoint is a 400, and no request leaves.

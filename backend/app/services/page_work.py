@@ -10,7 +10,7 @@ from . import revisions as revisionsvc
 from .i18n import msg
 
 
-def fail(key: str, lang: str, status: int = 409):
+def fail(key: str, status: int = 409):
     raise AppError(status, key)
 
 
@@ -80,9 +80,9 @@ def get_work(conn, page_id: int, user: dict) -> dict:
     )
 
 
-def check_version(item: dict, expected: int, lang: str):
+def check_version(item: dict, expected: int):
     if item["version"] != expected:
-        fail("work_conflict", lang)
+        fail("work_conflict")
 
 
 def configured(conn, page_id: int) -> bool:
@@ -97,19 +97,18 @@ def assign(
     reviewer_id: int | None,
     expected: int,
     user: dict,
-    lang: str,
 ):
     conn.execute("BEGIN IMMEDIATE")
     page = workstore.page(page_id, conn)
     item = get_work(conn, page_id, user)
     if not item["can_assign"]:
-        fail("work_manager_only", lang, 403)
-    check_version(item, expected, lang)
+        fail("work_manager_only", 403)
+    check_version(item, expected)
     if assignee_id is not None and assignee_id == reviewer_id:
-        fail("work_distinct", lang, 422)
+        fail("work_distinct", 422)
     eligible = {u["id"] for u in candidates(conn, page["project_id"])}
     if any(uid is not None and uid not in eligible for uid in (assignee_id, reviewer_id)):
-        fail("work_member_required", lang, 422)
+        fail("work_member_required", 422)
     # An approved/ongoing review is not abandoned by changing the names. Reassigning to the same
     # names is idempotent; changing reviewer requires a new submission.
     if item["assignee_id"] == assignee_id and item["reviewer_id"] == reviewer_id:
@@ -142,12 +141,12 @@ def bulk_assign(
     """Assign an annotator and reviewer across multiple pages in one transaction."""
     conn.execute("BEGIN IMMEDIATE")
     if not managed(conn, project_id, user):
-        fail("work_manager_only", lang, 403)
+        fail("work_manager_only", 403)
     if assignee_id is not None and assignee_id == reviewer_id:
-        fail("work_distinct", lang, 422)
+        fail("work_distinct", 422)
     eligible = {u["id"] for u in candidates(conn, project_id)}
     if any(uid is not None and uid not in eligible for uid in (assignee_id, reviewer_id)):
-        fail("work_member_required", lang, 422)
+        fail("work_member_required", 422)
 
     project_page_ids = set(pagestore.ids_of_project(project_id, conn))
     existing = project_work(conn, project_id, user)
@@ -233,14 +232,14 @@ def ready(conn, page_id: int, lang: str, *, require_verified_cells: bool = True)
 def submit(conn, page_id: int, expected: int, revision: int, user: dict, lang: str):
     conn.execute("BEGIN IMMEDIATE")
     item = get_work(conn, page_id, user)
-    check_version(item, expected, lang)
+    check_version(item, expected)
     if not item["can_submit"]:
-        fail("work_annotator_only", lang, 403)
+        fail("work_annotator_only", 403)
     if item["annotation_revision"] != revision:
-        fail("work_revision_changed", lang)
+        fail("work_revision_changed")
     page = workstore.page(page_id, conn)
     if item["reviewer_id"] not in {u["id"] for u in candidates(conn, page["project_id"])}:
-        fail("work_member_required", lang)
+        fail("work_member_required")
     ready(conn, page_id, lang, require_verified_cells=False)
     workstore.mark_pending(conn, page_id, submitted_by=user.get("id"), revision=revision)
     revisionsvc.record_snapshot(conn, page_id, revision=revision, actor=user, trigger="submit")
@@ -267,13 +266,13 @@ def review(
 ):
     conn.execute("BEGIN IMMEDIATE")
     item = get_work(conn, page_id, user)
-    check_version(item, expected, lang)
+    check_version(item, expected)
     if not item["can_review"]:
-        fail("work_reviewer_only", lang, 403)
+        fail("work_reviewer_only", 403)
     if item["annotation_revision"] != revision:
-        fail("work_revision_changed", lang)
+        fail("work_revision_changed")
     if decision == "changes_requested" and not note.strip():
-        fail("work_note_required", lang, 422)
+        fail("work_note_required", 422)
     accepted = {}
     if decision == "approved":
         accepted = pages.confirm_page_content(page_id, confirmed_only=True, conn=conn)
@@ -308,19 +307,19 @@ def review(
     return get_work(conn, page_id, user)
 
 
-def reopen(conn, page_id: int, expected: int, note: str, user: dict, lang: str):
+def reopen(conn, page_id: int, expected: int, note: str, user: dict):
     """Send an approved page back to its annotator: the same state as a review that asked
     for changes, so the normal submit → review loop applies again."""
     conn.execute("BEGIN IMMEDIATE")
     item = get_work(conn, page_id, user)
-    check_version(item, expected, lang)
+    check_version(item, expected)
     if item["state"] != "approved":
-        fail("work_not_approved", lang)
+        fail("work_not_approved")
     if not item["can_reopen"]:
-        fail("work_reopen_forbidden", lang, 403)
+        fail("work_reopen_forbidden", 403)
     note = note.strip()
     if not note:
-        fail("work_note_required", lang, 422)
+        fail("work_note_required", 422)
     workstore.add_review(conn, page_id, reviewer=user["username"], passed=False, note=note)
     workstore.settle_review(
         conn, page_id, state="changes_requested", note=note, approved_revision=None

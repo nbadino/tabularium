@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
@@ -16,7 +16,6 @@ from ..errors import AppError
 from ..schemas import DepositMetadata
 from ..services import auth as authsvc
 from ..services import deposit
-from ..services.i18n import parse_lang
 from .deps import ResourceRead, ResourceWrite
 
 router = APIRouter(tags=["deposit"], dependencies=[Depends(authsvc.get_current_user)])
@@ -46,7 +45,6 @@ def save_deposit(
 @router.get("/api/projects/{project_id}/deposit/package")
 def download_deposit(
     project_id: int,
-    request: Request,
     _auth: ResourceRead,
     series: Annotated[list[str] | None, Query()] = None,
     continuations: bool = True,
@@ -62,7 +60,6 @@ def download_deposit(
             series_ids=series,
             continuations=continuations,
             verified_only=verified_only,
-            lang=parse_lang(request.headers.get("accept-language")),
         )
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)

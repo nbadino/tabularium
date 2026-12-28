@@ -565,7 +565,6 @@ def _prepare_remote(
                 cfg=cfg,
                 project_id=project_id,
                 merged_remote=f"{remote_run}/{actual_rel}",
-                lang=str(cfg.get("lang") or "it"),
                 log_file=run_dir / "prepare.log",
                 on_progress=comparison_progress,
             )

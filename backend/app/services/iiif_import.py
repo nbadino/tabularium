@@ -122,7 +122,7 @@ def _fetch_patiently(client, url, target, limit, accept, cancel: threading.Event
     raise AssertionError("unreachable")
 
 
-def read_manifest(url: str, lang: str | None = None) -> iiif.Manifest:
+def read_manifest(url: str) -> iiif.Manifest:
     """The manifest at the address a person pasted; a 400 says what is wrong with it."""
     url = iiif.manifest_url(url)
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -147,9 +147,9 @@ def read_manifest(url: str, lang: str | None = None) -> iiif.Manifest:
         target.unlink(missing_ok=True)
 
 
-def inspect(project_id: int, url: str, lang: str | None = None) -> dict[str, Any]:
+def inspect(project_id: int, url: str) -> dict[str, Any]:
     """What the manifest holds, before anything is downloaded."""
-    manifest = read_manifest(url, lang)
+    manifest = read_manifest(url)
     present = pagestore.iiif_canvases(project_id)
     return {
         "url": iiif.manifest_url(url),

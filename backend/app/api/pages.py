@@ -431,7 +431,7 @@ def add_page_review(
     _get_page_or_404(page_id)
     with connect() as conn:
         if worksvc.configured(conn, page_id):
-            worksvc.fail("work_use_review", "it")
+            worksvc.fail("work_use_review")
     review_id = pagestore.add_review(
         page_id,
         reviewer=payload.reviewer,

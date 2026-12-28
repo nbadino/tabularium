@@ -334,7 +334,6 @@ def build(
     series_ids: list[str] | None,
     continuations: bool,
     verified_only: bool,
-    lang: str | None = None,
 ) -> Path:
     """Write the package under `work` and return the ZIP."""
     meta = get_metadata(project_id)

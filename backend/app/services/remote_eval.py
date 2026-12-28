@@ -271,7 +271,6 @@ def evaluate_on_remote(
     cfg: dict,
     project_id: int,
     merged_remote: str,
-    lang: str,
     log_file: Path,
     source_run_dir: Path | None = None,
     on_progress=None,

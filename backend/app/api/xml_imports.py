@@ -29,7 +29,7 @@ def _project_or_404(project_id: int) -> None:
     _get_project_or_404(None, project_id)
 
 
-async def _read_uploads(files: list[UploadFile], lang: str) -> list[xml_import.RawXmlInput]:
+async def _read_uploads(files: list[UploadFile]) -> list[xml_import.RawXmlInput]:
     if not files:
         raise AppError(400, "no_file_selected")
     uploads: list[xml_import.RawXmlInput] = []
@@ -67,7 +67,7 @@ async def preview_xml_import(
     """Dry-run preview of PAGE/ALTO XML or ZIP annotation import."""
     lang = _lang(request)
     _project_or_404(project_id)
-    uploads = await _read_uploads(files, lang)
+    uploads = await _read_uploads(files)
     try:
         return xml_import.preview_import(project_id, uploads, lang=lang)
     except zip_import.UploadError as exc:
@@ -85,7 +85,7 @@ async def commit_xml_import(
     """Import PAGE/ALTO XML or ZIP annotations onto matching project pages."""
     lang = _lang(request)
     _project_or_404(project_id)
-    uploads = await _read_uploads(files, lang)
+    uploads = await _read_uploads(files)
     try:
         return xml_import.commit_import(project_id, uploads, mode=mode, lang=lang)
     except zip_import.UploadError as exc:

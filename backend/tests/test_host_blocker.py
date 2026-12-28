@@ -54,6 +54,6 @@ def test_a_blocked_model_run_is_refused_before_queuing(old_cpu, monkeypatch):
         lambda: {"enabled": True, "adapter_id": "paddleocr-vl", "url": "http://127.0.0.1:1/v1"},
     )
     with pytest.raises(HTTPException) as refused:
-        recognition.create_run(1, [1], engine="model", lang="en")
+        recognition.create_run(1, [1], engine="model")
     assert refused.value.status_code == 409
     assert "AVX2" in refused.value.detail

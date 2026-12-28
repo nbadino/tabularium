@@ -122,7 +122,7 @@ def statuses(profiles: list[dict[str, Any]], user: dict | None) -> dict[int, dic
     }
 
 
-def require_usable(profile: dict[str, Any], user_id: int | None, lang: str | None) -> None:
+def require_usable(profile: dict[str, Any], user_id: int | None) -> None:
     """Refuse to start a run on a model the user has no key for (409, with what to do)."""
     try:
         key_for(profile, user_id)
@@ -130,7 +130,7 @@ def require_usable(profile: dict[str, Any], user_id: int | None, lang: str | Non
         raise AppError(409, "saved_model_key_missing", params={"name": exc.name}) from exc
 
 
-def _saved_profile(profile_id: int, lang: str | None) -> dict[str, Any]:
+def _saved_profile(profile_id: int) -> dict[str, Any]:
     from .consensus import LEGACY_PROFILE
 
     row = profilestore.get(profile_id)
@@ -139,9 +139,9 @@ def _saved_profile(profile_id: int, lang: str | None) -> dict[str, Any]:
     return row
 
 
-def set_key(profile_id: int, user: dict, api_key: str, lang: str | None = None) -> dict[str, Any]:
+def set_key(profile_id: int, user: dict, api_key: str) -> dict[str, Any]:
     """Store the user's own key for a saved model (replacing theirs, nobody else's)."""
-    profile = _saved_profile(profile_id, lang)
+    profile = _saved_profile(profile_id)
     key = str(api_key or "").strip()
     if not key or len(key) > MAX_KEY_LENGTH:
         raise AppError(422, "saved_model_key_empty")
@@ -179,9 +179,9 @@ def save_owner_key(profile_id: int, user: dict | None, api_key: str) -> None:
         keystore.put(int(user["id"]), profile_id, vault.encrypt(api_key))
 
 
-def delete_key(profile_id: int, user: dict, lang: str | None = None) -> None:
+def delete_key(profile_id: int, user: dict) -> None:
     """Remove the user's own key for a saved model."""
-    profile = _saved_profile(profile_id, lang)
+    profile = _saved_profile(profile_id)
     from ..db import connect  # noqa: PLC0415
     from . import audit, vault
 
