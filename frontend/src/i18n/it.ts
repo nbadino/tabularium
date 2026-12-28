@@ -2079,6 +2079,7 @@ export const it = {
     starting: 'Avvio dell’importazione…',
     extracting: 'Estraggo i file: {current} di {total}',
     registering: 'Creo le pagine: {current} di {total}',
+    annotating: 'Importo le annotazioni: {current} di {total}',
     inBackground:
       'Le pagine compaiono nel progetto man mano: puoi chiudere questa finestra, l’importazione continua.',
     importingLabel: 'Importazione dell’archivio',
@@ -2103,6 +2104,23 @@ export const it = {
     filesFound: {
       one: 'L’archivio contiene {count} file da importare.',
       other: 'L’archivio contiene {count} file da importare.',
+    },
+    filesAndXmlFound: 'L’archivio contiene {pages} e {xml}.',
+    xmlFiles: {
+      one: '{count} file {format}',
+      other: '{count} file {format}',
+    },
+    metsDetected: '{name} rilevato: le pagine verranno ordinate secondo il manifest.',
+    importAnnotations: 'Importa le annotazioni XML incluse come bozze',
+    replaceConfirm:
+      'Le pagine dell’archivio già presenti nel progetto perderanno tutti i loro blocchi, incluso il lavoro verificato, e quelle approvate torneranno in revisione.',
+    annotationsImported: {
+      one: '{count} blocco bozza importato su {pages}',
+      other: '{count} blocchi bozza importati su {pages}',
+    },
+    annotationsUnmatched: {
+      one: '{count} file XML non abbinato a nessuna pagina.',
+      other: '{count} file XML non abbinati a nessuna pagina.',
     },
     whereTitle: 'In quale collezione?',
     whereNew: 'Nuova collezione',
@@ -2147,6 +2165,7 @@ export const it = {
       'Caricamento annullato dopo {sent} di {total} file. Le pagine già registrate sono state mantenute.',
     zipImporting: 'Importazione di {name}: pagina {current} di {total}',
     zipExtracting: 'Estrazione di {name}: {current} di {total}',
+    zipAnnotating: 'Importazione annotazioni di {name}: {current} di {total}',
     zipStarting: 'Avvio dell’importazione di {name}…',
     zipQueued: {
       one: '{count} archivio in attesa in coda',
@@ -2307,6 +2326,20 @@ export const it = {
     clearAllCount: { one: 'Si perde {n} blocco.', other: 'Si perdono {n} blocchi.' },
     selectHint: 'Seleziona progetto e pagina per iniziare ad annotare.',
     deleteToast: 'Eliminato {label} — annullabile finché lo vedi (⌘/Ctrl+Z).',
+    deleteBulkToast: {
+      one: 'Eliminato {count} blocco — annullabile finché lo vedi (⌘/Ctrl+Z).',
+      other: 'Eliminati {count} blocchi — annullabile finché lo vedi (⌘/Ctrl+Z).',
+    },
+    bulkActions: 'Azioni multiple',
+    selectedCount: '{n} selezionati',
+    bulkClassLabel: 'Classe: {label}',
+    bulkClassMixed: 'Classe: mista',
+    bulkClassAria: 'Cambia classe per i blocchi selezionati',
+    bulkConfirm: 'Conferma',
+    bulkUnconfirm: 'Annulla conferma',
+    bulkDeleteAria: 'Elimina i {n} blocchi selezionati',
+    deselect: 'Deseleziona',
+    selectionBarAria: 'Azioni per i blocchi selezionati',
     dismiss: 'Chiudi',
     prefillReplaced: {
       one: '1 blocco esistente rimosso.',
@@ -2464,8 +2497,8 @@ export const it = {
     keys: 'Frecce per scorrere · Alt+frecce per riordinare · Canc per eliminare',
     blockAria: 'Blocco {n}: {label}',
     prefillTitle: 'Bozza generata da {source}',
-    moveUp: 'Sposta {label} prima nell’ordine di lettura',
-    moveDown: 'Sposta {label} dopo nell’ordine di lettura',
+    moveUp: 'Sposta {label} su nell’ordine di lettura',
+    moveDown: 'Sposta {label} giù nell’ordine di lettura',
   },
 
   palette: {
@@ -2843,6 +2876,10 @@ export const it = {
     announcePanDown: 'Vista spostata in basso',
     announceBlockSplit: 'Blocco diviso in due',
     announceBlocksMerged: 'Uniti {n} blocchi',
+    announceBlocksMoved: 'Spostati {n} blocchi di {dx}, {dy}',
+    announceBlocksLabelChanged: 'Classe cambiata in {label} per {n} blocchi',
+    announceBlocksConfirmed: 'Confermati {n} blocchi',
+    announceBlocksUnconfirmed: 'Rimossa conferma da {n} blocchi',
     announceTableSplitBlocked:
       'I blocchi Tabella non possono essere divisi per preservare la griglia',
     announceBlockAdded: 'Blocco aggiunto: {label}',

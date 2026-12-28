@@ -79,7 +79,7 @@ function AnnotationStudio() {
   const [showFlow, setShowFlow] = useState(false)
   const [newLabelOpen, setNewLabelOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
-  const deleteToast = useToast<{ label: string; step: number }>({ timeoutMs: null })
+  const deleteToast = useToast<{ label: string; count?: number; step: number }>({ timeoutMs: null })
   const labelToast = useToast<string>()
   const layout = usePanelLayout()
   const display = useDisplaySettings()
@@ -183,6 +183,17 @@ function AnnotationStudio() {
     const block = ann.blocks.find((x) => x.id === id)
     const step = ann.deleteBlock(id)
     deleteToast.show({ label: block ? labelName(block.label) : t('layers.tab'), step })
+  }
+  const deleteBlocks = (ids: string[]) => {
+    if (ids.length === 0) return
+    if (ids.length === 1) {
+      deleteBlock(ids[0])
+      return
+    }
+    const step = ann.deleteBlocks(ids)
+    if (step != null) {
+      deleteToast.show({ label: t('layers.tab'), count: ids.length, step })
+    }
   }
   const onLabelCreated = (next: LabelDef[], name: string) => {
     open.setLabels(next)
@@ -411,6 +422,7 @@ function AnnotationStudio() {
             {deleteToast.toast?.step === ann.lastStep && (
               <DeleteToast
                 label={deleteToast.toast.label}
+                count={deleteToast.toast.count}
                 onUndo={() => {
                   ann.undo()
                   deleteToast.hide()
@@ -439,6 +451,7 @@ function AnnotationStudio() {
                     selectedIds={ann.selectedIds}
                     tool={ann.tool}
                     splitAxis={ann.splitAxis}
+                    labels={labels}
                     activeLabel={ann.activeLabel}
                     showFlow={showFlow}
                     colorFor={ann.colorFor}
@@ -448,7 +461,17 @@ function AnnotationStudio() {
                     }}
                     onAddBlock={ann.addBlock}
                     onUpdateBlock={tables.moveBox}
+                    onMoveBlocks={(ids, dx, dy) => {
+                      tables.moveBoxes(ids, dx, dy, previewSize)
+                    }}
                     onDeleteBlock={deleteBlock}
+                    onDeleteBlocks={deleteBlocks}
+                    onBulkLabel={(ids, label) => {
+                      ann.setBlocksLabel(ids, label)
+                    }}
+                    onBulkConfirmed={(ids, confirmed) => {
+                      ann.setBlocksConfirmed(ids, confirmed)
+                    }}
                     onSplitBlock={(id, axis, cutCoord) =>
                       ann.splitBlock(id, axis, cutCoord) !== null
                     }
@@ -546,8 +569,15 @@ function AnnotationStudio() {
               }}
               onContent={ann.setBlockContent}
               onLabel={ann.setBlockLabel}
+              onBulkLabel={(ids, label) => {
+                ann.setBlocksLabel(ids, label)
+              }}
               onConfirmed={ann.setBlockConfirmed}
+              onBulkConfirmed={(ids, confirmed) => {
+                ann.setBlocksConfirmed(ids, confirmed)
+              }}
               onDelete={deleteBlock}
+              onDeleteBlocks={deleteBlocks}
               onSaveTable={tables.save}
               tableVersions={blocks.tableVersions}
               tableRedetect={tables.redetect}

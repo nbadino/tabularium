@@ -155,12 +155,7 @@ def _projection_skew(gray, lo: float = -5.0, hi: float = 5.0, step: float = 0.2)
     return best_angle if best_score > 0.0 else 0.0
 
 
-def estimate_skew(
-    image: Image.Image,
-    min_line_len: int = 60,
-    hough_threshold: int = 80,
-    max_angle: float = 45.0,
-) -> float:
+def estimate_skew(image: Image.Image) -> float:
     """Skew angle of the text (degrees), robust on dense documents.
 
     Uses the horizontal projection (OCR method) as the main method.
@@ -181,7 +176,7 @@ def estimate_skew(
     return _projection_skew(gray)
 
 
-def deskew(image: Image.Image, min_line_len: int = 60) -> tuple[Image.Image, float]:
+def deskew(image: Image.Image) -> tuple[Image.Image, float]:
     """Straighten the page: returns (deskewed image, applied angle in degrees).
 
     An estimated angle ~0 (|<0.05°|) is treated as "no rotation".
@@ -189,7 +184,7 @@ def deskew(image: Image.Image, min_line_len: int = 60) -> tuple[Image.Image, flo
     import cv2
     import numpy as np
 
-    angle = estimate_skew(image, min_line_len=min_line_len)
+    angle = estimate_skew(image)
     if abs(angle) < 0.05:
         return image, 0.0
     arr = np.asarray(image.convert("RGB"))

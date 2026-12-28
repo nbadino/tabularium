@@ -112,6 +112,7 @@ vi.mock('./UniverSheet', () => ({
   },
 }))
 
+import { type Locale, setLocale } from '../../i18n'
 import { emptyGrid } from '../../lib/grid'
 import type { LabelDef } from '../../lib/types'
 import type { DisplayBlock, PrefillDraft } from '../types'
@@ -927,7 +928,7 @@ describe('ContentPane', () => {
     expect(screen.getAllByRole('region')).toHaveLength(1)
     expect(screen.queryByRole('region', { name: 'Livelli' })).toBeNull()
 
-    await user.click(screen.getByLabelText('Sposta Testo prima nell’ordine di lettura'))
+    await user.click(screen.getByLabelText('Sposta Testo su nell’ordine di lettura'))
     expect(onMove).toHaveBeenCalledWith('b2', -1)
   })
 
@@ -1393,6 +1394,80 @@ describe('ContentPane source badge', () => {
     expect(collapsedPreview).toHaveAttribute('dir', 'ltr')
     localStorage.clear()
   })
+
+  it('hides decorative A- and A+ glyphs with aria-hidden while preserving localized accessible names', () => {
+    render(
+      <ContentPane
+        blocks={[makeBlock({ id: 'b1', content: 'Testo' })]}
+        drafts={[]}
+        labels={[]}
+        selectedId="b1"
+        working={null}
+        {...noop}
+      />,
+    )
+
+    const dec = screen.getByRole('button', { name: 'Riduci dimensione testo' })
+    const inc = screen.getByRole('button', { name: 'Aumenta dimensione testo' })
+
+    const decGlyph = dec.querySelector('span[aria-hidden="true"]')
+    const incGlyph = inc.querySelector('span[aria-hidden="true"]')
+    expect(decGlyph).toHaveTextContent('A-')
+    expect(incGlyph).toHaveTextContent('A+')
+  })
+
+  it.each<[Locale, string, string]>([
+    ['it', 'Su', 'Giù'],
+    ['en', 'Up', 'Down'],
+    ['fr', 'Haut', 'Bas'],
+  ])(
+    'includes visible reading-order button text in aria-label for %s locale (WCAG 2.5.3)',
+    (locale, expectedUp, expectedDown) => {
+      setLocale(locale)
+      try {
+        render(
+          <ContentPane
+            blocks={[
+              makeBlock({ id: 'b1', serverId: 11, orderIdx: 0, label: 'Title' }),
+              makeBlock({ id: 'b2', serverId: 12, orderIdx: 1, label: 'Text' }),
+              makeBlock({ id: 'b3', serverId: 13, orderIdx: 2, label: 'Text' }),
+            ]}
+            drafts={[]}
+            labels={[]}
+            selectedId={null}
+            working={null}
+            onMove={vi.fn()}
+            {...noop}
+          />,
+        )
+
+        const upButtons = screen
+          .getAllByRole('button')
+          .filter((btn) => btn.textContent?.trim() === expectedUp)
+        const downButtons = screen
+          .getAllByRole('button')
+          .filter((btn) => btn.textContent?.trim() === expectedDown)
+
+        expect(upButtons.length).toBeGreaterThan(0)
+        expect(downButtons.length).toBeGreaterThan(0)
+
+        for (const btn of upButtons) {
+          const ariaLabel = btn.getAttribute('aria-label') ?? ''
+          expect(ariaLabel.toLocaleLowerCase(locale)).toContain(
+            expectedUp.toLocaleLowerCase(locale),
+          )
+        }
+        for (const btn of downButtons) {
+          const ariaLabel = btn.getAttribute('aria-label') ?? ''
+          expect(ariaLabel.toLocaleLowerCase(locale)).toContain(
+            expectedDown.toLocaleLowerCase(locale),
+          )
+        }
+      } finally {
+        setLocale('it')
+      }
+    },
+  )
 })
 
 it('names a fine-tuned checkpoint by its run, not by its path on the server', () => {

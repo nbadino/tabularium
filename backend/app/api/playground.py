@@ -7,7 +7,7 @@ import logging
 from io import BytesIO
 from typing import Annotated, Callable, Literal
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from PIL import Image as PILImage
 from PIL import ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
@@ -45,7 +45,6 @@ class ParseRequest(BaseModel):
 @router.post("/api/playground/parse")
 def playground_parse(
     payload: ParseRequest,
-    request: Request,
     user: CurrentUser,
 ) -> dict:
     page = pagestore.get(payload.page_id)
@@ -62,7 +61,7 @@ def playground_parse(
         raise AppError(400, "use_approved_profile")
     w, h = page["width"], page["height"]
     if payload.engine == "ocr":
-        return _parse_with_ocr_image(image, w, h, request)
+        return _parse_with_ocr_image(image, w, h)
     try:
         project_settings = json.loads(project["settings_json"] or "{}")
     except (TypeError, ValueError):
@@ -72,7 +71,6 @@ def playground_parse(
         image,
         w,
         h,
-        request,
         table_hint=table_hint,
         crop_jpeg=lambda bbox_px: pagesvc.crop_block_jpeg(page, bbox_px),
     )
@@ -80,7 +78,6 @@ def playground_parse(
 
 @router.post("/api/playground/parse-upload")
 def playground_parse_upload(
-    request: Request,
     file: Annotated[UploadFile, File()],
     _user: CurrentUser,
     engine: Annotated[Literal["model", "ocr"], Form()] = "model",
@@ -99,7 +96,7 @@ def playground_parse_upload(
 
     w, h = image.size
     if engine == "ocr":
-        return _parse_with_ocr_image(image, w, h, request)
+        return _parse_with_ocr_image(image, w, h)
 
     def _crop_upload(bbox_px: list[int]) -> bytes | None:
         x0, y0, x1, y1 = bbox_px
@@ -113,7 +110,6 @@ def playground_parse_upload(
         image,
         w,
         h,
-        request,
         table_hint="",
         crop_jpeg=_crop_upload,
     )
@@ -123,7 +119,6 @@ def _parse_with_model_image(
     image,
     w: int,
     h: int,
-    request: Request,
     *,
     table_hint: str,
     crop_jpeg: Callable[[list[int]], bytes | None],
@@ -222,7 +217,7 @@ def _parse_with_model_image(
     }
 
 
-def _parse_with_ocr_image(image, w: int, h: int, request: Request) -> dict:
+def _parse_with_ocr_image(image, w: int, h: int) -> dict:
     """The same response as the model path, produced by the local OCR.
 
     OCR does not know the layout: every line is a `Text` block. It is less than a model gives,
