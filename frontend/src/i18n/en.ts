@@ -553,6 +553,7 @@ export const en: Dict = {
     source: 'Page',
     exportXlsx: 'Export to Excel',
     exportParquet: 'Export to Parquet',
+    exportCsv: 'Export to CSV',
     exporting: 'Preparing the file…',
     exportHint:
       'Cells are exported as transcribed. For each row the file gives the source file, page, table, verification and a link to the Studio.',

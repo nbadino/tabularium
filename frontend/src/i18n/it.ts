@@ -565,6 +565,7 @@ export const it = {
     source: 'Pagina',
     exportXlsx: 'Esporta in Excel',
     exportParquet: 'Esporta in Parquet',
+    exportCsv: 'Esporta in CSV',
     exporting: 'Preparazione del file…',
     exportHint:
       'Le celle sono esportate come trascritte. Il file indica per ogni riga file, pagina, tabella, verifica e link allo Studio.',
