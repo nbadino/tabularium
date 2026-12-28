@@ -86,6 +86,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<OidcTestResult | null>(null)
   const [testError, setTestError] = useState<unknown>(null)
+  const testGenRef = useRef(0)
   const oidcErrorId = useId()
 
   const rowsFromMap = (map: Record<string, UserRole>): GroupRoleRow[] =>
@@ -95,9 +96,18 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
     })
 
   const clearTestOutcome = () => {
+    testGenRef.current += 1
+    setTesting(false)
     setTestResult(null)
     setTestError(null)
   }
+
+  useEffect(
+    () => () => {
+      testGenRef.current += 1
+    },
+    [],
+  )
 
   useEffect(() => {
     apiGet<InstanceSettings>('/settings')
@@ -118,19 +128,26 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
 
   const runOidcTest = async () => {
     if (!settings || !settings.oidc_issuer.trim()) return
+    const gen = testGenRef.current + 1
+    testGenRef.current = gen
     setTesting(true)
-    clearTestOutcome()
+    setTestResult(null)
+    setTestError(null)
     try {
       const result = await apiPost<OidcTestResult>('/settings/oidc/test', {
         issuer: settings.oidc_issuer.trim(),
         client_id: settings.oidc_client_id.trim(),
         scopes: settings.oidc_scopes,
       })
+      if (gen !== testGenRef.current) return
       setTestResult(result)
     } catch (err) {
+      if (gen !== testGenRef.current) return
       setTestError(err)
     } finally {
-      setTesting(false)
+      if (gen === testGenRef.current) {
+        setTesting(false)
+      }
     }
   }
 
@@ -637,7 +654,7 @@ function OidcTestSummary({ result }: { result: OidcTestResult }) {
       <WarnNotice title={t('settings.oidcTestFailed')} live="assertive">
         {(result.detail || result.error_code) && (
           <p className="text-[12px] text-[color:var(--color-ink)]">
-            {result.detail ?? result.error_code}
+            {result.detail || result.error_code}
           </p>
         )}
         {(result.authorization_endpoint || result.token_endpoint || result.userinfo_endpoint) &&

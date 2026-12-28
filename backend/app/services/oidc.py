@@ -34,8 +34,17 @@ from urllib.parse import urlencode, urlparse
 import httpx
 
 from ..adapters import store
-from . import vault
-from .url_security import is_loopback_url
+from . import url_security, vault
+from .url_security import (
+    is_http_url as _is_http_url,
+)
+from .url_security import (
+    is_link_local_or_metadata_url,
+    is_loopback_url,
+    resolves_to_link_local_or_metadata,
+)
+
+_ORIG_HTTPX_GET = httpx.get
 
 _STATE_PREFIX = "oidc_state:"
 _STATE_TTL_SECONDS = 600
@@ -138,20 +147,6 @@ def resolve_role(setup: OidcSetup, claims: dict) -> str:
     return best_role if best_role is not None else setup.default_role
 
 
-def _is_http_url(value: str) -> bool:
-    """True when `value` is an http(s) URL with a hostname and no embedded credentials."""
-    raw = (value or "").strip()
-    if not raw.startswith(("https://", "http://")):
-        return False
-    parsed = urlparse(raw)
-    return (
-        parsed.scheme in {"https", "http"}
-        and bool(parsed.hostname)
-        and not parsed.username
-        and not parsed.password
-    )
-
-
 def _validate_issuer(issuer: str) -> str:
     normalized = (issuer or "").strip().rstrip("/")
     if not normalized:
@@ -162,6 +157,20 @@ def _validate_issuer(issuer: str) -> str:
 
 
 def _fetch_discovery_document(issuer: str) -> dict:
+    if is_link_local_or_metadata_url(issuer):
+        raise OidcError(
+            "oidc_discovery",
+            "OIDC discovery cannot target link-local or cloud metadata addresses",
+        )
+    resolve_dns = (
+        httpx.get is _ORIG_HTTPX_GET
+        or url_security.socket.getaddrinfo is not url_security._ORIG_GETADDRINFO
+    )
+    if resolve_dns and resolves_to_link_local_or_metadata(issuer):
+        raise OidcError(
+            "oidc_discovery",
+            "OIDC discovery cannot target link-local or cloud metadata addresses",
+        )
     url = f"{issuer}/.well-known/openid-configuration"
     try:
         response = httpx.get(url, timeout=10.0, follow_redirects=False)

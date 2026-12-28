@@ -12,7 +12,7 @@ import re
 from .. import config
 from ..adapters import store
 from . import vault
-from .url_security import is_loopback_url
+from .url_security import is_http_url, is_loopback_url
 from .users import ROLES
 
 _SETTINGS_KEY = "app_settings"
@@ -86,8 +86,10 @@ def save_app_settings(updates: dict) -> dict:
         vault.delete("oidc")
 
     issuer = str(settings["oidc_issuer"]).strip().rstrip("/")
-    if issuer and not issuer.startswith(("https://", "http://")):
-        raise ValueError("the OIDC issuer must be an https URL")
+    if issuer and not is_http_url(issuer):
+        raise ValueError(
+            "the OIDC issuer must be a valid https URL without credentials, query, or fragment"
+        )
     if issuer.startswith("http://") and not is_loopback_url(issuer):
         raise ValueError("OIDC requires https (http is allowed only on localhost)")
     settings["oidc_issuer"] = issuer

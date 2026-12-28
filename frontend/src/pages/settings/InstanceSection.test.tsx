@@ -184,4 +184,62 @@ describe('InstanceSection — OIDC', () => {
     expect(payload.oidc_group_role_map).toEqual({ 'team-admins': 'admin' })
     expect(payload.oidc_sync_roles_on_login).toBe(true)
   })
+
+  it('ignores an in-flight OIDC test response after the issuer is edited', async () => {
+    const user = userEvent.setup()
+    let resolveTest!: (value: unknown) => void
+    vi.mocked(apiPost).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveTest = resolve
+        }),
+    )
+
+    renderSection()
+    const issuer = await screen.findByLabelText(/^Issuer/)
+    const testButton = screen.getByRole('button', { name: /Verifica connessione/i })
+    await user.click(testButton)
+    expect(testButton).toBeDisabled()
+
+    await user.type(issuer, '/v2')
+    expect(testButton).toBeEnabled()
+
+    resolveTest({
+      ok: true,
+      issuer: 'https://idp.unito.it',
+      authorization_endpoint: 'https://idp.unito.it/authorize',
+      token_endpoint: 'https://idp.unito.it/token',
+      userinfo_endpoint: 'https://idp.unito.it/userinfo',
+      pkce_s256_supported: true,
+      scopes_supported: ['openid'],
+      warnings: [],
+      error_code: null,
+      detail: null,
+    })
+
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.queryByText(/Connessione al provider riuscita/i)).not.toBeInTheDocument()
+  })
+
+  it('falls back to error_code when failure detail is an empty string', async () => {
+    const user = userEvent.setup()
+    vi.mocked(apiPost).mockResolvedValueOnce({
+      ok: false,
+      issuer: 'https://idp.unito.it',
+      authorization_endpoint: null,
+      token_endpoint: null,
+      userinfo_endpoint: null,
+      pkce_s256_supported: null,
+      scopes_supported: [],
+      warnings: [],
+      error_code: 'oidc_discovery',
+      detail: '',
+    })
+
+    renderSection()
+    await screen.findByLabelText(/^Issuer/)
+    await user.click(screen.getByRole('button', { name: /Verifica connessione/i }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('oidc_discovery')
+  })
 })

@@ -640,3 +640,159 @@ def test_oidc_callback_maps_group_role_and_sync_preserves_last_active_admin(
 def test_http_issuer_bypass_with_localhost_in_path_is_rejected() -> None:
     with pytest.raises(ValueError, match="https"):
         settingssvc.save_app_settings({"oidc_issuer": "http://evil.example.org/localhost"})
+
+
+@pytest.mark.parametrize(
+    "bad_issuer",
+    [
+        "https://",
+        "http://",
+        "https://user:pass@idp.example.org",
+        "https://user@idp.example.org",
+        "https://idp.example.org?foo=bar",
+        "https://idp.example.org?",
+        "https://idp.example.org#fragment",
+        "https://idp.example.org#",
+        "https://idp.example.org:99999",
+    ],
+)
+def test_malformed_query_fragment_and_credentialed_issuers_rejected(
+    monkeypatch, bad_issuer: str
+) -> None:
+    from app.services import users as usersvc
+
+    monkeypatch.setattr(config, "AUTH_MODE", "on")
+    with connect() as conn:
+        usersvc.create_user(conn, "admin", "a-long-password-1", role="admin", email_confirmed=True)
+
+    with pytest.raises(ValueError, match="https"):
+        settingssvc.save_app_settings({"oidc_issuer": bad_issuer})
+
+    client = TestClient(app)
+    _login_local(client, "admin")
+    resp = client.put("/api/settings", json={"oidc_issuer": bad_issuer})
+    assert resp.status_code == 422
+
+    called = False
+
+    def _unexpected_get(url: str, timeout: float = 10.0, follow_redirects: bool = False):
+        nonlocal called
+        called = True
+        return _Response(_full_discovery())
+
+    monkeypatch.setattr(oidc.httpx, "get", _unexpected_get)
+    result = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=False,
+            issuer=bad_issuer,
+            client_id="cid",
+            client_secret="",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert result["ok"] is False
+    assert result["error_code"] == "oidc_discovery"
+    assert called is False
+
+
+@pytest.mark.parametrize(
+    "blocked_issuer",
+    [
+        "http://169.254.169.254",
+        "https://169.254.169.254",
+        "http://169.254.169.254/latest/meta-data",
+        "http://[fe80::1]",
+        "http://[::ffff:169.254.169.254]",
+        "http://metadata.google.internal",
+        "http://metadata.google.internal.",
+        "http://2852039166",
+        "http://[fd00:ec2::254]",
+    ],
+)
+def test_connection_blocks_link_local_and_metadata_issuers(
+    monkeypatch, blocked_issuer: str
+) -> None:
+    called = False
+
+    def _unexpected_get(url: str, timeout: float = 10.0, follow_redirects: bool = False):
+        nonlocal called
+        called = True
+        return _Response(_full_discovery())
+
+    monkeypatch.setattr(oidc.httpx, "get", _unexpected_get)
+    result = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=False,
+            issuer=blocked_issuer,
+            client_id="cid",
+            client_secret="",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert result["ok"] is False
+    assert result["error_code"] == "oidc_discovery"
+    assert "link-local" in str(result["detail"])
+    assert called is False
+
+
+def test_connection_allows_private_lan_idp_and_blocks_dns_resolved_link_local(monkeypatch) -> None:
+    import socket
+
+    private_issuer = "https://10.20.30.40"
+    monkeypatch.setattr(
+        oidc.httpx,
+        "get",
+        lambda url, timeout=10.0, follow_redirects=False: _Response(
+            _full_discovery(issuer=private_issuer)
+        ),
+    )
+    ok_res = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=False,
+            issuer=private_issuer,
+            client_id="cid",
+            client_secret="",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert ok_res["ok"] is True
+
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, type=0: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", port))
+        ],
+    )
+    called = False
+
+    def _unexpected_get(url: str, timeout: float = 10.0, follow_redirects: bool = False):
+        nonlocal called
+        called = True
+        return _Response(_full_discovery())
+
+    monkeypatch.setattr(oidc.httpx, "get", _unexpected_get)
+    dns_blocked = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=False,
+            issuer="https://alias.example.org",
+            client_id="cid",
+            client_secret="",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert dns_blocked["ok"] is False
+    assert dns_blocked["error_code"] == "oidc_discovery"
+    assert called is False
