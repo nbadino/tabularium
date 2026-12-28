@@ -115,6 +115,9 @@ class SettingsOut(BaseModel):
     oidc_scopes: str = "openid profile email"
     oidc_allowed_domains: list[str] = []
     oidc_button_label: str = "SSO"
+    oidc_groups_claim: str = "groups"
+    oidc_group_role_map: dict[str, str] = Field(default_factory=dict)
+    oidc_sync_roles_on_login: bool = False
     # Never the secret itself: the panel only needs to know that one exists.
     oidc_client_secret_set: bool = False
 
@@ -129,6 +132,9 @@ class SettingsIn(BaseModel):
     oidc_scopes: str | None = Field(default=None, max_length=300)
     oidc_allowed_domains: list[str] | None = None
     oidc_button_label: str | None = Field(default=None, max_length=40)
+    oidc_groups_claim: str | None = Field(default=None, max_length=120)
+    oidc_group_role_map: dict[str, Literal["admin", "editor", "viewer"]] | None = None
+    oidc_sync_roles_on_login: bool | None = None
     # Write-only: stored in the vault, never returned.
     oidc_client_secret: str | None = Field(default=None, max_length=500)
     oidc_client_secret_clear: bool | None = None
@@ -139,6 +145,27 @@ class SettingsIn(BaseModel):
         if v is not None and not v.strip():
             raise ValueError("empty instance name")
         return v
+
+
+class OidcTestIn(BaseModel):
+    """Optional unsaved draft overrides merged over stored settings for a live probe."""
+
+    issuer: str | None = Field(default=None, max_length=300)
+    client_id: str | None = Field(default=None, max_length=200)
+    scopes: str | None = Field(default=None, max_length=300)
+
+
+class OidcTestOut(BaseModel):
+    ok: bool
+    issuer: str = ""
+    authorization_endpoint: str | None = None
+    token_endpoint: str | None = None
+    userinfo_endpoint: str | None = None
+    pkce_s256_supported: bool | None = None
+    scopes_supported: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    error_code: str | None = None
+    detail: str | None = None
 
 
 class SecretIn(BaseModel):

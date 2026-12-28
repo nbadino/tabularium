@@ -224,3 +224,25 @@ Administrators see in the top bar when a new release is out (see
 service runs from a git checkout instead of `uv tool`, `scripts/upgrade_server.sh` does
 backup, upgrade, health check and rollback in one command: see
 [One command](upgrading.md#one-command-a-server-run-from-a-git-checkout-with-systemd).
+
+## 7. Institutional sign-in (OIDC)
+
+From **Settings → Instance**, administrators can enable OpenID Connect sign-in alongside
+local accounts. Configure the provider's HTTPS `issuer`, `client_id`, optional
+`client_secret` (stored encrypted in the vault and never returned to the browser), scopes,
+and domain allowlist.
+
+- **Test connection**: clicks `POST /api/settings/oidc/test` with the current draft
+  `issuer`, `client_id`, and `scopes` (without needing to save first). The backend probes
+  `<issuer>/.well-known/openid-configuration` live (bypassing the discovery cache),
+  verifies `authorization_endpoint`, `token_endpoint`, and `userinfo_endpoint`, reports
+  whether PKCE `S256` and requested scopes are advertised, and flags issuer mismatches.
+  The client secret is neither sent nor returned.
+- **Group → role mapping**: reads group names from the configured claim (default
+  `groups`, accepting a JSON list or a space/comma-separated string) and matches them
+  case-insensitively to `admin`, `editor`, or `viewer`. When multiple rules match, the
+  highest-privilege role wins (`admin > editor > viewer`); if none match, the instance's
+  default role is used.
+- **Role sync on login** (opt-in, off by default): updates existing users' roles on each
+  SSO sign-in from the resolved group role. The last active administrator is never
+  demoted; if a sync would demote them, the role stays `admin` and a warning is logged.
