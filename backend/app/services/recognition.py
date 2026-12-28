@@ -1090,6 +1090,20 @@ def export_run(run_id: int, scope: str, collection: int | str | None = None) -> 
             wanted = int(collection)
             collection_out = {"id": wanted, "name": collectionstore.names(project_id).get(wanted)}
         items = [item for item in items if of_page.get(item["page_id"]) == wanted]
+    reviewed_by_page: dict[int, list[dict[str, Any]]] = {}
+    grids: dict[int, dict[str, Any]] = {}
+    if scope == "reviewed":
+        reviewed_by_page = runstore.reviewed_blocks_by_pages(
+            [int(item["page_id"]) for item in items]
+        )
+        table_block_ids = [
+            int(block["id"])
+            for item in items
+            for block in reviewed_by_page.get(int(item["page_id"]), ())
+            if block.get("label") == run_documents.TABLE
+        ]
+        grids = runstore.table_grids(table_block_ids)
+
     pages: list[dict[str, Any]] = []
     for item in items:
         if scope == "raw":
@@ -1103,19 +1117,14 @@ def export_run(run_id: int, scope: str, collection: int | str | None = None) -> 
                 if raw.get("continuation")
             }
             blocks = []
-            for block in runstore.reviewed_blocks(item["page_id"]):
+            for block in reviewed_by_page.get(int(item["page_id"]), ()):
                 value = dict(block)
                 value["points"] = json.loads(value["points"] or "[]")
                 if value.get("id") in continuation:
                     value["continuation"] = continuation[value["id"]]
+                if value.get("id") in grids:
+                    value["grid"] = grids[value["id"]]
                 blocks.append(value)
-        if scope == "reviewed":
-            grids = runstore.table_grids(
-                [int(b["id"]) for b in blocks if b.get("label") == run_documents.TABLE]
-            )
-            for block in blocks:
-                if block.get("id") in grids:
-                    block["grid"] = grids[block["id"]]
         pages.append(
             {
                 "page_id": item["page_id"],
@@ -1229,14 +1238,16 @@ def _run_archival_zip(
     from . import export_formats  # noqa: PLC0415
 
     grids = _table_grids(exported)
+    pages_by_id = pagestore.get_many([int(page["page_id"]) for page in exported["pages"]])
     items: list[dict[str, Any]] = []
     for page in exported["pages"]:
-        row = pagestore.get(int(page["page_id"]))
+        page_id = int(page["page_id"])
+        row = pages_by_id.get(page_id)
         page_dict: dict[str, Any] = (
             dict(row)
             if row is not None
             else {
-                "id": int(page["page_id"]),
+                "id": page_id,
                 "rel_path": page.get("rel_path") or "",
                 "abs_path": "",
                 "width": 0,
@@ -1264,10 +1275,11 @@ def _table_grids(exported: dict[str, Any]) -> dict[int, dict]:
     """The saved grids of the reviewed tables; the raw output has none."""
     if exported["scope"] != "reviewed":
         return {}
-    ids = [
-        int(block["id"])
+    return {
+        int(block["id"]): block["grid"]
         for page in exported["pages"]
         for block in page["blocks"]
-        if block.get("label") == "Table" and block.get("id") is not None
-    ]
-    return runstore.table_grids(ids)
+        if block.get("label") == run_documents.TABLE
+        and block.get("id") is not None
+        and isinstance(block.get("grid"), dict)
+    }
