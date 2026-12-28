@@ -571,6 +571,23 @@ body:has(.tb-home) .md-footer {
   font-size: 13px;
 }
 
+/* Material's list rules are more specific than the ones in this file: undo them on the homepage */
+[dir] .md-typeset .tb-home :is(ul, ol, li, dd) {
+  margin-inline: 0;
+}
+[dir] .md-typeset .tb-home li {
+  margin-bottom: 0;
+}
+.md-typeset .tb-home :is(.tb-cap-grid, .tb-arch ul) {
+  display: grid;
+}
+.md-typeset .tb-home .tb-cap-grid {
+  margin-top: 52px;
+}
+.md-typeset .tb-home .tb-steps {
+  margin-top: 20px;
+}
+
 /* --- Hero: the mark on the light table --- */
 .tb-hero {
   position: relative;
@@ -1307,6 +1324,14 @@ body:has(.tb-home) .md-footer {
   .tb-hero {
     min-height: auto;
     padding-bottom: 52px;
+  }
+  .tb-hero nav {
+    gap: 0;
+    margin-inline: -16px;
+  }
+  .tb-hero nav a {
+    padding-inline: 5px;
+    font-size: 13px;
   }
 }
 

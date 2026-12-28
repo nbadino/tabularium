@@ -8,12 +8,14 @@ copyright: MIT License © Nicolò Badino
 
 docs_dir: docs
 exclude_docs: |
+  /overrides/
   UX_*.md
   OCR_MODEL_ALTERNATIVES.md
   FRONTEND_UX_AUDIT_TRACK.md
 
 theme:
   name: material
+  custom_dir: docs/overrides
   logo: assets/favicon.svg
   favicon: assets/favicon.svg
   font: false

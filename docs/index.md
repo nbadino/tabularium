@@ -144,7 +144,7 @@ hide:
         </li>
         <li>
           <b>Search and review-by-doubt queue</b>
-          <p>Full-text search across every page and table in your archive, paired with a structured queue that surfaces low-confidence readings and multi-model disagreements for targeted human verification.</p>
+          <p>Full-text search across every page and table in your archive, paired with a review queue that puts first the pages where sums do not add up or two models read something different.</p>
         </li>
         <li>
           <b>Assembled tables and Zenodo deposits</b>

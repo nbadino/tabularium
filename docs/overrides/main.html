@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+
+{% block htmltitle %}
+  {% if page and page.is_homepage %}
+    <title>{{ config.site_name }}: OCR and fine-tuning for historical documents</title>
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}
