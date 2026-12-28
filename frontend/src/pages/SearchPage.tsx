@@ -8,7 +8,7 @@ import type { SubmitEvent } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../app/auth'
-import { UNASSIGNED } from '../app/collections'
+import { parseCollectionFilter, UNASSIGNED } from '../app/collections'
 import { projectAccess } from '../app/projectAccess'
 import { projectPath } from '../app/projectPaths'
 import { Badge, ErrorNotice, Field, PageHeader, ScrollRegion, SkeletonLines } from '../app/ui'
@@ -19,6 +19,7 @@ import { API_BASE } from '../lib/endpoints'
 import { pageLabel } from '../lib/pageLabel'
 import type {
   CollectionsOverview,
+  LabelDef,
   Project,
   SearchItem,
   SearchOut,
@@ -112,6 +113,17 @@ export default function SearchPage() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const fuzzy = params.get('fuzzy') === '1'
+  const parsedCollection = parseCollectionFilter(params.get('collection'))
+  const collection = parsedCollection === 'all' ? 'all' : String(parsedCollection)
+  const rawStatus = params.get('status')
+  const status: 'all' | 'draft' | 'confirmed' =
+    rawStatus === 'draft' || rawStatus === 'confirmed' ? rawStatus : 'all'
+  const label = (params.get('label') ?? '').trim()
+  const rawType = params.get('type')
+  const contentType: 'all' | 'text' | 'table' =
+    rawType === 'text' || rawType === 'table' ? rawType : 'all'
+  const hasActiveFilters =
+    collection !== 'all' || status !== 'all' || label !== '' || contentType !== 'all'
 
   // --- Project edit access (viewers see only read-only search) ---
   const [project, setProject] = useState<Project | null>(null)
@@ -160,6 +172,10 @@ export default function SearchPage() {
     try {
       const query = new URLSearchParams({ q, limit: String(LIMIT), offset: String(offset) })
       if (fuzzy) query.set('fuzzy', 'true')
+      if (collection !== 'all') query.set('collection_id', collection)
+      if (status !== 'all') query.set('status', status)
+      if (label) query.set('label', label)
+      if (contentType !== 'all') query.set('content_type', contentType)
       const out = await apiGet<SearchOut>(`/projects/${projectId}/search?${query}`)
       if (turn !== asked.current) return
       setResult((cur) =>
@@ -188,35 +204,63 @@ export default function SearchPage() {
     return () => {
       asked.current++
     }
-  }, [projectId, q, fuzzy])
+  }, [projectId, q, fuzzy, collection, status, label, contentType])
 
-  const go = (nextQ: string, nextFuzzy: boolean) => {
+  const go = (
+    nextQ: string,
+    nextFuzzy: boolean,
+    overrides?: {
+      collection?: string
+      status?: 'all' | 'draft' | 'confirmed'
+      label?: string
+      contentType?: 'all' | 'text' | 'table'
+    },
+  ) => {
     const next = new URLSearchParams()
+    const nextCollection = overrides?.collection ?? collection
+    const nextStatus = overrides?.status ?? status
+    const nextLabel = overrides?.label ?? label
+    const nextType = overrides?.contentType ?? contentType
     if (nextQ.trim()) next.set('q', nextQ.trim())
     if (nextFuzzy) next.set('fuzzy', '1')
+    if (nextCollection !== 'all') next.set('collection', nextCollection)
+    if (nextStatus !== 'all') next.set('status', nextStatus)
+    if (nextLabel) next.set('label', nextLabel)
+    if (nextType !== 'all') next.set('type', nextType)
     setParams(next)
   }
+  const resetFilters = () =>
+    go(q, fuzzy, { collection: 'all', status: 'all', label: '', contentType: 'all' })
   const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     go(text, fuzzy)
   }
 
-  // --- Find & Replace state ---
+  // --- Shared metadata (collections & labels) and Find & Replace state ---
   const [collections, setCollections] = useState<CollectionsOverview | null>(null)
+  const [labels, setLabels] = useState<LabelDef[]>([])
   useEffect(() => {
-    if (mode !== 'replace') return
     let alive = true
+    setCollections(null)
+    setLabels([])
     apiGet<CollectionsOverview>(`/projects/${projectId}/collections`)
       .then((ov) => {
-        if (alive) setCollections(ov)
+        if (alive && ov && Array.isArray(ov.collections)) setCollections(ov)
       })
       .catch(() => {
         if (alive) setCollections(null)
       })
+    apiGet<{ labels: LabelDef[] }>(`/projects/${projectId}/labels`)
+      .then((res) => {
+        if (alive && res && Array.isArray(res.labels)) setLabels(res.labels)
+      })
+      .catch(() => {
+        if (alive) setLabels([])
+      })
     return () => {
       alive = false
     }
-  }, [projectId, mode])
+  }, [projectId])
 
   const [findText, setFindText] = useState('')
   const [replaceText, setReplaceText] = useState('')
@@ -404,7 +448,80 @@ export default function SearchPage() {
             <p className="mt-1 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">
               {t('search.hint')}
             </p>
-            <label className="mt-2 flex items-start gap-2 text-[13px]">
+            <div className="mt-3 flex flex-wrap items-end justify-between gap-3 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2">
+              <div className="flex flex-wrap items-end gap-3">
+                <Field label={t('search.collectionFilter')}>
+                  <select
+                    className="fld bg-[color:var(--color-sheet)]"
+                    value={collection}
+                    onChange={(e) => go(text, fuzzy, { collection: e.target.value })}
+                  >
+                    <option value="all">{t('search.allCollections')}</option>
+                    {collections?.collections.map((c) => (
+                      <option key={c.id} value={String(c.id)}>
+                        {c.name}
+                      </option>
+                    ))}
+                    {(collections?.unassigned?.pages ?? 0) > 0 && (
+                      <option value={UNASSIGNED}>{t('collections.none')}</option>
+                    )}
+                  </select>
+                </Field>
+                <Field label={t('search.statusFilter')}>
+                  <select
+                    className="fld bg-[color:var(--color-sheet)]"
+                    value={status}
+                    onChange={(e) =>
+                      go(text, fuzzy, {
+                        status: e.target.value as 'all' | 'draft' | 'confirmed',
+                      })
+                    }
+                  >
+                    <option value="all">{t('search.statusAll')}</option>
+                    <option value="draft">{t('search.statusDraft')}</option>
+                    <option value="confirmed">{t('search.statusConfirmed')}</option>
+                  </select>
+                </Field>
+                <Field label={t('search.labelFilter')}>
+                  <select
+                    className="fld bg-[color:var(--color-sheet)]"
+                    value={label}
+                    onChange={(e) => go(text, fuzzy, { label: e.target.value })}
+                  >
+                    <option value="">{t('search.allLabels')}</option>
+                    {labels.map((l) => (
+                      <option key={l.name} value={l.name}>
+                        {labelName(l.name)}
+                      </option>
+                    ))}
+                    {label && !labels.some((l) => l.name === label) && (
+                      <option value={label}>{labelName(label)}</option>
+                    )}
+                  </select>
+                </Field>
+                <Field label={t('search.contentFilter')}>
+                  <select
+                    className="fld bg-[color:var(--color-sheet)]"
+                    value={contentType}
+                    onChange={(e) =>
+                      go(text, fuzzy, {
+                        contentType: e.target.value as 'all' | 'text' | 'table',
+                      })
+                    }
+                  >
+                    <option value="all">{t('search.contentAll')}</option>
+                    <option value="text">{t('search.contentText')}</option>
+                    <option value="table">{t('search.contentTable')}</option>
+                  </select>
+                </Field>
+              </div>
+              {hasActiveFilters && (
+                <button type="button" className="btn btn-sm" onClick={resetFilters}>
+                  {t('search.resetFilters')}
+                </button>
+              )}
+            </div>
+            <label className="mt-2.5 flex items-start gap-2 text-[13px]">
               <input
                 type="checkbox"
                 className="mt-[3px]"
@@ -426,11 +543,18 @@ export default function SearchPage() {
               <p role="status" className="text-[13px]">
                 {t('search.none', { q })}
               </p>
-              {!fuzzy && (
-                <button type="button" className="btn" onClick={() => go(q, true)}>
-                  {t('search.tryFuzzy')}
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {hasActiveFilters && (
+                  <button type="button" className="btn" onClick={resetFilters}>
+                    {t('search.resetFilters')}
+                  </button>
+                )}
+                {!fuzzy && (
+                  <button type="button" className="btn" onClick={() => go(q, true)}>
+                    {t('search.tryFuzzy')}
+                  </button>
+                )}
+              </div>
             </div>
           )}
           {result && result.items.length > 0 && (
