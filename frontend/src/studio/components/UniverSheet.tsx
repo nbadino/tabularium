@@ -28,9 +28,6 @@ import {
   SheetExtension,
   UniverSheetsCorePreset,
 } from '@univerjs/preset-sheets-core'
-import UniverEnUS from '@univerjs/preset-sheets-core/locales/en-US'
-import UniverFrFR from '@univerjs/preset-sheets-core/locales/fr-FR'
-import UniverItIT from '@univerjs/preset-sheets-core/locales/it-IT'
 import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
 import { IContextMenuService } from '@univerjs/ui'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -269,18 +266,84 @@ const HIDDEN_NATIVE_MENUS = {
   'sheet.contextMenu.permission': { hidden: true },
 }
 
+type UniverLocaleType = LocaleType.EN_US | LocaleType.FR_FR | LocaleType.IT_IT
+type UniverLocaleBundle = Record<string, unknown>
+type UniverLocaleLoader = () => Promise<UniverLocaleBundle>
+
+const SUPPORTED_UNIVER_LOCALES: UniverLocaleType[] = [
+  LocaleType.EN_US,
+  LocaleType.FR_FR,
+  LocaleType.IT_IT,
+]
+
+const DEFAULT_UNIVER_LOCALE_LOADERS: Record<UniverLocaleType, UniverLocaleLoader> = {
+  [LocaleType.EN_US]: () =>
+    import('@univerjs/preset-sheets-core/locales/en-US').then(
+      (m) => m.default as UniverLocaleBundle,
+    ),
+  [LocaleType.FR_FR]: () =>
+    import('@univerjs/preset-sheets-core/locales/fr-FR').then(
+      (m) => m.default as UniverLocaleBundle,
+    ),
+  [LocaleType.IT_IT]: () =>
+    import('@univerjs/preset-sheets-core/locales/it-IT').then(
+      (m) => m.default as UniverLocaleBundle,
+    ),
+}
+
+let activeUniverLocaleLoaders: Record<UniverLocaleType, UniverLocaleLoader> = {
+  ...DEFAULT_UNIVER_LOCALE_LOADERS,
+}
+const univerLocaleCache: Partial<Record<UniverLocaleType, UniverLocaleBundle>> = {}
+const univerLocaleInFlight: Partial<Record<UniverLocaleType, Promise<UniverLocaleBundle>>> = {}
+
+/** Load and cache a single Univer locale pack, deduplicating in-flight imports. */
+function loadUniverLocale(type: UniverLocaleType): Promise<UniverLocaleBundle> {
+  const cached = univerLocaleCache[type]
+  if (cached) return Promise.resolve(cached)
+  const pending = univerLocaleInFlight[type]
+  if (pending) return pending
+  const promise = activeUniverLocaleLoaders[type]()
+    .then((bundle) => {
+      univerLocaleCache[type] = bundle
+      return bundle
+    })
+    .finally(() => {
+      delete univerLocaleInFlight[type]
+    })
+  univerLocaleInFlight[type] = promise
+  return promise
+}
+
+/** Internal hooks for deterministic async/cache/error unit tests. */
+export const __testing = {
+  resetLocaleCache(loadersOverride?: Partial<Record<UniverLocaleType, UniverLocaleLoader>>): void {
+    for (const type of SUPPORTED_UNIVER_LOCALES) {
+      delete univerLocaleCache[type]
+      delete univerLocaleInFlight[type]
+    }
+    activeUniverLocaleLoaders = { ...DEFAULT_UNIVER_LOCALE_LOADERS, ...loadersOverride }
+  },
+  restoreLoaders(): void {
+    activeUniverLocaleLoaders = { ...DEFAULT_UNIVER_LOCALE_LOADERS }
+  },
+}
+
 /**
  * Univer's language follows the app's: the sheet must not speak Italian inside an English
  * interface.
  */
-function univerLanguage(locale: string) {
+function univerLanguage(locale: string): {
+  type: UniverLocaleType
+  labels: typeof LABELS_IT
+} {
   if (locale.startsWith('en')) {
-    return { type: LocaleType.EN_US, bundle: UniverEnUS, labels: LABELS_EN }
+    return { type: LocaleType.EN_US, labels: LABELS_EN }
   }
   if (locale.startsWith('fr')) {
-    return { type: LocaleType.FR_FR, bundle: UniverFrFR, labels: LABELS_FR }
+    return { type: LocaleType.FR_FR, labels: LABELS_FR }
   }
-  return { type: LocaleType.IT_IT, bundle: UniverItIT, labels: LABELS_IT }
+  return { type: LocaleType.IT_IT, labels: LABELS_IT }
 }
 
 /**
@@ -689,16 +752,22 @@ export default function UniverSheet({
     }
     window.addEventListener('keydown', onUndoRedo, true)
 
-    // Univer reads the container's size when it mounts: inside a freshly opened modal the layout
-    // has not settled yet, and mounting it at once would give a zero-height sheet. One frame of
-    // waiting solves it.
-    const frame = requestAnimationFrame(() => {
-      if (cancelled) return
+    // Start loading only the active Univer locale pack immediately so the dynamic chunk fetch
+    // overlaps with waiting one animation frame for modal layout to settle.
+    const localePromise = loadUniverLocale(language.type)
+    let frame = 0
+    const nextFrame = new Promise<void>((resolve) => {
+      frame = requestAnimationFrame(() => resolve())
+    })
+
+    void (async () => {
       try {
+        const [localeBundle] = await Promise.all([localePromise, nextFrame])
+        if (cancelled) return
         const created = createUniver({
           locale: language.type,
           locales: {
-            [language.type]: mergeLocales(language.bundle, { tabularium: language.labels }),
+            [language.type]: mergeLocales(localeBundle, { tabularium: language.labels }),
           },
           presets: [
             UniverSheetsCorePreset({
@@ -1290,11 +1359,12 @@ export default function UniverSheet({
           },
         })
       } catch (error) {
+        if (cancelled) return
         // eslint-disable-next-line no-console
         console.error('Univer could not be mounted', error)
         setFailed(true)
       }
-    })
+    })()
 
     return () => {
       cancelled = true
