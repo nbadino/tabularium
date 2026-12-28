@@ -17,7 +17,7 @@ import { readActiveProject, writeActiveProject } from './activeProject'
 import { useAuth } from './auth'
 import { IconSearch } from './icons'
 import { projectPath } from './projectPaths'
-import { useModalLayer } from './ui'
+import { useBackdropDismiss, useModalLayer } from './ui'
 
 // `kind` is what the command is (section, project, page, action): it sits on the right of the
 // row.
@@ -196,6 +196,8 @@ export function CommandPalette() {
       ?.scrollIntoView({ block: 'nearest' })
   }, [current])
 
+  const backdropDismiss = useBackdropDismiss(() => setOpen(false), open)
+
   const runAt = (i: number) => {
     const cmd = results[i]
     if (!cmd) return
@@ -222,9 +224,7 @@ export function CommandPalette() {
           <div
             ref={portalRef}
             className="modal-backdrop fixed inset-0 z-50 flex items-start justify-center bg-[rgb(17_17_17/0.3)] px-4 pt-[10vh]"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setOpen(false)
-            }}
+            {...backdropDismiss}
           >
             {/* A wide, low bar, like Spotlight: the field on top, the results in a short list
                 below, what each entry is on the right. */}

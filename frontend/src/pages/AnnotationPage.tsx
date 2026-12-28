@@ -204,6 +204,10 @@ function AnnotationStudio() {
       labelToast.show(tn('annotate.draftsAutoConfirmedToast', count)),
     onError: setError,
   })
+  const hasPendingDrafts = useMemo(() => {
+    const confirmed = new Set(ann.blocks.map((b) => b.serverId))
+    return blocks.drafts.some((d) => !confirmed.has(d.serverId))
+  }, [ann.blocks, blocks.drafts])
   const selectedDraft = useMemo(
     () =>
       ann.selectedId?.startsWith('draft-')
@@ -720,6 +724,7 @@ function AnnotationStudio() {
                     selectedIds={ann.selectedIds}
                     tool={ann.tool}
                     splitAxis={ann.splitAxis}
+                    onSplitAxisChange={ann.setSplitAxis}
                     labels={labels}
                     activeLabel={ann.activeLabel}
                     showFlow={showFlow}
@@ -766,7 +771,7 @@ function AnnotationStudio() {
               ? 'hidden'
               : isCompact && allPanes
                 ? 'flex w-full min-w-0 flex-col bg-[color:var(--color-sheet)] p-3'
-                : `flex min-w-0 flex-col overflow-y-auto bg-[color:var(--color-sheet)] p-3 ${allPanes ? 'shrink-0' : 'flex-1'}`
+                : `flex min-w-0 flex-col overflow-y-auto bg-[color:var(--color-sheet)] p-3 ${allPanes ? 'shrink-0' : 'flex-1'}${hasPendingDrafts ? ' scroll-pad-sticky-bar' : ''}`
           }
           style={!isCompact && allPanes ? { width: layout.contentWidth } : undefined}
         >
@@ -816,6 +821,9 @@ function AnnotationStudio() {
               onDraftReject={onDraftReject}
               onMove={ann.moveBlock}
               onUpdateBlock={tables.moveBox}
+              splitAxis={ann.splitAxis}
+              onSplitAxisChange={ann.setSplitAxis}
+              onSplitBlock={onSplitBlock}
               canvasImageSize={previewSize}
               onReorderReset={ann.reorderReset}
               colorFor={ann.colorFor}

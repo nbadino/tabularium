@@ -159,6 +159,9 @@ jobs:
           - suite: responsive
             label: Responsive E2E (viewport overflow audit)
             command: python3 scripts/e2e_responsive.py
+          - suite: focus-visibility
+            label: Focus visibility E2E (WCAG 2.4.11 sticky occlusion audit)
+            command: python3 scripts/e2e_focus_visibility.py
     env:
       TABULARIUM_E2E_URL: http://127.0.0.1:8787
     steps:
