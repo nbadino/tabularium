@@ -2740,6 +2740,7 @@ def provision_log(host: str, port: int, *, user: str = "root", lines: int = 80) 
 # `desiredStatus` RUNNING/EXITED/TERMINATED.
 
 RUNPOD_API_BASE = "https://rest.runpod.io/v1"
+_RUNPOD_POD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def list_runpod_pods(api_key: str, *, owner_id: int | None = None) -> list[dict[str, Any]]:
@@ -2864,6 +2865,8 @@ def control_runpod_pod(
     pod_id = str(pod_id).strip()
     if not pod_id:
         raise ValueError("RunPod Pod ID not given.")
+    if not _RUNPOD_POD_ID_RE.fullmatch(pod_id):
+        raise ValueError("Invalid RunPod Pod ID.")
 
     headers = {"Authorization": f"Bearer {api_key}"}
     with httpx.Client(timeout=15.0) as client:
