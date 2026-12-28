@@ -151,7 +151,7 @@ def start_import(
     return {"job_id": job_id}
 
 
-def _job(project_id: int, job_id: str, request: Request) -> dict:
+def _job(project_id: int, job_id: str) -> dict:
     with _lock:
         job = dict(_jobs.get(job_id) or {})
     # The job must belong to the project the caller was authorised on.
@@ -163,7 +163,6 @@ def _job(project_id: int, job_id: str, request: Request) -> dict:
 @router.get("/api/projects/{project_id}/iiif/jobs")
 def list_import_jobs(
     project_id: int,
-    request: Request,
     _auth: ResourceRead,
 ) -> dict:
     from .projects import _get_project_or_404  # noqa: PLC0415
@@ -185,21 +184,19 @@ def list_import_jobs(
 def import_job(
     project_id: int,
     job_id: str,
-    request: Request,
     _auth: ResourceRead,
 ) -> dict:
-    return _job(project_id, job_id, request)
+    return _job(project_id, job_id)
 
 
 @router.post("/api/projects/{project_id}/iiif/jobs/{job_id}/cancel")
 def cancel_import(
     project_id: int,
     job_id: str,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
     """Stop after the page being downloaded. The pages already imported stay."""
-    _job(project_id, job_id, request)
+    _job(project_id, job_id)
     with _lock:
         if event := _cancels.get(job_id):
             event.set()

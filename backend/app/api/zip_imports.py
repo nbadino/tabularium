@@ -249,7 +249,6 @@ def import_upload(
 @router.get("/api/projects/{project_id}/zip-jobs")
 def list_import_jobs(
     project_id: int,
-    request: Request,
     _auth: ResourceRead,
 ) -> dict:
     _project_or_404(project_id)
@@ -269,7 +268,6 @@ def list_import_jobs(
 def import_job(
     project_id: int,
     job_id: str,
-    request: Request,
     _auth: ResourceRead,
 ) -> dict:
     with _jobs_lock:

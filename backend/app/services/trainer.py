@@ -123,7 +123,6 @@ def _check_local_toolchain(
     toolchain: str,
     adapter_id: str,
     errors: list[str],
-    warnings: list[str],
     lang: str,
 ) -> None:
     """Check the *recipe's toolchain*, not MonkeyOCRv2's.
@@ -373,7 +372,7 @@ def preflight(project_id: int, cfg: dict | None = None, lang: str = "it") -> dic
             elif not probe["cuda"]:
                 errors.append(msg("train_gpu_not_visible", lang))
     else:
-        _check_local_toolchain(toolchain, adapter_id, errors, warnings, lang)
+        _check_local_toolchain(toolchain, adapter_id, errors, lang)
         gpus = gpu_snapshot()
         if not gpus and toolchain == "paddlex":
             from .hardware import is_apple_silicon  # noqa: PLC0415
@@ -611,7 +610,6 @@ def start_run(
         project_id,
         run_dir / "dataset",
         adapter_id=recipe.adapter_id,
-        train_type=train_type,
         images_prefix=images_prefix,
     )
     view_manifest: dict | None = None

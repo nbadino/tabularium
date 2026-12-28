@@ -67,7 +67,6 @@ def list_collections(project_id: int, _auth: ResourceRead) -> dict:
 def create_collection(
     project_id: int,
     payload: CollectionIn,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
     _project_or_404(project_id)

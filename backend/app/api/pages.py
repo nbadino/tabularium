@@ -845,7 +845,6 @@ class DeletePagesIn(BaseModel):
 @router.delete("/api/pages/{page_id}")
 def delete_page(
     page_id: int,
-    request: Request,
     user: ResourceWrite,
 ) -> dict:
     """Move a single page to the project's 14-day Trash (never touches external source files)."""
@@ -866,7 +865,6 @@ def delete_page(
 def delete_project_pages(
     project_id: int,
     payload: DeletePagesIn,
-    request: Request,
     user: ResourceWrite,
 ) -> dict:
     """Move selected pages to the project's 14-day Trash (never touches external source files)."""
