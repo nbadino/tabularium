@@ -165,6 +165,11 @@ export const fr: Dict = {
     fontSizeAria: 'Taille du texte de transcription',
     fontSizeDecrease: 'Réduire la taille du texte',
     fontSizeIncrease: 'Augmenter la taille du texte',
+    textDirection: 'Direction du texte',
+    textDirectionAria: 'Direction du texte de transcription',
+    textDirectionAuto: 'Auto',
+    textDirectionLtr: 'LTR',
+    textDirectionRtl: 'RTL',
   },
 
   team: {
@@ -4938,6 +4943,9 @@ export const fr: Dict = {
       paleography: 'Paléographie',
       currencies: 'Monnaies',
       fractions: 'Fractions',
+      arabic: 'Arabe',
+      hebrew: 'Hébreu',
+      syriac: 'Syriaque',
     },
     errors: {
       invalidJson: 'Fichier JSON mal formé : {detail}',
