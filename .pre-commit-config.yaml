@@ -24,3 +24,8 @@ repos:
         name: biome lint & format check
         entry: bash -c 'cd frontend && biome ci --diagnostic-level=error --files-ignore-unknown=true --no-errors-on-unmatched "${@#frontend/}"' --
         files: ^frontend/src/
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.12.0.1
+    hooks:
+      - id: shellcheck

@@ -367,10 +367,6 @@ class TableSeriesItem(BaseModel):
     continuation_rows: int
 
 
-class TableSeriesOut(BaseModel):
-    items: list[TableSeriesItem]
-
-
 class TableSeriesRow(BaseModel):
     page_id: int
     block_id: int
@@ -385,6 +381,11 @@ class TableSeriesRow(BaseModel):
 class TableSeriesPreview(BaseModel):
     columns: list[str]
     rows: list[TableSeriesRow]
+
+
+class TableSeriesOut(BaseModel):
+    items: list[TableSeriesItem]
+    preview: TableSeriesPreview | None = None
 
 
 # --- Search ------------------------------------------------------------------
