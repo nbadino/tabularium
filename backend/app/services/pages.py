@@ -255,7 +255,6 @@ def maybe_auto_deskew(
 
 def peek_page_image_for_prefetch(
     page,
-    threshold: float = 0.10,
     *,
     may_transform: bool = True,
 ) -> Image.Image | None:
@@ -829,7 +828,7 @@ def approve_page(
         page = pagestore.get(page_id)
         if page is None:
             raise AppError(404, "page_not_found")
-        gold = _gold_pages(conn, page["project_id"])
+        gold = _gold_pages(page["project_id"])
         if page_id in gold:
             if not pagestore.has_passing_review(page_id, conn):
                 readiness["errors"].append(msg("gold_review", lang))
@@ -931,7 +930,7 @@ def approve_pages(
     }
 
 
-def _gold_pages(conn, project_id: int) -> set[int]:
+def _gold_pages(project_id: int) -> set[int]:
     """Pages protected by the study protocol: they need a passing review to approve."""
     from ..adapters import projects as projectstore  # noqa: PLC0415
 

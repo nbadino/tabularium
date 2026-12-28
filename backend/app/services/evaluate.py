@@ -544,9 +544,10 @@ def evaluate_project(
 ) -> dict:
     """Evaluate the val split; write a JSON report to eval_<ts>/report.json."""
     warnings: list[str] = []
-    page_data = builder.collect_pages_with_blocks(project_id)
-    if not page_data:
+    raw_page_data = builder.collect_pages_with_blocks(project_id)
+    if not raw_page_data:
         raise ValueError(msg("no_pages_annotated", lang))
+    page_data = raw_page_data
     # split parameters consistent with the last dataset build (when present)
     ratio, seed, split_strategy, approved_only = 0.9, 42, "page", False
     collection_scope: dict = {"kind": "project", "collections": [], "include_unassigned": True}
@@ -591,6 +592,7 @@ def evaluate_project(
             split_strategy,
             approved_only=approved_only,
             page_filter=scope_ids,
+            page_data=raw_page_data,
         )
         val_ids &= set(page_data)
     else:

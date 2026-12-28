@@ -198,7 +198,6 @@ def test_openai_request_routes_the_ngram_knob_where_the_vendor_expects_it() -> N
         max_tokens=1,
         stream=False,
         sampling={"no_repeat_ngram_size": 30},
-        adapter_id="mineru2.5",
     )
     assert mineru["vllm_xargs"] == {"no_repeat_ngram_size": 30}
     assert "extra_args" not in mineru

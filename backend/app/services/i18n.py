@@ -491,6 +491,7 @@ _IT: dict[str, str] = {
     "xml_unsupported_format": "formato XML non supportato (attesi PAGE XML o ALTO XML)",
     "xml_no_pages": "nessuna pagina trovata nel file XML",
     "xml_no_matching_page": "nessuna pagina corrispondente nel progetto",
+    "xml_mets_unsafe_path": "percorso METS non sicuro ignorato: {name}",
     "export_no_pages": "nessuna pagina annotata corrisponde a questa selezione",
 }
 
@@ -947,6 +948,7 @@ _EN: dict[str, str] = {
     "xml_unsupported_format": "unsupported XML format (expected PAGE XML or ALTO XML)",
     "xml_no_pages": "no page elements found in XML file",
     "xml_no_matching_page": "no matching page in project",
+    "xml_mets_unsafe_path": "unsafe METS path ignored: {name}",
     "export_no_pages": "no annotated pages match this selection",
 }
 
@@ -1403,6 +1405,7 @@ _FR: dict[str, str] = {
     "xml_unsupported_format": "format XML non pris en charge (PAGE XML ou ALTO XML attendu)",
     "xml_no_pages": "aucune page trouvée dans le fichier XML",
     "xml_no_matching_page": "aucune page correspondante dans le projet",
+    "xml_mets_unsafe_path": "chemin METS non sûr ignoré : {name}",
     "export_no_pages": "aucune page annotée ne correspond à cette sélection",
 }
 
