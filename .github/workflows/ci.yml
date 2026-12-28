@@ -78,13 +78,11 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-      - name: Check POSIX launchers
+      - name: Check shell scripts (bash -n & shellcheck)
         working-directory: .
         run: |
-          bash -n scripts/setup_backend.sh scripts/setup_frontend.sh \
-            scripts/build_frontend.sh scripts/run.sh \
-            scripts/run_backend.sh scripts/run_frontend.sh \
-            scripts/test_backend.sh
+          git ls-files -z '*.sh' | xargs -0 -n 1 bash -n
+          git ls-files -z '*.sh' | xargs -0 shellcheck
       - name: No tracked build artefacts
         working-directory: .
         run: |
