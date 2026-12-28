@@ -18,6 +18,7 @@ starts downloading at once and never holds the whole file in memory.
 from __future__ import annotations
 
 import io
+import logging
 import math
 import struct
 import zlib
@@ -29,6 +30,8 @@ from typing import Any, Iterable, Iterator
 from PIL import Image
 
 from . import run_documents
+
+log = logging.getLogger(__name__)
 
 # Scans without a resolution in their metadata are taken at 300 DPI: the
 # common archive value, and what makes an A4 scan an A4 page.
@@ -593,3 +596,41 @@ def write_pdf(pages: Iterable[PdfPageInput], *, title: str = "") -> Iterator[byt
             f"startxref\n{xref_at}\n%%EOF\n"
         ).encode()
     )
+
+
+def write_pages_pdf(
+    pages: Iterable[dict[str, Any]],
+    grids: dict[int, dict[str, Any]] | None = None,
+    *,
+    title: str = "",
+    page_rows: dict[int, dict[str, Any]] | None = None,
+) -> Iterator[bytes]:
+    """Load source page images lazily and stream a searchable PDF."""
+    from ..adapters import pages as pagestore  # noqa: PLC0415
+    from . import pages as pagesvc  # noqa: PLC0415
+
+    resolved_grids = grids or {}
+
+    def page_inputs() -> Iterator[PdfPageInput]:
+        for page in pages:
+            pid = int(page["page_id"])
+            row = page_rows.get(pid) if page_rows is not None else pagestore.get(pid)
+            image = None
+            if row is not None:
+                try:
+                    image = pagesvc.load_source_image(row)
+                except Exception:  # noqa: BLE001 - one unreadable scan must not truncate the file
+                    log.warning(
+                        "searchable PDF: page %s has no readable image",
+                        page["page_id"],
+                        exc_info=True,
+                    )
+            yield PdfPageInput(
+                image=image,
+                dpi=page_dpi(row, image),
+                blocks=page["blocks"],
+                grids=resolved_grids,
+                size_px=(int(row["width"] or 0), int(row["height"] or 0)) if row else None,
+            )
+
+    return write_pdf(page_inputs(), title=title)
