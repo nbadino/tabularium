@@ -67,14 +67,14 @@ export function ServerStep({
       {gpuDone && gpus.selected && (
         <div className="space-y-2">
           {recipe?.needs_own_image && (
-            <p className="text-[11px]">
+            <p className="text-2xs">
               {t('cloud.control.modelOwnImage', { image: recipe.docker_image })}
             </p>
           )}
           {preparing ? (
             <div>
               <Progress indeterminate label={phaseLabel} />
-              <p className="mt-1 text-[11px]">{t('cloud.control.vastGuide.preparingBody')}</p>
+              <p className="mt-1 text-2xs">{t('cloud.control.vastGuide.preparingBody')}</p>
             </div>
           ) : serverDone ? (
             <p>{t('cloud.control.vastGuide.serverReadyBody')}</p>
@@ -118,10 +118,10 @@ export function ServerStep({
           )}
           {server.log.length > 0 && (
             <details open={preparing || (server.phase === 'failed' && !server.otherModel)}>
-              <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
+              <summary className="cursor-pointer text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
                 {t('cloud.control.provisionLogLabel')}
               </summary>
-              <pre className="mono mt-1 max-h-56 overflow-auto whitespace-pre-wrap border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-[11px] leading-[1.5]">
+              <pre className="mono mt-1 max-h-56 overflow-auto whitespace-pre-wrap border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-2xs leading-[1.5]">
                 {server.log.join('\n')}
               </pre>
             </details>

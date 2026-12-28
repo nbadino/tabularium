@@ -138,7 +138,7 @@ export default function SplitColumnDialog({
       }
     >
       <div className="flex flex-col gap-3 p-3">
-        <p className="text-[12px] text-[color:var(--color-ink-2)]">
+        <p className="text-xs text-[color:var(--color-ink-2)]">
           {t('table.splitColumnN', { n: column + 1 })}
         </p>
 
@@ -235,9 +235,9 @@ export default function SplitColumnDialog({
             />
           </label>
         </div>
-        <p className="text-[11px] text-[color:var(--color-ink-2)]">{t('table.splitRangeHint')}</p>
+        <p className="text-2xs text-[color:var(--color-ink-2)]">{t('table.splitRangeHint')}</p>
         {!result && !verticalHeader ? (
-          <p className="border border-[color:var(--color-warn)] px-2 py-1 text-[12px] text-[color:var(--color-warn)]">
+          <p className="border border-[color:var(--color-warn)] px-2 py-1 text-xs text-[color:var(--color-warn)]">
             {t('table.splitMerged')}
           </p>
         ) : verticalMode ? (
@@ -247,24 +247,24 @@ export default function SplitColumnDialog({
               {verticalPreview.map((text, i) => (
                 <span
                   key={`${text}-${i}`}
-                  className="bg-[color:var(--color-sheet)] px-2 py-1 text-[12px]"
+                  className="bg-[color:var(--color-sheet)] px-2 py-1 text-xs"
                 >
                   {text}
                 </span>
               ))}
             </div>
-            <p className="text-[11px] text-[color:var(--color-ink-2)]">
+            <p className="text-2xs text-[color:var(--color-ink-2)]">
               {t('table.splitHeaderRowsHint')}
             </p>
           </>
         ) : affected === 0 ? (
-          <p className="border border-[color:var(--color-warn)] px-2 py-1 text-[12px] text-[color:var(--color-warn)]">
+          <p className="border border-[color:var(--color-warn)] px-2 py-1 text-xs text-[color:var(--color-warn)]">
             {t('table.splitEmpty')}
           </p>
         ) : (
           <>
             <span className="lbl">{t('table.splitPreview')}</span>
-            <table className="w-full border-collapse text-[12px]">
+            <table className="w-full border-collapse text-xs">
               <tbody>
                 {preview.map((row) => (
                   <tr key={row.before + row.after.join('|')}>
@@ -287,7 +287,7 @@ export default function SplitColumnDialog({
                 ))}
               </tbody>
             </table>
-            <p className="text-[11px] text-[color:var(--color-ink-2)]">
+            <p className="text-2xs text-[color:var(--color-ink-2)]">
               {t('table.splitAffected', { n: affected })}
             </p>
           </>

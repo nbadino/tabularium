@@ -16,7 +16,7 @@ describe('Menu', () => {
     render(
       <MemoryRouter>
         <Menu label="Actions" ariaLabel="Project actions">
-          <div className="px-2 py-1 text-[11px]">Section header</div>
+          <div className="px-2 py-1 text-2xs">Section header</div>
           <Link to="/one" className="menu-item">
             First link
           </Link>

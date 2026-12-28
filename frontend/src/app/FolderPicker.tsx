@@ -68,7 +68,7 @@ export function FolderPicker({
       wide
       footer={
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] text-[color:var(--color-ink-2)]">
+          <span className="text-xs text-[color:var(--color-ink-2)]">
             {at ? t('projects.picker.files', { n: at.files }) : ''}
           </span>
           <button type="button" className="btn ml-auto" onClick={onClose}>
@@ -98,16 +98,16 @@ export function FolderPicker({
               >
                 ↑ {t('projects.picker.up')}
               </button>
-              <span className="mono min-w-0 flex-1 truncate text-[12px]" title={at.path}>
+              <span className="mono min-w-0 flex-1 truncate text-xs" title={at.path}>
                 {at.path}
               </span>
             </div>
-            <p className="text-[11px] text-[color:var(--color-ink-3)]">
+            <p className="text-2xs text-[color:var(--color-ink-3)]">
               {t('projects.picker.recursive')}
             </p>
             <ul className="max-h-[50vh] divide-y divide-[color:var(--color-rule)] overflow-auto border border-[color:var(--color-rule)]">
               {at.dirs.length === 0 && (
-                <li className="p-2 text-[12px] text-[color:var(--color-ink-3)]">
+                <li className="p-2 text-xs text-[color:var(--color-ink-3)]">
                   {t('projects.picker.noSubfolders')}
                 </li>
               )}
@@ -117,7 +117,7 @@ export function FolderPicker({
                     type="button"
                     disabled={loading}
                     onClick={() => void open(dir.path)}
-                    className="block w-full px-2 py-1.5 text-left text-[13px] hover:bg-[color:var(--color-fill)]"
+                    className="block w-full px-2 py-1.5 text-left text-sm hover:bg-[color:var(--color-fill)]"
                   >
                     ▸ {dir.name}
                   </button>
@@ -125,7 +125,7 @@ export function FolderPicker({
               ))}
             </ul>
             {at.truncated && (
-              <p className="text-[11px] text-[color:var(--color-warn)]">
+              <p className="text-2xs text-[color:var(--color-warn)]">
                 {t('projects.picker.truncated')}
               </p>
             )}

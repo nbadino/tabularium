@@ -100,7 +100,7 @@ describe('DataTable & Th', () => {
     const pagesDir = resolve(__dirname, '../pages')
     const migratedFiles = [
       'UsersPage.tsx',
-      'ProjectDetailPage.tsx',
+      'project/ProjectPagesTable.tsx',
       'ReviewQueuePage.tsx',
       'TableSeriesPage.tsx',
       'DatasetPage.tsx',

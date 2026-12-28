@@ -83,7 +83,7 @@ export default function VirtualKeyboardStrip({
         headerClassName="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-[color:var(--color-rule)] pb-1.5"
         listClassName="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
         tabClassName={(_item, isActive) =>
-          `whitespace-nowrap border-b-2 pb-0.5 text-[12px] transition-colors duration-100 ${
+          `whitespace-nowrap border-b-2 pb-0.5 text-xs transition-colors duration-100 ${
             isActive
               ? 'border-[color:var(--color-ink)] font-semibold text-[color:var(--color-ink)]'
               : 'border-transparent font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
@@ -98,7 +98,7 @@ export default function VirtualKeyboardStrip({
                 type="button"
                 onMouseDown={keepFocus}
                 onClick={onCustomize}
-                className="btn btn-sm !bg-[color:var(--color-sheet)] !px-2 !py-0.5 text-[11px]"
+                className="btn btn-sm !bg-[color:var(--color-sheet)] !px-2 !py-0.5 text-2xs"
               >
                 {t('virtualKeyboard.customize')}
               </button>
@@ -107,7 +107,7 @@ export default function VirtualKeyboardStrip({
               type="button"
               onMouseDown={keepFocus}
               onClick={() => downloadVirtualKeyboardJson(layout, projectId)}
-              className="btn btn-sm !bg-[color:var(--color-sheet)] !px-2 !py-0.5 text-[11px]"
+              className="btn btn-sm !bg-[color:var(--color-sheet)] !px-2 !py-0.5 text-2xs"
             >
               {t('virtualKeyboard.exportJson')}
             </button>
@@ -118,7 +118,7 @@ export default function VirtualKeyboardStrip({
           label: tab.label,
           panel:
             tab.keys.length === 0 ? (
-              <p className="py-2 text-[11px] text-[color:var(--color-ink-3)]">
+              <p className="py-2 text-2xs text-[color:var(--color-ink-3)]">
                 {t('virtualKeyboard.emptyGroup')}
               </p>
             ) : (
@@ -147,7 +147,7 @@ export default function VirtualKeyboardStrip({
                       data-glyph={keyItem.value}
                       className="flex h-9 min-w-0 flex-col items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-1 transition-[background-color,transform] duration-100 hover:bg-[color:var(--color-fill-2)] active:scale-[0.97]"
                     >
-                      <span className="max-w-full truncate font-mono text-[13px] leading-tight text-[color:var(--color-ink)]">
+                      <span className="max-w-full truncate font-mono text-sm leading-tight text-[color:var(--color-ink)]">
                         {display}
                       </span>
                       {keyItem.shortcut && (

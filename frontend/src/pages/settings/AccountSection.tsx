@@ -23,8 +23,8 @@ export default function AccountSection() {
   if (!user) {
     return (
       <Module tab={t('settings.account')}>
-        <p className="text-[13px] font-semibold">{t('settings.localModeTitle')}</p>
-        <p className="mt-1 max-w-[72ch] text-[12px] text-[color:var(--color-ink-2)]">
+        <p className="text-sm font-semibold">{t('settings.localModeTitle')}</p>
+        <p className="mt-1 max-w-[72ch] text-xs text-[color:var(--color-ink-2)]">
           {t('settings.localModeBody')}
         </p>
       </Module>
@@ -50,18 +50,18 @@ export default function AccountSection() {
     <>
       <Module tab={t('settings.account')}>
         {user.must_change_password && (
-          <p className="mb-3 border-l-2 border-[color:var(--color-warn)] pl-2 text-[12px] text-[color:var(--color-warn)]">
+          <p className="mb-3 border-l-2 border-[color:var(--color-warn)] pl-2 text-xs text-[color:var(--color-warn)]">
             {t('account.mustChangeNotice')}
           </p>
         )}
         <dl className="grid gap-x-6 gap-y-3 border-b border-[color:var(--color-rule)] pb-3 sm:grid-cols-2">
           <div className="min-w-0">
             <dt className="lbl">{t('settings.accountUser')}</dt>
-            <dd className="truncate text-[13px] font-semibold">{user.username}</dd>
+            <dd className="truncate text-sm font-semibold">{user.username}</dd>
           </div>
           <div className="min-w-0">
             <dt className="lbl">{t('settings.accountRole')}</dt>
-            <dd className="text-[13px]">{t(roleKey)}</dd>
+            <dd className="text-sm">{t(roleKey)}</dd>
           </div>
         </dl>
 

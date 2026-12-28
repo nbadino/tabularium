@@ -88,7 +88,7 @@ export default function LoginPage() {
       {ssoError && (
         <p
           role="alert"
-          className="mt-3 rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sig-wash)] px-3 py-2 text-[12px] text-[color:var(--color-sig-text)]"
+          className="mt-3 rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sig-wash)] px-3 py-2 text-xs text-[color:var(--color-sig-text)]"
         >
           {t(SSO_ERROR_KEYS[ssoError] ?? 'auth.oidcErrorGeneric')}
         </p>
@@ -139,7 +139,7 @@ export default function LoginPage() {
           </Field>
         )}
         {error && (
-          <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
+          <p role="alert" className="text-xs text-[color:var(--color-sig-text)]">
             {error}
           </p>
         )}
@@ -149,7 +149,7 @@ export default function LoginPage() {
       </form>
 
       {mode === 'login' && (
-        <p className="mt-3 text-[11px] text-[color:var(--color-ink-3)]">{t('auth.loginHelp')}</p>
+        <p className="mt-3 text-2xs text-[color:var(--color-ink-3)]">{t('auth.loginHelp')}</p>
       )}
 
       {allowRegistration && (
@@ -157,7 +157,7 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={switchMode}
-            className="text-[12px] font-medium text-[color:var(--color-sig-text)] hover:underline"
+            className="text-xs font-medium text-[color:var(--color-sig-text)] hover:underline"
           >
             {mode === 'login' ? t('auth.switchToRegister') : t('auth.switchToLogin')}
           </button>

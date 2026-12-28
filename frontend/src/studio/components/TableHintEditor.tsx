@@ -58,7 +58,7 @@ export default function TableHintEditor({ projectId }: { projectId: number }) {
         <SkeletonLines lines={4} label={t('common.loading')} />
       ) : (
         <>
-          <p className="mb-2 text-[11px] text-[color:var(--color-ink-3)]">{t('tableHint.intro')}</p>
+          <p className="mb-2 text-2xs text-[color:var(--color-ink-3)]">{t('tableHint.intro')}</p>
           <Field label={t('tableHint.tab')}>
             <textarea
               value={draft}
@@ -68,7 +68,7 @@ export default function TableHintEditor({ projectId }: { projectId: number }) {
               }}
               rows={6}
               placeholder={t('tableHint.placeholder')}
-              className="fld w-full resize-y font-mono text-[12px]"
+              className="fld w-full resize-y font-mono text-xs"
             />
           </Field>
           <div className="mt-2 flex items-center gap-2">
@@ -76,12 +76,12 @@ export default function TableHintEditor({ projectId }: { projectId: number }) {
               {t('tableHint.save')}
             </button>
             {saved && (
-              <span role="status" className="text-[11px] text-[color:var(--color-ink-3)]">
+              <span role="status" className="text-2xs text-[color:var(--color-ink-3)]">
                 {t('tableHint.saved')}
               </span>
             )}
           </div>
-          <p className="mt-3 text-[11px] text-[color:var(--color-ink-3)]">
+          <p className="mt-3 text-2xs text-[color:var(--color-ink-3)]">
             {state.active_model == null ||
             !inference.enabled ||
             (inference.configured && !inference.available)

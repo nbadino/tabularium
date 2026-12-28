@@ -70,7 +70,7 @@ export default function BlockComments({
         type="button"
         onClick={onToggleOpen}
         aria-expanded={open}
-        className="flex w-full items-center gap-1.5 text-left text-[11px] font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
+        className="flex w-full items-center gap-1.5 text-left text-2xs font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
       >
         <span aria-hidden="true" className="mono text-2xs">
           {open ? '▾' : '▸'}
@@ -83,13 +83,13 @@ export default function BlockComments({
           {comments.map((comment) => (
             <div
               key={comment.id}
-              className={`rounded border px-2.5 py-2 text-[12px] ${
+              className={`rounded border px-2.5 py-2 text-xs ${
                 comment.resolved
                   ? 'border-[color:var(--color-rule)] bg-[color:var(--color-fill)] opacity-70'
                   : 'border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)]'
               }`}
             >
-              <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-[color:var(--color-ink-2)]">
+              <div className="mb-1 flex items-center justify-between gap-2 text-2xs text-[color:var(--color-ink-2)]">
                 <span className="truncate font-medium">
                   {comment.author} · {formatDateTime(comment.created_at, locale)}
                   {comment.resolved && (
@@ -120,7 +120,7 @@ export default function BlockComments({
                   )}
                 </span>
               </div>
-              <p className="whitespace-pre-wrap break-words text-[12px] text-[color:var(--color-ink)]">
+              <p className="whitespace-pre-wrap break-words text-xs text-[color:var(--color-ink)]">
                 {comment.body}
               </p>
             </div>
@@ -140,7 +140,7 @@ export default function BlockComments({
               disabled={busy}
               placeholder={t('comments.placeholder')}
               aria-label={t('comments.inputAria')}
-              className="fld min-w-0 flex-1 !py-1 text-[12px]"
+              className="fld min-w-0 flex-1 !py-1 text-xs"
             />
             {draft.trim().length > 0 && (
               <button type="submit" disabled={busy} className="btn btn-sm btn-primary shrink-0">

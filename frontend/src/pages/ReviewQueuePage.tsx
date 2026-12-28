@@ -343,7 +343,7 @@ export default function ReviewQueuePage() {
           )
         }
       />
-      <p className="max-w-[75ch] text-[13px] text-[color:var(--color-ink-2)]">
+      <p className="max-w-[75ch] text-sm text-[color:var(--color-ink-2)]">
         {t('reviewQueue.intro')}
       </p>
 
@@ -353,11 +353,11 @@ export default function ReviewQueuePage() {
         className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2.5"
       >
         <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+          <label className="inline-flex items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]">
             <span className="font-medium">{t('reviewQueue.collection')}</span>
             <select
               aria-label={t('reviewQueue.collection')}
-              className="fld !w-auto !py-1 !text-[12px]"
+              className="fld !w-auto !py-1 !text-xs"
               value={collectionParam}
               onChange={(e) => updateFilter({ collection: e.target.value || null })}
             >
@@ -373,11 +373,11 @@ export default function ReviewQueuePage() {
 
           {auth.enabled && (
             <>
-              <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+              <label className="inline-flex items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]">
                 <span className="font-medium">{t('reviewQueue.annotator')}</span>
                 <select
                   aria-label={t('reviewQueue.annotator')}
-                  className="fld !w-auto !py-1 !text-[12px]"
+                  className="fld !w-auto !py-1 !text-xs"
                   value={annotatorValue}
                   onChange={(e) => {
                     const val = e.target.value
@@ -398,11 +398,11 @@ export default function ReviewQueuePage() {
                 </select>
               </label>
 
-              <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+              <label className="inline-flex items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]">
                 <span className="font-medium">{t('reviewQueue.reviewer')}</span>
                 <select
                   aria-label={t('reviewQueue.reviewer')}
-                  className="fld !w-auto !py-1 !text-[12px]"
+                  className="fld !w-auto !py-1 !text-xs"
                   value={reviewerParam}
                   onChange={(e) => updateFilter({ reviewer_id: e.target.value || null })}
                 >
@@ -415,11 +415,11 @@ export default function ReviewQueuePage() {
                 </select>
               </label>
 
-              <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+              <label className="inline-flex items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]">
                 <span className="font-medium">{t('reviewQueue.state')}</span>
                 <select
                   aria-label={t('reviewQueue.state')}
-                  className="fld !w-auto !py-1 !text-[12px]"
+                  className="fld !w-auto !py-1 !text-xs"
                   value={workStateParam}
                   onChange={(e) => updateFilter({ work_state: e.target.value || null })}
                 >
@@ -434,11 +434,11 @@ export default function ReviewQueuePage() {
             </>
           )}
 
-          <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+          <label className="inline-flex items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]">
             <span className="font-medium">{t('reviewQueue.why')}</span>
             <select
               aria-label={t('reviewQueue.why')}
-              className="fld !w-auto !py-1 !text-[12px]"
+              className="fld !w-auto !py-1 !text-xs"
               value={doubtKindParam}
               onChange={(e) => updateFilter({ doubt_kind: e.target.value || null })}
             >
@@ -455,7 +455,7 @@ export default function ReviewQueuePage() {
             <button
               type="button"
               onClick={resetFilters}
-              className="text-[12px] font-medium text-[color:var(--color-ink-2)] underline underline-offset-2 hover:text-[color:var(--color-ink)]"
+              className="text-xs font-medium text-[color:var(--color-ink-2)] underline underline-offset-2 hover:text-[color:var(--color-ink)]"
             >
               {t('reviewQueue.resetFilters')}
             </button>
@@ -463,7 +463,7 @@ export default function ReviewQueuePage() {
         </div>
 
         {queue && (
-          <div className="mono text-[11px] text-[color:var(--color-ink-2)]">
+          <div className="mono text-2xs text-[color:var(--color-ink-2)]">
             {t('reviewQueue.showingCount', { shown: queue.items.length })} ·{' '}
             {t('reviewQueue.counts', { unread: queue.unread, done: queue.done })}
           </div>
@@ -489,7 +489,7 @@ export default function ReviewQueuePage() {
           className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[color:var(--color-ink)] bg-[color:var(--color-sheet)] px-3 py-2"
         >
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+            <span className="text-sm font-semibold text-[color:var(--color-ink)]">
               {tn('reviewQueue.selectedCount', selected.size)}
             </span>
 
@@ -497,7 +497,7 @@ export default function ReviewQueuePage() {
               <>
                 <span className="h-4 w-px bg-[color:var(--color-rule)]" aria-hidden="true" />
                 <BulkAssignControls
-                  labelClassName="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]"
+                  labelClassName="inline-flex items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]"
                   members={workMembers}
                   assignee={bulkAssign.assignee}
                   reviewer={bulkAssign.reviewer}
@@ -522,7 +522,7 @@ export default function ReviewQueuePage() {
                 >
                   {tn('reviewQueue.approveSelected', selected.size)}
                 </button>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]">
                   <input
                     type="checkbox"
                     checked={confirmDrafts}
@@ -556,17 +556,17 @@ export default function ReviewQueuePage() {
         <>
           {queue.comparing > 0 && <Notice>{tn('reviewQueue.comparing', queue.comparing)}</Notice>}
           {queue.items.length === 0 ? (
-            <p className="text-[13px] text-[color:var(--color-ink-2)]">
+            <p className="text-sm text-[color:var(--color-ink-2)]">
               {t(hasActiveFilters ? 'reviewQueue.emptyFiltered' : 'reviewQueue.empty')}
             </p>
           ) : (
             <section className="overflow-hidden rounded-[var(--radius-lg)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
               <DataTable
                 caption={t('reviewQueue.title')}
-                className="w-full border-collapse text-left text-[13px]"
+                className="w-full border-collapse text-left text-sm"
               >
                 <thead>
-                  <tr className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-[12px] text-[color:var(--color-ink-2)]">
+                  <tr className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-xs text-[color:var(--color-ink-2)]">
                     <Th className="w-10 py-2 pl-3 pr-2">
                       <input
                         ref={selectAllRef}
@@ -578,7 +578,7 @@ export default function ReviewQueuePage() {
                     </Th>
                     <Th className="py-2 pr-4 font-semibold">
                       <span>{t('reviewQueue.page')}</span>{' '}
-                      <span className="font-normal text-[11px] text-[color:var(--color-ink-3)]">
+                      <span className="font-normal text-2xs text-[color:var(--color-ink-3)]">
                         {t('reviewQueue.shiftHint')}
                       </span>
                     </Th>

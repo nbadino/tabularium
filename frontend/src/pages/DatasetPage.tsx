@@ -254,7 +254,7 @@ export default function DatasetPage() {
       {projectId !== '' && workflow && (
         <div className="mb-3">
           <Module tab={t('dataset.material.title')} quiet>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px]">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
               <span>
                 <b className="mono text-[18px]">{approvedPages}</b>{' '}
                 {tn('dataset.material.approvedWord', approvedPages)}
@@ -272,7 +272,7 @@ export default function DatasetPage() {
                 {t('dataset.material.openStudio')}
               </Link>
             </div>
-            <p className="mt-2 max-w-[80ch] text-[11px] text-[color:var(--color-ink-2)]">
+            <p className="mt-2 max-w-[80ch] text-2xs text-[color:var(--color-ink-2)]">
               {approvedOnly ? t('dataset.material.hintApproved') : t('dataset.material.hintAll')}
             </p>
           </Module>
@@ -303,7 +303,7 @@ export default function DatasetPage() {
           )}
           {/* The defaults fit most projects: they are stated in one line, and every
               choice (share, split, scope, seed, adapter, pilot) sits under Parameters. */}
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="text-xs text-[color:var(--color-ink-2)]">
             {t('dataset.summary', {
               pct: (ratio * 100).toFixed(0),
               unit: splitStrategyLabel(splitStrategy).toLocaleLowerCase(),
@@ -335,7 +335,7 @@ export default function DatasetPage() {
                           type="button"
                           onClick={() => setRatio(preset)}
                           aria-pressed={Math.abs(ratio - preset) < 0.001}
-                          className={`btn btn-sm !px-1.5 !py-0.5 mono text-[11px] ${Math.abs(ratio - preset) < 0.001 ? '!bg-[color:var(--color-ink)] !text-white' : ''}`}
+                          className={`btn btn-sm !px-1.5 !py-0.5 mono text-2xs ${Math.abs(ratio - preset) < 0.001 ? '!bg-[color:var(--color-ink)] !text-white' : ''}`}
                         >
                           {Math.round(preset * 100)}/{Math.round((1 - preset) * 100)}
                         </button>
@@ -397,7 +397,7 @@ export default function DatasetPage() {
                   />
                 </Field>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 sm:col-span-2">
-                  <label className="flex cursor-pointer items-center gap-2 text-[12px]">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs">
                     <input
                       type="checkbox"
                       checked={approvedOnly}
@@ -405,7 +405,7 @@ export default function DatasetPage() {
                     />
                     {t('dataset.approvedOnly')}
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 text-[12px]">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs">
                     <input
                       type="checkbox"
                       checked={pilotOnly}
@@ -413,7 +413,7 @@ export default function DatasetPage() {
                     />
                     {t('dataset.pilotOnly')}
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 text-[12px]">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs">
                     <input
                       type="checkbox"
                       checked={excludeUnclearGap}
@@ -454,14 +454,14 @@ export default function DatasetPage() {
               </button>
             )}
             {exportWouldBeEmpty && !building && (
-              <span className="text-[11px] text-[color:var(--color-ink-2)]">
+              <span className="text-2xs text-[color:var(--color-ink-2)]">
                 {t('dataset.buildEmptyHint')}
               </span>
             )}
           </div>
           <div className="mt-3">
             <Collapsible tab={t('dataset.alternatives')} quiet aux={t('dataset.optional')}>
-              <p className="mb-2 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="mb-2 max-w-[75ch] text-xs text-[color:var(--color-ink-2)]">
                 {t('dataset.alternativesHint')}
               </p>
               <div className="flex flex-wrap items-center gap-2">
@@ -478,7 +478,7 @@ export default function DatasetPage() {
                 </button>
               </div>
               {paddleManifest && (
-                <p role="status" className="mt-2 mono text-[11px] text-[color:var(--color-ok)]">
+                <p role="status" className="mt-2 mono text-2xs text-[color:var(--color-ok)]">
                   {t('dataset.paddleReady', {
                     rec:
                       (paddleManifest.counts?.rec?.train ?? 0) +
@@ -499,11 +499,11 @@ export default function DatasetPage() {
               <div className="mono text-[26px] font-semibold leading-none">
                 {report.pages.with_blocks}
               </div>
-              <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="mt-1 text-xs text-[color:var(--color-ink-2)]">
                 {t('dataset.trainVal', { train: report.pages.train, val: report.pages.val })}
               </p>
               {(hasCollections || report.collection_scope?.kind === 'collections') && (
-                <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="mt-1 text-xs text-[color:var(--color-ink-2)]">
                   {t('scope.builtFrom', { scope: scopeLabel(report.collection_scope) })}
                 </p>
               )}
@@ -512,7 +512,7 @@ export default function DatasetPage() {
               <div className="mono text-[26px] font-semibold leading-none">
                 {report.crops_generated}
               </div>
-              <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="mt-1 text-xs text-[color:var(--color-ink-2)]">
                 {t('dataset.splitSeed', {
                   pct: (report.split.ratio * 100).toFixed(0),
                   seed: report.split.seed,
@@ -531,7 +531,7 @@ export default function DatasetPage() {
               <div className="mono text-[17px] font-semibold leading-tight">
                 {formatDateTime(report.built_at, locale)}
               </div>
-              <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="mt-1 text-xs text-[color:var(--color-ink-2)]">
                 {report.pages.with_blocks === 0
                   ? t('dataset.emptyBuildHint')
                   : t('dataset.localTime')}
@@ -540,22 +540,19 @@ export default function DatasetPage() {
           </div>
 
           <Module tab={t('dataset.perFamily')} quiet flush>
-            <DataTable
-              caption={t('dataset.perFamily')}
-              className="w-full border-collapse text-[12px]"
-            >
+            <DataTable caption={t('dataset.perFamily')} className="w-full border-collapse text-xs">
               <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
                 <tr>
-                  <Th className="px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                  <Th className="px-2 py-1 text-left text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                     {t('dataset.family')}
                   </Th>
-                  <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                  <Th className="px-2 py-1 text-right text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                     {t('dataset.train')}
                   </Th>
-                  <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                  <Th className="px-2 py-1 text-right text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                     {t('dataset.validation')}
                   </Th>
-                  <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                  <Th className="px-2 py-1 text-right text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                     {t('dataset.total')}
                   </Th>
                 </tr>
@@ -601,7 +598,7 @@ export default function DatasetPage() {
           )}
           {report.pages.with_blocks > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-              <p className="max-w-[75ch] text-[13px]">{t('dataset.trainingNext')}</p>
+              <p className="max-w-[75ch] text-sm">{t('dataset.trainingNext')}</p>
               <Link
                 to={projectPath(Number(projectId), 'fine-tuning/train', { view: 'new' })}
                 className="btn btn-primary no-underline"
@@ -612,12 +609,12 @@ export default function DatasetPage() {
           )}
 
           <Collapsible tab={t('dataset.generatedFiles')} quiet flush>
-            <p className="mono mb-2 break-all text-[11px] text-[color:var(--color-ink-3)]">
+            <p className="mono mb-2 break-all text-2xs text-[color:var(--color-ink-3)]">
               {report.dataset_dir}
             </p>
             <ul className="ruled">
               {report.files.map((f) => (
-                <li key={f.path} className="flex gap-3 px-2 py-1 text-[12px]">
+                <li key={f.path} className="flex gap-3 px-2 py-1 text-xs">
                   <span className="mono min-w-0 flex-1 truncate" title={f.path}>
                     {f.path.split('/').pop()}
                   </span>
@@ -636,13 +633,13 @@ export default function DatasetPage() {
             .filter(([, lines]) => lines.length > 0)
             .map(([fam, lines]) => (
               <Collapsible key={fam} tab={t('dataset.preview', { family: familyLabel(fam) })} quiet>
-                <p className="mb-2 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="mb-2 max-w-[80ch] text-xs text-[color:var(--color-ink-2)]">
                   {t('dataset.previewIntro')}
                 </p>
                 {lines.map((l, i) => (
                   <pre
                     key={i}
-                    className="mono mb-2 overflow-x-auto border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-[11px] leading-relaxed"
+                    className="mono mb-2 overflow-x-auto border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-2xs leading-relaxed"
                   >
                     {l.length > 700 ? l.slice(0, 700) + '…' : l}
                   </pre>
@@ -654,10 +651,10 @@ export default function DatasetPage() {
         <Module tab={t('dataset.noExport')} quiet>
           <div className="flex flex-col items-start gap-2 py-4">
             <IconDataset size={22} />
-            <p className="text-[13px] font-semibold">
+            <p className="text-sm font-semibold">
               {projectId === '' ? t('dataset.noExportSelect') : t('dataset.noExportBuilt')}
             </p>
-            <p className="max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="max-w-[70ch] text-xs text-[color:var(--color-ink-2)]">
               {t('dataset.noExportBody')}
             </p>
           </div>

@@ -122,15 +122,13 @@ export default function LabelsEditor({
   }
 
   return (
-    <div className="flex flex-col gap-4 p-3 text-[13px]">
-      <p className="m-0 text-[12px] text-[color:var(--color-ink-2)]">{t('labels.intro')}</p>
+    <div className="flex flex-col gap-4 p-3 text-sm">
+      <p className="m-0 text-xs text-[color:var(--color-ink-2)]">{t('labels.intro')}</p>
 
       <section>
         <h3 className="lbl">{t('labels.customTitle')}</h3>
         {customs.length === 0 ? (
-          <p className="m-0 text-[12px] text-[color:var(--color-ink-3)]">
-            {t('labels.customEmpty')}
-          </p>
+          <p className="m-0 text-xs text-[color:var(--color-ink-3)]">{t('labels.customEmpty')}</p>
         ) : (
           <ul className="ruled">
             {customs.map((c) => {
@@ -143,11 +141,11 @@ export default function LabelsEditor({
                     style={{ background: c.color }}
                   />
                   <span className="font-semibold">{c.name}</span>
-                  <span className="text-[11px] text-[color:var(--color-ink-3)]">
+                  <span className="text-2xs text-[color:var(--color-ink-3)]">
                     {t(KIND_KEY[c.prompt_kind] ?? 'labels.kindText')}
                   </span>
                   {c.aliases.length > 0 && (
-                    <span className="text-[11px] text-[color:var(--color-ink-3)]">
+                    <span className="text-2xs text-[color:var(--color-ink-3)]">
                       ↔ {c.aliases.join(', ')}
                     </span>
                   )}
@@ -221,11 +219,11 @@ export default function LabelsEditor({
               </Badge>
               <Badge tone="neutral">{t('labels.builtin')}</Badge>
               {label.aliases.length > 0 && (
-                <span className="text-[11px] text-[color:var(--color-ink-3)]">
+                <span className="text-2xs text-[color:var(--color-ink-3)]">
                   ↔ {label.aliases.join(', ')}
                 </span>
               )}
-              <span className="text-[11px] text-[color:var(--color-ink-3)]">
+              <span className="text-2xs text-[color:var(--color-ink-3)]">
                 {label.known_models.length > 0 ? knownText(label) : t('labels.knownByNone')}
               </span>
             </li>

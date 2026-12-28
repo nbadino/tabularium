@@ -1383,7 +1383,7 @@ const StudioCanvas = memo(function StudioCanvas({
       )}
 
       {containerSize.w >= 540 && !isMultiSelect && (
-        <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-360px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
+        <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-360px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-2xs text-[color:var(--color-ink-2)] sm:block">
           {overlay ? t('consensus.canvasHint') : interactionHint}
           {tool === 'polygon' &&
             polyVerts.length >= 3 &&

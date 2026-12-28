@@ -400,7 +400,7 @@ export default function SearchPage() {
                 type="button"
                 aria-pressed={mode === 'search'}
                 onClick={() => switchMode('search')}
-                className={`cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 text-[12px] font-medium transition-colors ${
+                className={`cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 text-xs font-medium transition-colors ${
                   mode === 'search'
                     ? 'border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] font-semibold text-[color:var(--color-ink)]'
                     : 'border border-transparent text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
@@ -412,7 +412,7 @@ export default function SearchPage() {
                 type="button"
                 aria-pressed={mode === 'replace'}
                 onClick={() => switchMode('replace')}
-                className={`cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 text-[12px] font-medium transition-colors ${
+                className={`cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 text-xs font-medium transition-colors ${
                   mode === 'replace'
                     ? 'border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] font-semibold text-[color:var(--color-ink)]'
                     : 'border border-transparent text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
@@ -445,7 +445,7 @@ export default function SearchPage() {
                 {t('search.submit')}
               </button>
             </div>
-            <p className="mt-1 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="mt-1 max-w-[75ch] text-xs text-[color:var(--color-ink-2)]">
               {t('search.hint')}
             </p>
             <div className="mt-3 flex flex-wrap items-end justify-between gap-3 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2">
@@ -521,7 +521,7 @@ export default function SearchPage() {
                 </button>
               )}
             </div>
-            <label className="mt-2.5 flex items-start gap-2 text-[13px]">
+            <label className="mt-2.5 flex items-start gap-2 text-sm">
               <input
                 type="checkbox"
                 className="mt-[3px]"
@@ -530,7 +530,7 @@ export default function SearchPage() {
               />
               <span>
                 {t('search.fuzzy')}
-                <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                <span className="block text-xs text-[color:var(--color-ink-2)]">
                   {t('search.fuzzyHint')}
                 </span>
               </span>
@@ -540,7 +540,7 @@ export default function SearchPage() {
           {busy && !result && <SkeletonLines lines={4} label={t('search.searching')} />}
           {result && result.items.length === 0 && (
             <div className="flex flex-col items-start gap-2">
-              <p role="status" className="text-[13px]">
+              <p role="status" className="text-sm">
                 {t('search.none', { q })}
               </p>
               <div className="flex flex-wrap items-center gap-2">
@@ -559,7 +559,7 @@ export default function SearchPage() {
           )}
           {result && result.items.length > 0 && (
             <>
-              <p role="status" className="mb-2 text-[12px] text-[color:var(--color-ink-2)]">
+              <p role="status" className="mb-2 text-xs text-[color:var(--color-ink-2)]">
                 {tn('search.count', result.blocks, { pages: result.pages })}
               </p>
               <div className="grid items-start gap-6 lg:grid-cols-2">
@@ -569,7 +569,7 @@ export default function SearchPage() {
                     className="min-w-0 bg-[color:var(--color-sheet)] pb-2 lg:sticky lg:top-[calc(var(--sticky-header-h,52px)+var(--focus-clearance,12px))] lg:z-10 lg:order-last"
                   >
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <span className="mono min-w-0 truncate text-[12px]">
+                      <span className="mono min-w-0 truncate text-xs">
                         {pageLabel(selected.item)}
                       </span>
                       <Link
@@ -584,7 +584,7 @@ export default function SearchPage() {
                     </div>
                     <PagePlace item={selected.item} passage={selected.passage} />
                     {!selected.passage.box && (
-                      <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+                      <p className="mt-1 text-xs text-[color:var(--color-ink-2)]">
                         {t('search.noBox')}
                       </p>
                     )}
@@ -597,7 +597,7 @@ export default function SearchPage() {
                         key={item.block_id}
                         className="border-t border-[color:var(--color-rule)] py-2.5"
                       >
-                        <div className="mb-1 flex flex-wrap items-center gap-2 text-[12px] text-[color:var(--color-ink-2)]">
+                        <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-[color:var(--color-ink-2)]">
                           <span className="mono min-w-0 [overflow-wrap:anywhere]">
                             {pageLabel(item)}
                           </span>
@@ -610,10 +610,10 @@ export default function SearchPage() {
                             type="button"
                             aria-pressed={selected?.passage === passage}
                             onClick={() => setSelected({ item, passage })}
-                            className="block w-full cursor-pointer border-l-2 border-transparent px-2 py-1 text-left text-[13px] [overflow-wrap:anywhere] hover:bg-[color:var(--color-fill)] aria-pressed:border-[color:var(--color-ink)] aria-pressed:bg-[color:var(--color-fill)]"
+                            className="block w-full cursor-pointer border-l-2 border-transparent px-2 py-1 text-left text-sm [overflow-wrap:anywhere] hover:bg-[color:var(--color-fill)] aria-pressed:border-[color:var(--color-ink)] aria-pressed:bg-[color:var(--color-fill)]"
                           >
                             {passage.row != null && (
-                              <span className="mr-2 text-[11px] text-[color:var(--color-ink-2)]">
+                              <span className="mr-2 text-2xs text-[color:var(--color-ink-2)]">
                                 {t('search.tableRow', { n: passage.row + 1 })}
                               </span>
                             )}
@@ -632,7 +632,7 @@ export default function SearchPage() {
                           </button>
                         ))}
                         {item.passage_count > item.passages.length && (
-                          <p className="px-2 text-[12px] text-[color:var(--color-ink-2)]">
+                          <p className="px-2 text-xs text-[color:var(--color-ink-2)]">
                             {tn('search.morePassages', item.passage_count - item.passages.length)}
                           </p>
                         )}
@@ -684,7 +684,7 @@ export default function SearchPage() {
                 </Field>
               </div>
               <div className="flex flex-wrap items-center gap-3 pb-1.5">
-                <label className="inline-flex cursor-pointer select-none items-center gap-1.5 text-[13px]">
+                <label className="inline-flex cursor-pointer select-none items-center gap-1.5 text-sm">
                   <input
                     type="checkbox"
                     checked={caseSensitive}
@@ -692,7 +692,7 @@ export default function SearchPage() {
                   />
                   <span>{t('search.matchCase')}</span>
                 </label>
-                <label className="inline-flex cursor-pointer select-none items-center gap-1.5 text-[13px]">
+                <label className="inline-flex cursor-pointer select-none items-center gap-1.5 text-sm">
                   <input
                     type="checkbox"
                     checked={wholeWord}
@@ -700,7 +700,7 @@ export default function SearchPage() {
                   />
                   <span>{t('search.wholeWord')}</span>
                 </label>
-                <label className="inline-flex cursor-pointer select-none items-center gap-1.5 text-[13px]">
+                <label className="inline-flex cursor-pointer select-none items-center gap-1.5 text-sm">
                   <input
                     type="checkbox"
                     checked={includeTables}
@@ -754,7 +754,7 @@ export default function SearchPage() {
           {appliedSummary && (
             <p
               role="status"
-              className="mb-3 rounded-[var(--radius-md)] border border-[color:var(--color-ok-rule)] bg-[color:var(--color-ok-wash)] px-3 py-2 text-[13px] font-medium text-[color:var(--color-ok)]"
+              className="mb-3 rounded-[var(--radius-md)] border border-[color:var(--color-ok-rule)] bg-[color:var(--color-ok-wash)] px-3 py-2 text-sm font-medium text-[color:var(--color-ok)]"
             >
               {tn('search.appliedSummary', appliedSummary.blocks, {
                 replacements: appliedSummary.replacements,
@@ -767,7 +767,7 @@ export default function SearchPage() {
           {replaceBusy === 'apply' && <SkeletonLines lines={4} label={t('search.applying')} />}
 
           {preview && preview.items.length === 0 && (
-            <p role="status" className="text-[13px]">
+            <p role="status" className="text-sm">
               {t('search.previewNone', { find: previewFind })}
             </p>
           )}
@@ -776,7 +776,7 @@ export default function SearchPage() {
             <>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3">
-                  <p role="status" className="text-[13px] text-[color:var(--color-ink-2)]">
+                  <p role="status" className="text-sm text-[color:var(--color-ink-2)]">
                     <span className="font-semibold text-[color:var(--color-ink)]">
                       {tn('search.previewSummaryBlocks', preview.blocks)}
                     </span>
@@ -789,7 +789,7 @@ export default function SearchPage() {
                   </p>
                   <button
                     type="button"
-                    className="text-[12px] text-[color:var(--color-ink-2)] underline hover:text-[color:var(--color-ink)]"
+                    className="text-xs text-[color:var(--color-ink-2)] underline hover:text-[color:var(--color-ink)]"
                     onClick={() =>
                       setCheckedIds(
                         checkedIds.size === preview.items.length
@@ -814,7 +814,7 @@ export default function SearchPage() {
               </div>
 
               {preview.truncated && (
-                <p className="mb-3 text-[12px] text-[color:var(--color-warn)]">
+                <p className="mb-3 text-xs text-[color:var(--color-warn)]">
                   {t('search.previewTruncated', {
                     shown: preview.items.length,
                     total: preview.blocks,
@@ -845,16 +845,16 @@ export default function SearchPage() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2 text-[12px] text-[color:var(--color-ink-2)]">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-[color:var(--color-ink-2)]">
                               <span className="mono font-medium text-[color:var(--color-ink)] [overflow-wrap:anywhere]">
                                 {pageLabel(item)}
                               </span>
-                              <span className="rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px]">
+                              <span className="rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-2xs">
                                 {item.is_table ? t('search.tableBadge') : labelName(item.label)}
                               </span>
                               {item.draft && <Badge tone="warn">{t('search.draft')}</Badge>}
                             </div>
-                            <span className="text-[11px] text-[color:var(--color-ink-2)]">
+                            <span className="text-2xs text-[color:var(--color-ink-2)]">
                               {tn('search.matchCount', item.replacement_count)}
                             </span>
                           </div>
@@ -864,10 +864,10 @@ export default function SearchPage() {
                               type="button"
                               aria-pressed={activeReplace?.passage === passage}
                               onClick={() => setActiveReplace({ item, passage })}
-                              className="block w-full cursor-pointer py-0.5 text-left text-[13px] leading-relaxed text-[color:var(--color-ink)] [overflow-wrap:anywhere]"
+                              className="block w-full cursor-pointer py-0.5 text-left text-sm leading-relaxed text-[color:var(--color-ink)] [overflow-wrap:anywhere]"
                             >
                               {passage.row != null && (
-                                <span className="mr-2 text-[11px] text-[color:var(--color-ink-2)]">
+                                <span className="mr-2 text-2xs text-[color:var(--color-ink-2)]">
                                   {t('search.tableRow', { n: passage.row + 1 })}
                                 </span>
                               )}
@@ -890,7 +890,7 @@ export default function SearchPage() {
                             </button>
                           ))}
                           {item.passage_count > item.passages.length && (
-                            <p className="mt-0.5 text-[12px] text-[color:var(--color-ink-2)]">
+                            <p className="mt-0.5 text-xs text-[color:var(--color-ink-2)]">
                               {tn('search.morePassages', item.passage_count - item.passages.length)}
                             </p>
                           )}
@@ -906,7 +906,7 @@ export default function SearchPage() {
                   >
                     <div className="flex flex-col lg:sticky lg:top-[calc(var(--sticky-header-h,52px)+var(--focus-clearance,12px))]">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2">
-                        <span className="mono min-w-0 truncate text-[12px] font-medium">
+                        <span className="mono min-w-0 truncate text-xs font-medium">
                           {pageLabel(activeReplace.item)}
                         </span>
                         <Link
@@ -922,7 +922,7 @@ export default function SearchPage() {
                       <div className="p-3">
                         <PagePlace item={activeReplace.item} passage={activeReplace.passage} />
                         {!activeReplace.passage.box && (
-                          <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+                          <p className="mt-1 text-xs text-[color:var(--color-ink-2)]">
                             {t('search.noBox')}
                           </p>
                         )}

@@ -162,7 +162,7 @@ export function ModelPicker({
     label: string,
     opts: { placeholder?: string; type?: string; wide?: boolean } = {},
   ) => (
-    <label className={`flex flex-col gap-1 text-[11px] ${opts.wide ? 'sm:col-span-2' : ''}`}>
+    <label className={`flex flex-col gap-1 text-2xs ${opts.wide ? 'sm:col-span-2' : ''}`}>
       {label}
       <input
         className="fld fld-mono"
@@ -179,7 +179,7 @@ export function ModelPicker({
       tab={`1 · ${t('modelsHub.step.model')}`}
       flush
       aux={
-        <span className="text-[11px] text-[color:var(--color-ink-2)]">
+        <span className="text-2xs text-[color:var(--color-ink-2)]">
           {t('modelsHub.pickModelAux', { n: String(models.length) })}
         </span>
       }
@@ -218,7 +218,7 @@ export function ModelPicker({
 
       {/* The catalog's order is declared: a score without its source would be an opinion. */}
       {benchmarkName && (
-        <p className="border-b border-[color:var(--color-rule)] px-3 py-2 text-[11px] text-[color:var(--color-ink-2)]">
+        <p className="border-b border-[color:var(--color-rule)] px-3 py-2 text-2xs text-[color:var(--color-ink-2)]">
           {t('modelsHub.benchmarkOrder', { benchmark: benchmarkName })}
           {leaderboard && (
             <>
@@ -262,7 +262,7 @@ export function ModelPicker({
                   {isCustom(m) && <Badge tone="neutral">{t('cloud.models.customBadge')}</Badge>}
                   {inUse && <Badge tone="sig">{t('cloud.models.inUseNow')}</Badge>}
                 </div>
-                <div className="mt-0.5 text-[12px] text-[color:var(--color-ink-2)]">
+                <div className="mt-0.5 text-xs text-[color:var(--color-ink-2)]">
                   {taskSummary(m) || '—'}
                   {m.approx_size_gb != null && (
                     <span className="mono text-[color:var(--color-ink-3)]">
@@ -271,7 +271,7 @@ export function ModelPicker({
                     </span>
                   )}
                 </div>
-                <details className="mt-0.5 text-[11px] text-[color:var(--color-ink-3)]">
+                <details className="mt-0.5 text-2xs text-[color:var(--color-ink-3)]">
                   <summary className="cursor-pointer">{t('modelsHub.showDetails')}</summary>
                   <div className="mt-1 space-y-0.5">
                     <div className="mono">{m.hf_repo}</div>
@@ -302,7 +302,7 @@ export function ModelPicker({
                     </span>
                     {m.benchmark.source ? (
                       <a
-                        className="text-[11px]"
+                        className="text-2xs"
                         href={m.benchmark.source}
                         target="_blank"
                         rel="noreferrer"
@@ -317,7 +317,7 @@ export function ModelPicker({
                   </>
                 ) : (
                   <span
-                    className="block text-[11px] text-[color:var(--color-ink-3)]"
+                    className="block text-2xs text-[color:var(--color-ink-3)]"
                     title={m.benchmark?.note || undefined}
                   >
                     {t('modelsHub.benchmarkNone')}
@@ -326,7 +326,7 @@ export function ModelPicker({
               </div>
 
               {/* The verdict for this machine, in writing: it is not discovered at the click. */}
-              <div className="w-[13rem] text-[11px] leading-snug">
+              <div className="w-[13rem] text-2xs leading-snug">
                 {m.local?.runnable ? (
                   <span className="font-semibold text-[color:var(--color-ok)]">
                     {t('modelsHub.runsHere', { runtime: localRuntimeLabel(m.local.runtime) })}
@@ -372,7 +372,7 @@ export function ModelPicker({
           )
         })}
         {visible.length === 0 && (
-          <li className="p-3 text-[12px] text-[color:var(--color-ink-2)]">
+          <li className="p-3 text-xs text-[color:var(--color-ink-2)]">
             {loading || models.length === 0 ? t('cloud.models.loading') : t('modelsHub.noMatch')}
           </li>
         )}
@@ -381,7 +381,7 @@ export function ModelPicker({
       {!readOnly && (
         <div className="border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="text-xs text-[color:var(--color-ink-2)]">
               {t('cloud.models.addCustomHint')}
             </p>
             <button
@@ -409,7 +409,7 @@ export function ModelPicker({
                 placeholder: '--dtype bfloat16 --tensor-parallel-size 1',
                 wide: true,
               })}
-              <label className="flex items-center gap-2 text-[11px] sm:col-span-2">
+              <label className="flex items-center gap-2 text-2xs sm:col-span-2">
                 <input
                   type="checkbox"
                   checked={customForm.trust_remote_code}

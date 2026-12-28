@@ -214,7 +214,7 @@ export function RunExport({
     tagMode === 'none' ? 0 : tagMode === 'all' ? TAG_TYPES.length : selectedTagTypes.size
 
   const renderFormatItem = (item: (typeof EXPORT_FORMATS)[number]) => (
-    <label key={item.key} className="flex items-start gap-2 text-[13px]">
+    <label key={item.key} className="flex items-start gap-2 text-sm">
       <input
         type="radio"
         name={`export-format-${run.id}`}
@@ -224,8 +224,8 @@ export function RunExport({
       />
       <span className="min-w-0">
         <b className="font-semibold">{t(`recognition.export.${item.key}`)}</b>
-        <span className="mono ml-1.5 text-[11px] text-[color:var(--color-ink-3)]">.{item.ext}</span>
-        <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+        <span className="mono ml-1.5 text-2xs text-[color:var(--color-ink-3)]">.{item.ext}</span>
+        <span className="block text-xs text-[color:var(--color-ink-2)]">
           {t(`recognition.export.${item.key}Hint`)}
         </span>
       </span>
@@ -239,14 +239,14 @@ export function RunExport({
           <legend className="lbl">{t('recognition.export.format')}</legend>
 
           <div className="space-y-2">
-            <div className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+            <div className="text-xs font-medium text-[color:var(--color-ink-2)]">
               {t('project.export.standardFormats')}
             </div>
             <div className="space-y-2">{RUN_STANDARD_FORMATS.map(renderFormatItem)}</div>
           </div>
 
           <div className="space-y-2 border-t border-[color:var(--color-rule)] pt-3">
-            <div className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+            <div className="text-xs font-medium text-[color:var(--color-ink-2)]">
               {t('project.export.archivalXml')}
             </div>
             <div className="space-y-2">{RUN_ARCHIVAL_FORMATS.map(renderFormatItem)}</div>
@@ -258,7 +258,7 @@ export function RunExport({
             <legend className="lbl">{t('recognition.export.version')}</legend>
             <div className="space-y-2">
               {(['reviewed', 'raw'] as const).map((value) => (
-                <label key={value} className="flex items-start gap-2 text-[13px]">
+                <label key={value} className="flex items-start gap-2 text-sm">
                   <input
                     type="radio"
                     name={`export-scope-${run.id}`}
@@ -268,7 +268,7 @@ export function RunExport({
                   />
                   <span className="min-w-0">
                     <b className="font-semibold">{t(`recognition.export.${value}`)}</b>
-                    <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                    <span className="block text-xs text-[color:var(--color-ink-2)]">
                       {t(`recognition.export.${value}Hint`)}
                     </span>
                   </span>
@@ -351,7 +351,7 @@ export function RunExport({
                 : t('recognition.export.download', { ext })}
             </button>
             <p
-              className="mt-1.5 text-[12px] tabular-nums text-[color:var(--color-ink-2)]"
+              className="mt-1.5 text-xs tabular-nums text-[color:var(--color-ink-2)]"
               aria-live="polite"
             >
               {busyRun

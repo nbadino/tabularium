@@ -51,13 +51,13 @@ export default function PointGeometryControls({
     onSetPoint(active.id, axis === 'x' ? [nextVal, active.y] : [active.x, nextVal])
   }
 
-  const inputClass = 'fld mono h-6 !w-14 px-1 text-[11px]'
+  const inputClass = 'fld mono h-6 !w-14 px-1 text-2xs'
 
   return (
     <div
       role="group"
       aria-label={t('annotate.transformPointControls')}
-      className={`flex flex-wrap items-center gap-1.5 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] ${className}`}
+      className={`flex flex-wrap items-center gap-1.5 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-2xs ${className}`}
     >
       <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
         <span>{t('annotate.transformPointSelect')}</span>
@@ -66,7 +66,7 @@ export default function PointGeometryControls({
           disabled={disabled}
           onChange={(e) => onSelectPoint(e.target.value)}
           aria-label={t('annotate.transformPointSelect')}
-          className="fld h-6 !w-auto min-w-[11rem] px-1.5 text-[11px]"
+          className="fld h-6 !w-auto min-w-[11rem] px-1.5 text-2xs"
         >
           {points.map((pt) => (
             <option key={pt.id} value={pt.id}>

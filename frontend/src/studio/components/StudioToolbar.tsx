@@ -356,7 +356,7 @@ function Peers({ peers }: { peers: LiveParticipant[] }) {
         )}
       </div>
       {editing && (
-        <span className="tb-label whitespace-nowrap text-[11px] text-[color:var(--color-ink-3)]">
+        <span className="tb-label whitespace-nowrap text-2xs text-[color:var(--color-ink-3)]">
           {t('live.editing', { name: editing.username })}
         </span>
       )}

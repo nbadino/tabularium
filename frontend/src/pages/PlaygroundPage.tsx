@@ -166,7 +166,7 @@ export default function PlaygroundPage() {
     <div className="p-3">
       <PageHeader title={t('playground.title')} />
       <div className="mb-3 flex flex-wrap items-center gap-3 border border-[color:var(--color-rule)] p-3">
-        <p className="max-w-[85ch] text-[13px] text-[color:var(--color-ink-2)]">
+        <p className="max-w-[85ch] text-sm text-[color:var(--color-ink-2)]">
           {t('workflow.tryHint')}
         </p>
         <Link
@@ -192,7 +192,7 @@ export default function PlaygroundPage() {
       </div>
 
       {activeEngine === 'model' && !inference.enabled && (
-        <div className="mb-3 flex items-center justify-between border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px] text-[color:var(--color-ink-2)]">
+        <div className="mb-3 flex items-center justify-between border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-xs text-[color:var(--color-ink-2)]">
           <span>{t('cloud.card.inferenceDisabledNotice')}</span>
           {/* Model and destination are chosen in the same flow, from the Models page. */}
           <Link to="/models" className="btn btn-sm">
@@ -280,11 +280,11 @@ export default function PlaygroundPage() {
               {t('playground.uploadImage')}
             </button>
             {uploaded ? (
-              <span className="mono text-[12px] text-[color:var(--color-ink-2)]">
+              <span className="mono text-xs text-[color:var(--color-ink-2)]">
                 {uploaded.file.name}
               </span>
             ) : (
-              <span className="text-[12px] text-[color:var(--color-ink-2)]">
+              <span className="text-xs text-[color:var(--color-ink-2)]">
                 {t('playground.uploadHint')}
               </span>
             )}
@@ -313,7 +313,7 @@ export default function PlaygroundPage() {
               />
             </Field>
             {!inferenceReady && (
-              <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+              <p className="mt-1 text-2xs text-[color:var(--color-ink-2)]">
                 {t('recognition.activeModelUnavailableHint')}{' '}
                 <Link to="/models" className="font-semibold underline underline-offset-2">
                   {t('recognition.configureInModels')}
@@ -343,7 +343,7 @@ export default function PlaygroundPage() {
               </button>
             )}
             {result && (
-              <span className="mono ml-auto text-[11px] text-[color:var(--color-ink-3)]">
+              <span className="mono ml-auto text-2xs text-[color:var(--color-ink-3)]">
                 {result.model} · {providerLabel(result.provider, t)}
               </span>
             )}
@@ -383,7 +383,7 @@ export default function PlaygroundPage() {
                     </svg>
                   </div>
                 </div>
-                <figcaption className="mt-1.5 text-[11px] text-[color:var(--color-ink-2)]">
+                <figcaption className="mt-1.5 text-2xs text-[color:var(--color-ink-2)]">
                   {tn('playground.legend', result.items.length)}
                 </figcaption>
               </figure>
@@ -427,18 +427,18 @@ export default function PlaygroundPage() {
                       className={`block w-full px-2 py-1.5 text-left ${hovered === i ? 'bg-[color:var(--color-sig-wash)]' : ''}`}
                     >
                       <div className="flex items-center gap-2">
-                        <span className="mono w-6 shrink-0 text-[11px] text-[color:var(--color-ink-3)]">
+                        <span className="mono w-6 shrink-0 text-2xs text-[color:var(--color-ink-3)]">
                           {i + 1}
                         </span>
-                        <span className="text-[12px] font-semibold">{labelName(it.label)}</span>
+                        <span className="text-xs font-semibold">{labelName(it.label)}</span>
                         {showCoords && (
-                          <span className="mono ml-auto shrink-0 text-[11px] text-[color:var(--color-ink-3)]">
+                          <span className="mono ml-auto shrink-0 text-2xs text-[color:var(--color-ink-3)]">
                             [{it.bbox_px.join(', ')}]
                           </span>
                         )}
                       </div>
                       {it.content && (
-                        <p className="mt-1 pl-8 text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
+                        <p className="mt-1 pl-8 text-xs leading-relaxed text-[color:var(--color-ink-2)]">
                           {it.content}
                         </p>
                       )}
@@ -453,7 +453,7 @@ export default function PlaygroundPage() {
         <Module tab={t('playground.noRun')} quiet>
           <div className="flex flex-col items-start gap-2 py-4">
             <IconPlayground size={22} />
-            <p className="max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="max-w-[70ch] text-xs text-[color:var(--color-ink-2)]">
               {t('playground.noRunBody')}
             </p>
           </div>

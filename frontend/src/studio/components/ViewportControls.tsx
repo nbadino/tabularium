@@ -109,7 +109,7 @@ export default function ViewportControls({
         >
           <IconMinus size={12} />
         </button>
-        <span className="mono w-12 text-center text-[11px]">{pct}%</span>
+        <span className="mono w-12 text-center text-2xs">{pct}%</span>
         <button
           type="button"
           className="btn btn-sm"

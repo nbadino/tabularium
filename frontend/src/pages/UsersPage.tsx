@@ -184,7 +184,7 @@ export default function UsersPage() {
             {formError && (
               <p
                 role="alert"
-                className="mb-2 text-[12px] font-medium text-[color:var(--color-sig-text)]"
+                className="mb-2 text-xs font-medium text-[color:var(--color-sig-text)]"
               >
                 {formError}
               </p>
@@ -205,10 +205,10 @@ export default function UsersPage() {
               {inviteMode ? (
                 <div className="block min-w-0">
                   <span className="lbl">{t('users.inviteModeLabel')}</span>
-                  <div className="fld flex items-center text-[12px] text-[color:var(--color-ink-2)]">
+                  <div className="fld flex items-center text-xs text-[color:var(--color-ink-2)]">
                     {t('users.invitePasswordChosen')}
                   </div>
-                  <span className="mt-1 block text-[11px] text-[color:var(--color-ink-3)]">
+                  <span className="mt-1 block text-2xs text-[color:var(--color-ink-3)]">
                     {t('users.inviteModeHint')}
                   </span>
                 </div>
@@ -247,7 +247,7 @@ export default function UsersPage() {
                   }))}
                 />
               </Field>
-              <label className="mt-6 flex items-center gap-2 text-[13px]">
+              <label className="mt-6 flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   checked={active}
@@ -256,7 +256,7 @@ export default function UsersPage() {
                 />
                 {t('users.active')}
               </label>
-              <label className="mt-6 flex items-center gap-2 text-[13px]">
+              <label className="mt-6 flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   checked={inviteMode}
@@ -278,7 +278,7 @@ export default function UsersPage() {
 
       <Module tab={t('users.list')} quiet flush aux={<span>{users.length}</span>}>
         {users.length > 0 ? (
-          <DataTable caption={t('users.list')} className="w-full border-collapse text-[13px]">
+          <DataTable caption={t('users.list')} className="w-full border-collapse text-sm">
             <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-left">
               <tr>
                 <Th className="px-3 py-2">
@@ -352,7 +352,7 @@ export default function UsersPage() {
                         className="h-4 w-4 accent-[color:var(--color-sig)]"
                       />
                     </td>
-                    <td className="mono whitespace-nowrap px-3 py-2 text-[11px] text-[color:var(--color-ink-3)]">
+                    <td className="mono whitespace-nowrap px-3 py-2 text-2xs text-[color:var(--color-ink-3)]">
                       {u.created_at.slice(0, 10)}
                     </td>
                     <td className="px-3 py-2 text-right">
@@ -397,7 +397,7 @@ export default function UsersPage() {
             </tbody>
           </DataTable>
         ) : (
-          <p className="p-6 text-[13px] text-[color:var(--color-ink-2)]">
+          <p className="p-6 text-sm text-[color:var(--color-ink-2)]">
             {loading ? t('common.loading') : t('users.empty')}
           </p>
         )}
@@ -430,7 +430,7 @@ export default function UsersPage() {
           }
         >
           <div className="p-3">
-            <p className="mb-3 max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="mb-3 max-w-[60ch] text-xs text-[color:var(--color-ink-2)]">
               {t('users.resetPasswordHint')}
             </p>
             <Field label={t('auth.password')} hint={t('auth.passwordHint')}>
@@ -472,7 +472,7 @@ export default function UsersPage() {
           }
         >
           <div className="p-3">
-            <p className="text-[13px]">{t('users.deleteBody', { name: deleteTarget.username })}</p>
+            <p className="text-sm">{t('users.deleteBody', { name: deleteTarget.username })}</p>
           </div>
         </Modal>
       )}
@@ -489,7 +489,7 @@ export default function UsersPage() {
           }
         >
           <div className="p-3">
-            <p className="mb-3 max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="mb-3 max-w-[60ch] text-xs text-[color:var(--color-ink-2)]">
               {t('users.inviteLinkBody')}
             </p>
             <div className="flex items-center gap-2">
@@ -497,7 +497,7 @@ export default function UsersPage() {
                 readOnly
                 value={`${window.location.origin}${inviteLink.url}`}
                 onFocus={(e) => e.target.select()}
-                className="fld mono !text-[12px]"
+                className="fld mono !text-xs"
                 aria-label={t('users.inviteLinkLabel')}
               />
               <button

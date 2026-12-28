@@ -228,13 +228,13 @@ export default function ExportDialog({
         <div className="grid gap-x-7 gap-y-5 md:grid-cols-[minmax(0,6fr)_minmax(0,6fr)]">
           {/* Left column: format selection */}
           <fieldset className="min-w-0 space-y-4" disabled={busy}>
-            <legend className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+            <legend className="text-sm font-semibold text-[color:var(--color-ink)]">
               {t('recognition.export.format')}
             </legend>
 
             {/* Archival XML */}
             <div className="space-y-2">
-              <div className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+              <div className="text-xs font-medium text-[color:var(--color-ink-2)]">
                 {t('project.export.archivalXml')}
               </div>
               {ARCHIVAL_FORMATS.map((item) => {
@@ -258,14 +258,14 @@ export default function ExportDialog({
                     />
                     <span className="min-w-0">
                       <span className="flex items-center gap-2">
-                        <b className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+                        <b className="text-sm font-semibold text-[color:var(--color-ink)]">
                           {t(`recognition.export.${item.key}`)}
                         </b>
-                        <span className="mono rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-1.5 py-0.5 text-[11px] leading-none text-[color:var(--color-ink-2)]">
+                        <span className="mono rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-1.5 py-0.5 text-2xs leading-none text-[color:var(--color-ink-2)]">
                           .{item.ext}
                         </span>
                       </span>
-                      <span className="mt-1 block text-[12px] leading-snug text-[color:var(--color-ink-2)]">
+                      <span className="mt-1 block text-xs leading-snug text-[color:var(--color-ink-2)]">
                         {t(`recognition.export.${item.key}Hint`)}
                       </span>
                     </span>
@@ -276,7 +276,7 @@ export default function ExportDialog({
 
             {/* Standard formats */}
             <div className="space-y-1.5">
-              <div className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+              <div className="text-xs font-medium text-[color:var(--color-ink-2)]">
                 {t('project.export.standardFormats')}
               </div>
               <div className="divide-y divide-[color:var(--color-rule)] overflow-hidden rounded-[var(--radius-md)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)]">
@@ -291,7 +291,7 @@ export default function ExportDialog({
                           : 'hover:bg-[color:var(--color-fill)]'
                       }`}
                     >
-                      <span className="flex items-center gap-2.5 text-[13px] text-[color:var(--color-ink)]">
+                      <span className="flex items-center gap-2.5 text-sm text-[color:var(--color-ink)]">
                         <input
                           type="radio"
                           name="project-export-format"
@@ -303,7 +303,7 @@ export default function ExportDialog({
                           {t(`recognition.export.${item.key}`)}
                         </span>
                       </span>
-                      <span className="mono rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] leading-none text-[color:var(--color-ink-2)]">
+                      <span className="mono rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-2xs leading-none text-[color:var(--color-ink-2)]">
                         .{item.ext}
                       </span>
                     </label>
@@ -319,7 +319,7 @@ export default function ExportDialog({
               {/* Pages scope */}
               <div className="space-y-2.5">
                 <label className="block">
-                  <span className="mb-1.5 block text-[13px] font-semibold text-[color:var(--color-ink)]">
+                  <span className="mb-1.5 block text-sm font-semibold text-[color:var(--color-ink)]">
                     {t('recognition.export.pages')}
                   </span>
                   <Select
@@ -352,7 +352,7 @@ export default function ExportDialog({
                   />
                 </label>
 
-                <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[color:var(--color-ink)]">
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-[color:var(--color-ink)]">
                   <input
                     type="checkbox"
                     checked={approvedOnly}
@@ -390,10 +390,10 @@ export default function ExportDialog({
               {/* Archival package options (PAGE/ALTO ZIP only) */}
               {isZip && (
                 <div className="space-y-2 border-t border-[color:var(--color-rule)] pt-4">
-                  <div className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+                  <div className="text-sm font-semibold text-[color:var(--color-ink)]">
                     {t('project.export.archivalPackage')}
                   </div>
-                  <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[color:var(--color-ink)]">
+                  <label className="flex cursor-pointer items-center gap-2 text-sm text-[color:var(--color-ink)]">
                     <input
                       type="checkbox"
                       checked={includeMets}
@@ -402,12 +402,12 @@ export default function ExportDialog({
                     />
                     <span>
                       {t('project.export.includeMets')}{' '}
-                      <span className="mono text-[12px] text-[color:var(--color-ink-2)]">
+                      <span className="mono text-xs text-[color:var(--color-ink-2)]">
                         (METS.xml)
                       </span>
                     </span>
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[color:var(--color-ink)]">
+                  <label className="flex cursor-pointer items-center gap-2 text-sm text-[color:var(--color-ink)]">
                     <input
                       type="checkbox"
                       checked={includeImages}
@@ -437,7 +437,7 @@ export default function ExportDialog({
             <div className="space-y-2 border-t border-[color:var(--color-rule)] pt-3">
               <button
                 type="button"
-                className="btn btn-primary w-full justify-center py-2 text-[13px]"
+                className="btn btn-primary w-full justify-center py-2 text-sm"
                 disabled={busy || (pageSelectionMode === 'custom' && activeCount === 0)}
                 aria-busy={busy}
                 onClick={() => void download()}
@@ -449,7 +449,7 @@ export default function ExportDialog({
                   : t('recognition.export.download', { ext })}
               </button>
               <p
-                className="text-center text-[12px] tabular-nums text-[color:var(--color-ink-2)]"
+                className="text-center text-xs tabular-nums text-[color:var(--color-ink-2)]"
                 aria-live="polite"
               >
                 {summaryText}

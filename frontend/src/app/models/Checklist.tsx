@@ -39,7 +39,7 @@ export function ChecklistItem({
       aria-current={state === 'active' ? 'step' : undefined}
     >
       <span
-        className={`flex h-7 w-7 items-center justify-center text-[13px] font-bold ${
+        className={`flex h-7 w-7 items-center justify-center text-sm font-bold ${
           state === 'done'
             ? 'text-[color:var(--color-ok)]'
             : state === 'active'
@@ -64,7 +64,7 @@ export function ChecklistItem({
         </div>
         {children && (
           <div
-            className={`mt-1 text-[12px] ${state === 'waiting' ? 'text-[color:var(--color-ink-3)]' : 'text-[color:var(--color-ink-2)]'}`}
+            className={`mt-1 text-xs ${state === 'waiting' ? 'text-[color:var(--color-ink-3)]' : 'text-[color:var(--color-ink-2)]'}`}
           >
             {children}
           </div>

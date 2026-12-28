@@ -81,7 +81,7 @@ export default function SetPasswordPage() {
           />
         </Field>
         {error && (
-          <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
+          <p role="alert" className="text-xs text-[color:var(--color-sig-text)]">
             {error}
           </p>
         )}
@@ -90,7 +90,7 @@ export default function SetPasswordPage() {
         </button>
       </form>
       {user && (
-        <p className="mt-3 text-[11px] text-[color:var(--color-ink-3)]">
+        <p className="mt-3 text-2xs text-[color:var(--color-ink-3)]">
           {t('account.setFor', { name: user.username })}
         </p>
       )}

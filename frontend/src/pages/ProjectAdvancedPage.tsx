@@ -330,13 +330,13 @@ export default function ProjectAdvancedPage() {
               {t('project.generateSample')}
             </button>
             {pages.length < 30 && (
-              <span className="text-[12px] text-[color:var(--color-ink-3)]">
+              <span className="text-xs text-[color:var(--color-ink-3)]">
                 {t('project.pilotMinPages', { count: pages.length })}
               </span>
             )}
             {pilot && (
               <>
-                <span className="mono text-[12px]">
+                <span className="mono text-xs">
                   {tn('project.pilotSelected', pilot.pages.length)}
                 </span>
                 <button
@@ -351,7 +351,7 @@ export default function ProjectAdvancedPage() {
             )}
           </div>
           {pilot && (
-            <p className="mono mt-2 truncate text-[11px] text-[color:var(--color-ink-3)]">
+            <p className="mono mt-2 truncate text-2xs text-[color:var(--color-ink-3)]">
               {pilot.pages
                 .slice(0, 5)
                 .map((p) => p.rel_path)

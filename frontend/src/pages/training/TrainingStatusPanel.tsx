@@ -163,7 +163,7 @@ export default function TrainingStatusPanel({
         tab={t(hideRunSelector ? 'training.postRun' : 'training.stateTab')}
         aux={
           !hideRunSelector &&
-          status?.run?.run_id && <span className="mono text-[11px]">{status.run.run_id}</span>
+          status?.run?.run_id && <span className="mono text-2xs">{status.run.run_id}</span>
         }
       >
         {!hideRunSelector && runs.length > 0 && (
@@ -193,7 +193,7 @@ export default function TrainingStatusPanel({
               )}
             </div>
             {selected && selected.adapter_id && (
-              <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+              <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
                 {t('training.runHistoryHint', {
                   adapter: selected.adapter_id,
                   state: runStateLabel(selected.state),
@@ -209,15 +209,13 @@ export default function TrainingStatusPanel({
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={RUN_STATE_TONE[state] ?? 'neutral'}>{runStateLabel(state)}</Badge>
               {status?.run?.exit_code != null && state === 'failed' && (
-                <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                <span className="mono text-2xs text-[color:var(--color-ink-2)]">
                   exit {status.run.exit_code}
                 </span>
               )}
             </div>
             {note && (
-              <p className="mt-1.5 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
-                {note}
-              </p>
+              <p className="mt-1.5 max-w-[80ch] text-xs text-[color:var(--color-ink-2)]">{note}</p>
             )}
           </>
         )}
@@ -225,15 +223,15 @@ export default function TrainingStatusPanel({
         {state === 'finished' && (
           <div className="space-y-4">
             <details>
-              <summary className="w-fit cursor-pointer text-[12px] text-[color:var(--color-ink-2)]">
+              <summary className="w-fit cursor-pointer text-xs text-[color:var(--color-ink-2)]">
                 {t('training.weightsLocal')}
               </summary>
               {checkpoint ? (
                 <>
-                  <p className="mono mt-1 break-all text-[11px]" title={checkpoint.path}>
+                  <p className="mono mt-1 break-all text-2xs" title={checkpoint.path}>
                     {checkpoint.path}
                   </p>
-                  <p className="text-[11px] text-[color:var(--color-ink-3)]">
+                  <p className="text-2xs text-[color:var(--color-ink-3)]">
                     {t('training.weightsSize', { size: formatBytes(checkpoint.bytes) })}
                     {checkpoint.merged_path
                       ? ` · ${t('training.mergedSize', { size: formatBytes(checkpoint.merged_bytes) })}`
@@ -241,7 +239,7 @@ export default function TrainingStatusPanel({
                   </p>
                 </>
               ) : (
-                <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="text-xs text-[color:var(--color-ink-2)]">
                   {t('training.noCheckpoint')}
                 </p>
               )}
@@ -258,7 +256,7 @@ export default function TrainingStatusPanel({
                 ).map(([key, label]) => {
                   const metrics = checkpoint[key]?.metrics
                   return (
-                    <p key={key} className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+                    <p key={key} className="mt-1 text-xs text-[color:var(--color-ink-2)]">
                       {t(label)}:{' '}
                       {metrics
                         ? Object.entries(metrics)
@@ -297,7 +295,7 @@ export default function TrainingStatusPanel({
                       </Link>
                     </div>
                     {!status?.run?.comparison_job && !status?.run?.evaluation?.comparison && (
-                      <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                      <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
                         {t('training.serveThenEvaluate')}
                       </p>
                     )}
@@ -312,7 +310,7 @@ export default function TrainingStatusPanel({
                   </WarnNotice>
                 ) : prepareError && !plan ? null : (
                   <>
-                    <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                    <p className="text-xs text-[color:var(--color-ink-2)]">
                       {plan?.mode === 'remote'
                         ? t('training.prepareRemote')
                         : plan?.mode === 'local'
@@ -337,7 +335,7 @@ export default function TrainingStatusPanel({
                     {plan?.local_toolchain &&
                       !plan.local_toolchain.available &&
                       plan.mode === 'local' && (
-                        <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                        <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
                           {plan.local_toolchain.hint}
                         </p>
                       )}
@@ -346,7 +344,7 @@ export default function TrainingStatusPanel({
                 {prepareError && <Notice tone="warn">{prepareError}</Notice>}
                 {job?.state === 'failed' && (
                   <WarnNotice title={t('training.prepareFailed')}>
-                    {job.error && <p className="mono break-words text-[12px]">{job.error}</p>}
+                    {job.error && <p className="mono break-words text-xs">{job.error}</p>}
                   </WarnNotice>
                 )}
                 {(jobRunning || job?.state === 'failed') && prepare?.log_tail && (
@@ -377,16 +375,14 @@ export default function TrainingStatusPanel({
         )}
 
         {state === '—' && (
-          <p className="mt-1.5 text-[12px] text-[color:var(--color-ink-2)]">
-            {t('training.noRun')}
-          </p>
+          <p className="mt-1.5 text-xs text-[color:var(--color-ink-2)]">{t('training.noRun')}</p>
         )}
         {canCleanup && !jobRunning && (
           <div className="mt-3 border-t border-[color:var(--color-rule)] pt-2">
             <button type="button" className="btn btn-sm" onClick={onCleanup}>
               {cleanupArmed ? t('training.confirmCleanupRemote') : t('training.cleanupRemote')}
             </button>
-            <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+            <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
               {t(
                 status?.run?.checkpoint ? 'training.cleanupRemoteNote' : 'training.cleanupOnlyCopy',
               )}
@@ -407,19 +403,19 @@ export default function TrainingStatusPanel({
         </WarnNotice>
       ) : (
         <Module tab={t('training.gpuTab')} quiet flush>
-          <DataTable caption={t('training.gpuTab')} className="w-full border-collapse text-[12px]">
+          <DataTable caption={t('training.gpuTab')} className="w-full border-collapse text-xs">
             <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
               <tr>
-                <Th className="px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                <Th className="px-2 py-1 text-left text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                   {t('training.dev')}
                 </Th>
-                <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                <Th className="px-2 py-1 text-right text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                   {t('training.mem')}
                 </Th>
-                <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                <Th className="px-2 py-1 text-right text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                   {t('training.usage')}
                 </Th>
-                <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                <Th className="px-2 py-1 text-right text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                   {t('training.temp')}
                 </Th>
               </tr>
@@ -428,9 +424,7 @@ export default function TrainingStatusPanel({
               {gpuList.map((g) => (
                 <tr key={g.index}>
                   <td className="px-2 py-1">
-                    <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
-                      {g.index}
-                    </span>{' '}
+                    <span className="mono text-2xs text-[color:var(--color-ink-3)]">{g.index}</span>{' '}
                     {g.name}
                   </td>
                   <td className="mono px-2 py-1 text-right">

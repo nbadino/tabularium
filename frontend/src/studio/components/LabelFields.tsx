@@ -150,7 +150,7 @@ export default function LabelFields({
         />
       </Field>
       {draftErr === 'duplicate' && (
-        <p className="m-0 text-[11px] text-[color:var(--color-sig-text)]">
+        <p className="m-0 text-2xs text-[color:var(--color-sig-text)]">
           {t(LABEL_ERR_KEY.duplicate)}
         </p>
       )}

@@ -129,14 +129,14 @@ export default function SetupPage() {
           />
         </Field>
         {error && (
-          <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
+          <p role="alert" className="text-xs text-[color:var(--color-sig-text)]">
             {error}
           </p>
         )}
         <button type="submit" disabled={busy} className="btn btn-primary w-full justify-center">
           {busy ? t('auth.busy') : t('auth.setupSubmit')}
         </button>
-        <p className="text-[11px] text-[color:var(--color-ink-3)]">{t('auth.setupKeepPassword')}</p>
+        <p className="text-2xs text-[color:var(--color-ink-3)]">{t('auth.setupKeepPassword')}</p>
       </form>
     </AuthShell>
   )

@@ -114,7 +114,7 @@ function RunSummary({
     >
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <strong className="text-[16px]">{runTitle(run, nameOf)}</strong>
-        <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+        <span className="mono text-2xs text-[color:var(--color-ink-3)]">
           {providerKey ? t(providerKey) : provider} · #{run.id}
         </span>
       </div>
@@ -123,7 +123,7 @@ function RunSummary({
           value={pct}
           label={t('recognition.progress', { done: run.completed_pages, total: run.total_pages })}
         />
-        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[color:var(--color-ink-2)]">
+        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[color:var(--color-ink-2)]">
           <span>
             {t('recognition.progress', { done: run.completed_pages, total: run.total_pages })}
           </span>
@@ -663,14 +663,14 @@ export default function RecognizePage() {
             ) : pages.length === 0 ? (
               <div className="flex flex-col items-start gap-2 p-6">
                 <IconArchive size={22} />
-                <p className="text-[13px] font-semibold">
+                <p className="text-sm font-semibold">
                   {projects.length === 0
                     ? t('recognition.emptyNoArchive')
                     : projectId === ''
                       ? t('recognition.emptyChooseProject')
                       : t('recognition.emptyPages')}
                 </p>
-                <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="max-w-[60ch] text-xs text-[color:var(--color-ink-2)]">
                   {projects.length === 0
                     ? t('recognition.emptyNoArchiveBody')
                     : projectId === ''
@@ -688,7 +688,7 @@ export default function RecognizePage() {
                 ) : null}
               </div>
             ) : visiblePages.length === 0 ? (
-              <div className="p-6 text-[12px] text-[color:var(--color-ink-2)]">
+              <div className="p-6 text-xs text-[color:var(--color-ink-2)]">
                 {t('recognition.noFilteredPages')}
               </div>
             ) : (
@@ -721,7 +721,7 @@ export default function RecognizePage() {
                               onChange={() => toggle(page.id)}
                             />
                             <span
-                              className="mono min-w-0 flex-1 truncate text-[11px]"
+                              className="mono min-w-0 flex-1 truncate text-2xs"
                               title={pageLabel(page)}
                             >
                               {pageShortLabel(page)}
@@ -776,7 +776,7 @@ export default function RecognizePage() {
               className="flex flex-col gap-3"
               listClassName="grid grid-cols-2 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-1"
               tabClassName={(_item, selected) =>
-                `h-8 rounded-[3px] text-[12px] transition-colors ${
+                `h-8 rounded-[3px] text-xs transition-colors ${
                   selected
                     ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] font-semibold text-[color:var(--color-ink)]'
                     : 'font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
@@ -821,7 +821,7 @@ export default function RecognizePage() {
                           ]}
                         />
                       </Field>
-                      <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+                      <p className="mt-1 text-2xs text-[color:var(--color-ink-2)]">
                         {t(
                           savedModelId != null
                             ? 'recognition.savedModelHint'
@@ -831,7 +831,7 @@ export default function RecognizePage() {
                         )}
                       </p>
                       {savedModelId == null && (!inference.enabled || !modelAvailable) && (
-                        <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+                        <p className="mt-1 text-2xs text-[color:var(--color-ink-2)]">
                           {t('recognition.activeModelUnavailableHint')}{' '}
                           <Link
                             to={modelsUrl}
@@ -891,14 +891,14 @@ export default function RecognizePage() {
                       <div className="mt-3 border-y border-[color:var(--color-rule)] py-2">
                         <div className="flex items-center justify-between gap-3">
                           <div className="min-w-0">
-                            <div className="text-[13px] font-semibold">
+                            <div className="text-sm font-semibold">
                               {savedModel
                                 ? savedModel.name
                                 : engine === 'model'
                                   ? (nameOf(inference.adapterId) ?? (inference.model || '—'))
                                   : t('recognition.localOcr')}
                             </div>
-                            <div className="mono truncate text-[11px] text-[color:var(--color-ink-3)]">
+                            <div className="mono truncate text-2xs text-[color:var(--color-ink-3)]">
                               {savedModel
                                 ? `${savedModel.served_model_name} · ${t('recognition.savedModelWhere')}`
                                 : engine === 'model'
@@ -931,7 +931,7 @@ export default function RecognizePage() {
                         {engine === 'model' && (
                           <Link
                             to={modelsUrl}
-                            className="mt-2 inline-block text-[11px] font-semibold no-underline"
+                            className="mt-2 inline-block text-2xs font-semibold no-underline"
                           >
                             {inference.enabled
                               ? t('recognition.changeModel')
@@ -940,7 +940,7 @@ export default function RecognizePage() {
                         )}
                       </div>
                       {documentCapable && (
-                        <label className="mt-3 flex items-start gap-2 text-[12px]">
+                        <label className="mt-3 flex items-start gap-2 text-xs">
                           <input
                             type="checkbox"
                             checked={asDocument}
@@ -948,14 +948,14 @@ export default function RecognizePage() {
                           />
                           <span>
                             <b className="font-semibold">{t('recognition.asDocument')}</b>
-                            <span className="mt-0.5 block text-[11px] text-[color:var(--color-ink-3)]">
+                            <span className="mt-0.5 block text-2xs text-[color:var(--color-ink-3)]">
                               {t('recognition.asDocumentHint')}
                             </span>
                           </span>
                         </label>
                       )}
                       {engine === 'model' && canManageInference && (
-                        <label className="mt-3 flex items-start gap-2 text-[12px]">
+                        <label className="mt-3 flex items-start gap-2 text-xs">
                           <input
                             type="checkbox"
                             checked={disableAfter}
@@ -963,7 +963,7 @@ export default function RecognizePage() {
                           />
                           <span>
                             <b className="font-semibold">{t('recognition.stopAfter')}</b>
-                            <span className="mt-0.5 block text-[11px] text-[color:var(--color-ink-3)]">
+                            <span className="mt-0.5 block text-2xs text-[color:var(--color-ink-3)]">
                               {t('recognition.stopAfterHint')}
                             </span>
                           </span>
@@ -1007,7 +1007,7 @@ export default function RecognizePage() {
 
           <Collapsible tab={t('recognition.recent')} quiet flush>
             {runs.length === 0 ? (
-              <p className="p-3 text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="p-3 text-xs text-[color:var(--color-ink-2)]">
                 {t('recognition.noRuns')}
               </p>
             ) : (
@@ -1016,9 +1016,9 @@ export default function RecognizePage() {
                   <li key={run.id}>
                     <Link
                       to={projectPath(run.project_id, `recognitions/${run.id}`)}
-                      className="flex items-center gap-2 p-2 text-[12px] no-underline hover:bg-[color:var(--color-fill)]"
+                      className="flex items-center gap-2 p-2 text-xs no-underline hover:bg-[color:var(--color-fill)]"
                     >
-                      <span className="mono text-[11px]">#{run.id}</span>
+                      <span className="mono text-2xs">#{run.id}</span>
                       <span className="min-w-0 flex-1 truncate">{runTitle(run, nameOf)}</span>
                       <Badge tone={runTone(run)}>{runLabel(run, t)}</Badge>
                     </Link>
@@ -1070,7 +1070,7 @@ export default function RecognizePage() {
                 </div>
               }
             >
-              <div className="space-y-2 p-3 text-[13px]">
+              <div className="space-y-2 p-3 text-sm">
                 {askReplace.drafts > 0 && (
                   <p>
                     {t('recognition.replace.body', {
@@ -1095,16 +1095,16 @@ export default function RecognizePage() {
                   </p>
                 ) : null}
                 {askReplace.drafts > 0 && (
-                  <p className="text-[12px] text-[color:var(--color-warn)]">
+                  <p className="text-xs text-[color:var(--color-warn)]">
                     {t('recognition.replace.warning')}
                   </p>
                 )}
                 {hasProtected && (
-                  <p className="border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] p-2 text-[12px] text-[color:var(--color-warn)]">
+                  <p className="border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] p-2 text-xs text-[color:var(--color-warn)]">
                     {t('recognition.replace.replaceAllWarning')}
                   </p>
                 )}
-                <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="text-xs text-[color:var(--color-ink-2)]">
                   {t('recognition.replace.mergeHint')}
                 </p>
               </div>

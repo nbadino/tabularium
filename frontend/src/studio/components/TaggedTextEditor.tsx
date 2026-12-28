@@ -226,7 +226,7 @@ export default function TaggedTextEditor({
                       )
                     }
                   }}
-                  className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  className={`rounded border px-2 py-0.5 text-2xs font-medium transition-colors ${
                     active
                       ? 'border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig)]'
                       : 'border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
@@ -240,7 +240,7 @@ export default function TaggedTextEditor({
           <div className="flex items-end gap-2">
             {attrLabel ? (
               <label className="min-w-0 flex-1">
-                <span className="mb-0.5 block text-[11px] font-medium text-[color:var(--color-ink-2)]">
+                <span className="mb-0.5 block text-2xs font-medium text-[color:var(--color-ink-2)]">
                   {attrLabel}
                 </span>
                 <input
@@ -254,13 +254,13 @@ export default function TaggedTextEditor({
                     }
                   }}
                   placeholder={t('tags.attrPlaceholder')}
-                  className="fld !py-1 text-[12px]"
+                  className="fld !py-1 text-xs"
                 />
               </label>
             ) : (
               <span
                 dir={dir}
-                className="min-w-0 flex-1 truncate font-mono text-[11px] text-[color:var(--color-ink-2)]"
+                className="min-w-0 flex-1 truncate font-mono text-2xs text-[color:var(--color-ink-2)]"
               >
                 “{value.slice(selection!.start, selection!.end)}”
               </span>
@@ -300,7 +300,7 @@ export default function TaggedTextEditor({
             ...(dir === 'auto' ? { unicodeBidi: 'plaintext' } : {}),
             ...(fontSize ? { fontSize: `${fontSize}px` } : {}),
           }}
-          className="pointer-events-none absolute inset-0 overflow-y-scroll whitespace-pre-wrap break-words px-2 py-1.5 text-start font-mono text-[12px] leading-relaxed text-transparent [&::-webkit-scrollbar]:bg-transparent"
+          className="pointer-events-none absolute inset-0 overflow-y-scroll whitespace-pre-wrap break-words px-2 py-1.5 text-start font-mono text-xs leading-relaxed text-transparent [&::-webkit-scrollbar]:bg-transparent"
         >
           {segments.map((seg) => {
             const topTag = seg.tags[0]
@@ -339,7 +339,7 @@ export default function TaggedTextEditor({
           placeholder={placeholder}
           aria-label={ariaLabel}
           style={fontSize ? { fontSize: `${fontSize}px` } : undefined}
-          className="relative z-10 block w-full resize-y overflow-y-scroll bg-transparent px-2 py-1.5 text-start font-mono text-[12px] leading-relaxed text-[color:var(--color-ink)] caret-[color:var(--color-ink)] outline-none placeholder:text-[color:var(--color-ink-3)]"
+          className="relative z-10 block w-full resize-y overflow-y-scroll bg-transparent px-2 py-1.5 text-start font-mono text-xs leading-relaxed text-[color:var(--color-ink)] caret-[color:var(--color-ink)] outline-none placeholder:text-[color:var(--color-ink-3)]"
         />
       </div>
 
@@ -352,7 +352,7 @@ export default function TaggedTextEditor({
             return (
               <span
                 key={tag.id}
-                className={`inline-flex max-w-full items-center gap-0.5 rounded border pl-1.5 pr-0.5 text-[11px] ${TAG_CHIP_CLASS[tag.tag_type]}`}
+                className={`inline-flex max-w-full items-center gap-0.5 rounded border pl-1.5 pr-0.5 text-2xs ${TAG_CHIP_CLASS[tag.tag_type]}`}
               >
                 <button
                   type="button"

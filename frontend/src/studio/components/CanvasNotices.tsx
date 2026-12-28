@@ -27,7 +27,7 @@ export function SaveState({
   const { t } = useI18n()
   return (
     <div
-      className="pointer-events-auto absolute right-3 top-3 z-10 flex items-center gap-1.5 rounded-full border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2.5 py-0.5 text-[11px] empty:hidden"
+      className="pointer-events-auto absolute right-3 top-3 z-10 flex items-center gap-1.5 rounded-full border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2.5 py-0.5 text-2xs empty:hidden"
       aria-live="polite"
     >
       {state === 'saving' && (
@@ -76,7 +76,7 @@ export function RemoteChange({
   return (
     <div
       role="status"
-      className="pointer-events-auto absolute right-3 top-12 z-10 flex items-center gap-2 rounded-full border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2.5 py-0.5 text-[11px] text-[color:var(--color-warn)]"
+      className="pointer-events-auto absolute right-3 top-12 z-10 flex items-center gap-2 rounded-full border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2.5 py-0.5 text-2xs text-[color:var(--color-warn)]"
     >
       <span>{t('live.remoteChanged', { name })}</span>
       <button type="button" onClick={onLoad} className="btn btn-sm">

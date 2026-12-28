@@ -109,21 +109,19 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
   return (
     <ProviderSection tab={t('cloud.control.tabRunpod')}>
       <div className="space-y-3">
-        <p className="text-[12px] text-[color:var(--color-ink-2)]">
-          {t('cloud.control.runpodBody')}
-        </p>
+        <p className="text-xs text-[color:var(--color-ink-2)]">{t('cloud.control.runpodBody')}</p>
 
-        <div className="border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet-dim)] p-2 text-[12px]">
+        <div className="border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet-dim)] p-2 text-xs">
           <span className="lbl">{t('cloud.control.modelLabel')}</span>
           <div className="mt-1 font-semibold">{modelLabel}</div>
-          <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+          <p className="mt-1 text-2xs text-[color:var(--color-ink-2)]">
             {t('cloud.control.guidedModelHint')}
           </p>
         </div>
 
         {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
         {notice && (
-          <div className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]">
+          <div className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-xs">
             {notice}
           </div>
         )}
@@ -165,10 +163,10 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
         )}
 
         <details>
-          <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
+          <summary className="cursor-pointer text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
             {t('cloud.control.runpodSetupTitle')}
           </summary>
-          <div className="mt-2 space-y-2 text-[12px] text-[color:var(--color-ink-2)]">
+          <div className="mt-2 space-y-2 text-xs text-[color:var(--color-ink-2)]">
             <p>{t('cloud.control.runpodSetupBody')}</p>
             <CommandBox command={SETUP_COMMAND} />
           </div>

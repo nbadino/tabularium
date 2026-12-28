@@ -33,7 +33,7 @@ export function DataTable({
       <caption
         className={
           captionVisible
-            ? 'mb-1 text-left text-[12px] font-semibold text-[color:var(--color-ink-2)]'
+            ? 'mb-1 text-left text-xs font-semibold text-[color:var(--color-ink-2)]'
             : 'sr-only'
         }
       >

@@ -199,16 +199,16 @@ export function ErrorNotice({
         )}
       </div>
       <div className="mod-body">
-        <p className="text-[13px] text-[color:var(--color-ink)]">{e.messaggio}</p>
-        <p className="mt-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+        <p className="text-sm text-[color:var(--color-ink)]">{e.messaggio}</p>
+        <p className="mt-1.5 text-xs text-[color:var(--color-ink-2)]">
           <b className="font-semibold text-[color:var(--color-ink)]">{t('errors.whatToDo')}</b>
           {e.suggerimento}
         </p>
         <details className="mt-2">
-          <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
+          <summary className="cursor-pointer text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
             {t('errors.technicalDetail')}
           </summary>
-          <pre className="mono mt-1.5 max-h-32 overflow-auto rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-[11px] leading-relaxed whitespace-pre-wrap">
+          <pre className="mono mt-1.5 max-h-32 overflow-auto rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-2xs leading-relaxed whitespace-pre-wrap">
             {e.dettaglio}
           </pre>
         </details>
@@ -237,7 +237,7 @@ export function WarnNotice({
           {title}
         </span>
       </div>
-      <div className="mod-body text-[12px] text-[color:var(--color-ink-2)]">{children}</div>
+      <div className="mod-body text-xs text-[color:var(--color-ink-2)]">{children}</div>
     </div>
   )
 }
@@ -449,7 +449,7 @@ export function Menu({
         <IconChevron size={11} />
       </summary>
       <div
-        className={`float-layer absolute top-full z-30 mt-1 flex w-max min-w-44 max-w-[calc(100vw-1.5rem)] flex-col gap-px p-1 text-[12px] ${align === 'right' ? 'right-0' : 'left-0'}`}
+        className={`float-layer absolute top-full z-30 mt-1 flex w-max min-w-44 max-w-[calc(100vw-1.5rem)] flex-col gap-px p-1 text-xs ${align === 'right' ? 'right-0' : 'left-0'}`}
         onClick={(e) => {
           // A chosen button closes the menu; fields (select, radio) do not.
           if ((e.target as HTMLElement).closest('button, a')) close()
@@ -606,8 +606,8 @@ export function Select({
       style={expanded ? popoverStyle : undefined}
       className={
         expanded
-          ? 'float-layer fixed z-[60] flex max-h-80 w-max flex-col gap-0.5 overflow-y-auto p-1 text-[12px]'
-          : 'float-layer absolute top-full left-0 z-30 mt-1 flex max-h-80 w-max min-w-full flex-col gap-0.5 overflow-y-auto p-1 text-[12px]'
+          ? 'float-layer fixed z-[60] flex max-h-80 w-max flex-col gap-0.5 overflow-y-auto p-1 text-xs'
+          : 'float-layer absolute top-full left-0 z-30 mt-1 flex max-h-80 w-max min-w-full flex-col gap-0.5 overflow-y-auto p-1 text-xs'
       }
       onKeyDown={(e) => {
         const btns = optionButtons()
@@ -772,7 +772,7 @@ export function Notice({ tone = 'neutral', children }: { tone?: StatusTone; chil
   return (
     <p
       role="status"
-      className={`mt-3 rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2.5 py-1.5 text-[12px] ${NOTICE_TONE[tone]}`}
+      className={`mt-3 rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2.5 py-1.5 text-xs ${NOTICE_TONE[tone]}`}
     >
       {children}
     </p>
@@ -881,7 +881,7 @@ export function AccessibleChart({
   return (
     <div className={className}>
       {legend.length > 0 && (
-        <ul className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[color:var(--color-ink-2)]">
+        <ul className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-[color:var(--color-ink-2)]">
           {legend.map((item) => {
             const dash =
               item.strokeStyle === 'dashed'
@@ -920,16 +920,16 @@ export function AccessibleChart({
       <div role="img" aria-label={label} aria-describedby={summaryId} className={chartClassName}>
         {children}
       </div>
-      <p id={summaryId} className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+      <p id={summaryId} className="mt-1 text-2xs text-[color:var(--color-ink-2)]">
         {summary}
       </p>
       {columns.length > 0 && rows.length > 0 && (
         <details className="mt-1.5">
-          <summary className="w-fit cursor-pointer text-[11px] font-medium text-[color:var(--color-ink-2)]">
+          <summary className="w-fit cursor-pointer text-2xs font-medium text-[color:var(--color-ink-2)]">
             {tableLabel ?? t('common.chartDataTable')}
           </summary>
           <div className="mt-1.5 max-h-48 overflow-auto border border-[color:var(--color-rule)]">
-            <table className="w-full border-collapse text-left text-[11px]">
+            <table className="w-full border-collapse text-left text-2xs">
               <thead>
                 <tr className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-[color:var(--color-ink-2)]">
                   {columns.map((col) => (
@@ -1095,7 +1095,7 @@ export function StepList({
             <div className="flex min-w-0 items-center gap-1.5" title={step.title ?? step.label}>
               <StepIcon status={step.status} />
               <span
-                className={`truncate text-[11px] ${
+                className={`truncate text-2xs ${
                   step.status === 'failed'
                     ? 'font-semibold text-[color:var(--color-sig-text)]'
                     : isCurrent
@@ -1225,7 +1225,7 @@ export function InfoTip({
             id={tipId}
             role="tooltip"
             style={style}
-            className="float-layer fixed z-[70] rounded-md border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-2.5 py-1.5 text-left text-[11px] font-normal normal-case leading-snug text-[color:var(--color-ink)] shadow-sm"
+            className="float-layer fixed z-[70] rounded-md border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-2.5 py-1.5 text-left text-2xs font-normal normal-case leading-snug text-[color:var(--color-ink)] shadow-sm"
           >
             {tip}
           </span>,
@@ -1245,7 +1245,7 @@ export function InfoTip({
 export function Loading({ label }: { label: string }) {
   return (
     <span className="inline-flex flex-col gap-1">
-      <span className="text-[12px] text-[color:var(--color-ink-2)]">{label}</span>
+      <span className="text-xs text-[color:var(--color-ink-2)]">{label}</span>
       <span role="status" aria-label={label} className="load-rail">
         <i />
       </span>
@@ -1641,7 +1641,7 @@ export function Modal({
           </h2>
           <div className="mod-head-aux">
             {keyboardExitHint && (
-              <span id={exitHintId} className="text-[11px] text-[color:var(--color-ink-3)]">
+              <span id={exitHintId} className="text-2xs text-[color:var(--color-ink-3)]">
                 {keyboardExitHint}
               </span>
             )}
@@ -1945,7 +1945,7 @@ export function Tabs<T extends string>({
         const panelId = `${baseId}-panel-${index}`
         const resolvedTabClass =
           tabClassName === undefined
-            ? `-mb-px border-b-2 px-3 py-1.5 text-[12px] font-semibold ${
+            ? `-mb-px border-b-2 px-3 py-1.5 text-xs font-semibold ${
                 selected
                   ? 'border-[color:var(--color-sig)] text-[color:var(--color-ink)]'
                   : 'border-transparent text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
@@ -2319,13 +2319,13 @@ export function Field({
         <span
           id={errorId}
           role="alert"
-          className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]"
+          className="mt-1 block text-2xs text-[color:var(--color-sig-text)]"
         >
           {error}
         </span>
       ) : (
         hint && (
-          <span id={hintId} className="mt-1 block text-[11px] text-[color:var(--color-ink-3)]">
+          <span id={hintId} className="mt-1 block text-2xs text-[color:var(--color-ink-3)]">
             {hint}
           </span>
         )
@@ -2361,13 +2361,13 @@ export function FieldGroup({
         <span
           id={errorId}
           role="alert"
-          className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]"
+          className="mt-1 block text-2xs text-[color:var(--color-sig-text)]"
         >
           {error}
         </span>
       ) : (
         hint && (
-          <span id={hintId} className="mt-1 block text-[11px] text-[color:var(--color-ink-3)]">
+          <span id={hintId} className="mt-1 block text-2xs text-[color:var(--color-ink-3)]">
             {hint}
           </span>
         )

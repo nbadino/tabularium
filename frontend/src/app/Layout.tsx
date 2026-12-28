@@ -86,8 +86,8 @@ function AccountMenu() {
         {user && roleKey && (
           <>
             <div className="px-2 pt-1 pb-1.5">
-              <div className="max-w-[24ch] truncate text-[13px] font-semibold">{user.username}</div>
-              <div className="text-[11px] text-[color:var(--color-ink-3)]">{t(roleKey)}</div>
+              <div className="max-w-[24ch] truncate text-sm font-semibold">{user.username}</div>
+              <div className="text-2xs text-[color:var(--color-ink-3)]">{t(roleKey)}</div>
             </div>
             <hr className="menu-sep" />
           </>
@@ -191,7 +191,7 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
             className="mr-2"
             ariaLabel={t('nav.switchProject')}
             label={
-              <span className="max-w-[28ch] truncate text-[13px] font-semibold">
+              <span className="max-w-[28ch] truncate text-sm font-semibold">
                 {currentProject?.name ?? '—'}
               </span>
             }
@@ -209,7 +209,7 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
             ))}
           </Menu>
         ) : (
-          <span className="mr-2 max-w-[28ch] truncate text-[13px] font-semibold">
+          <span className="mr-2 max-w-[28ch] truncate text-sm font-semibold">
             {currentProject?.name ?? ''}
           </span>
         )}

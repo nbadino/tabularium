@@ -153,8 +153,7 @@ export interface BulkAssignControlsProps {
   labelClassName?: string
 }
 
-const DEFAULT_LABEL_CLASS =
-  'inline-flex items-center gap-1 text-[12px] text-[color:var(--color-ink-2)]'
+const DEFAULT_LABEL_CLASS = 'inline-flex items-center gap-1 text-xs text-[color:var(--color-ink-2)]'
 
 export function BulkAssignControls({
   members,
@@ -176,7 +175,7 @@ export function BulkAssignControls({
         <span>{t('work.annotator')}</span>
         <select
           aria-label={annotatorAriaLabel}
-          className="fld !w-auto !py-0.5 !text-[12px]"
+          className="fld !w-auto !py-0.5 !text-xs"
           value={assignee}
           disabled={busy}
           onChange={(e) => onAssigneeChange(e.target.value)}
@@ -193,7 +192,7 @@ export function BulkAssignControls({
         <span>{t('work.reviewer')}</span>
         <select
           aria-label={reviewerAriaLabel}
-          className="fld !w-auto !py-0.5 !text-[12px]"
+          className="fld !w-auto !py-0.5 !text-xs"
           value={reviewer}
           disabled={busy}
           onChange={(e) => onReviewerChange(e.target.value)}
@@ -231,7 +230,7 @@ export interface BulkWorkResultBannerProps {
 }
 
 const BANNER_BASE_CLASS =
-  'rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]'
+  'rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-xs'
 
 export function BulkWorkResultBanner({
   notice,

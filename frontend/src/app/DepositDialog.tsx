@@ -164,7 +164,7 @@ export default function DepositDialog({
       footer={
         <>
           {meta && !complete && (
-            <span className="mr-auto text-[12px] text-[color:var(--color-ink-2)]">
+            <span className="mr-auto text-xs text-[color:var(--color-ink-2)]">
               {t('deposit.required')}
             </span>
           )}
@@ -182,7 +182,7 @@ export default function DepositDialog({
         </>
       }
     >
-      <div className="space-y-4 p-3 text-[13px]">
+      <div className="space-y-4 p-3 text-sm">
         <p className="max-w-[75ch] text-[color:var(--color-ink-2)]">{t('deposit.intro')}</p>
         {error != null && (
           <ErrorNotice
@@ -306,7 +306,7 @@ export default function DepositDialog({
                 />
                 <span>
                   {t('deposit.drafts')}
-                  <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                  <span className="block text-xs text-[color:var(--color-ink-2)]">
                     {t('deposit.draftsHint')}
                   </span>
                 </span>
@@ -334,7 +334,7 @@ export default function DepositDialog({
                       />
                       <span className="min-w-0 [overflow-wrap:anywhere]">
                         {item.columns.join(', ')}
-                        <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                        <span className="block text-xs text-[color:var(--color-ink-2)]">
                           {t('tableSeries.summary', {
                             tables: item.tables,
                             pages: item.pages,
@@ -351,7 +351,7 @@ export default function DepositDialog({
             {columns.length > 0 && (
               <details>
                 <summary className="cursor-pointer font-semibold">{t('deposit.columns')}</summary>
-                <p className="my-1 text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="my-1 text-xs text-[color:var(--color-ink-2)]">
                   {t('deposit.columnsHint')}
                 </p>
                 <fieldset
@@ -384,7 +384,7 @@ export default function DepositDialog({
                 </fieldset>
               </details>
             )}
-            <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('deposit.noAudit')}</p>
+            <p className="text-xs text-[color:var(--color-ink-2)]">{t('deposit.noAudit')}</p>
           </>
         )}
       </div>
