@@ -23,19 +23,21 @@ from PIL import Image
 
 LEVELS = ("basic", "medium", "high")
 
+_state_lock = threading.Lock()
 _last_engine = "deskew"
 _last_diagnostics: dict = {}
-_transform_lock = threading.RLock()
 
 
 def last_engine() -> str:
     """Engine used by the last request (useful as diagnostic feedback)."""
-    return _last_engine
+    with _state_lock:
+        return _last_engine
 
 
 def last_diagnostics() -> dict:
     """Details of the last attempt, without hiding the fallback."""
-    return dict(_last_diagnostics)
+    with _state_lock:
+        return dict(_last_diagnostics)
 
 
 @dataclass
@@ -49,46 +51,87 @@ class TransformResult:
     diagnostics: dict = field(default_factory=dict)
 
 
+def _record_snapshot(result: TransformResult) -> TransformResult:
+    """Update backward-compatible module snapshots after compute finishes."""
+    global _last_engine, _last_diagnostics
+    engine = result.actual_engine if result.actual_engine != "none" else result.requested_engine
+    with _state_lock:
+        _last_engine = engine
+        _last_diagnostics = dict(result.diagnostics)
+    return result
+
+
+def align_page_result(
+    image: Image.Image, level: str = "medium", strength: float = 1.0
+) -> TransformResult:
+    """Align the page and return a per-request ``TransformResult`` with diagnostics.
+
+    `basic` only rotates; `medium`/`high` apply the official preprocessor. Unlike the old
+    engines, the preprocessor does not receive a page already rotated: `core_runner.py` gives it
+    the original and the rectification includes the rotation, so a deskew before or after would
+    be one deformation too many. The angle returned is therefore 0 when the model works, and the
+    deskew's only when falling back to it.
+    """
+    from .images import deskew
+
+    diagnostics: dict = {"requested_level": level}
+    strength = max(0.0, min(float(strength), 2.0))
+    if level in LEVELS and level != "basic" and strength > 0:
+        from . import monkey_preprocess
+
+        pre = monkey_preprocess.preprocess_with_result(image)
+        if pre.image is not None:
+            diagnostics["device"] = monkey_preprocess.DEVICE
+            return _record_snapshot(
+                TransformResult(
+                    image=pre.image,
+                    requested_engine=level,
+                    actual_engine="monkeyocr",
+                    angle=0.0,
+                    diagnostics=diagnostics,
+                )
+            )
+        error = pre.error or "monkeyocr_preprocessor_unavailable"
+        diagnostics["monkeyocr_error"] = error
+        diagnostics["fallback"] = "deskew"
+        aligned, angle = deskew(image)
+        diagnostics["deskew_angle"] = angle
+        return _record_snapshot(
+            TransformResult(
+                image=aligned,
+                requested_engine=level,
+                actual_engine="deskew",
+                angle=angle,
+                warnings=["neural_fallback_deskew"],
+                error=error,
+                diagnostics=diagnostics,
+            )
+        )
+
+    # Always safe fallback: rotation introduces no new geometry.
+    aligned, angle = deskew(image)
+    diagnostics["deskew_angle"] = angle
+    return _record_snapshot(
+        TransformResult(
+            image=aligned,
+            requested_engine=level,
+            actual_engine="deskew",
+            angle=angle,
+            diagnostics=diagnostics,
+        )
+    )
+
+
 def align_page(
     image: Image.Image, level: str = "medium", strength: float = 1.0
 ) -> tuple[Image.Image, float]:
     """Align the page: `basic` only rotates, `medium`/`high` apply the official preprocessor.
 
-    Unlike the old engines, the preprocessor does not receive a page already rotated:
-    `core_runner.py` gives it the original and the rectification includes the rotation, so a
-    deskew before or after would be one deformation too many. The angle returned is therefore 0
-    when the model works, and the deskew's only when falling back to it.
+    Backward-compatible wrapper returning ``(image, angle)``; new callers should prefer
+    :func:`align_page_result` to read per-request engine and diagnostics directly.
     """
-    with _transform_lock:
-        return _align_page_locked(image, level, strength)
-
-
-def _align_page_locked(
-    image: Image.Image, level: str, strength: float
-) -> tuple[Image.Image, float]:
-    global _last_engine, _last_diagnostics
-    from .images import deskew
-
-    _last_diagnostics = {"requested_level": level}
-    strength = max(0.0, min(float(strength), 2.0))
-    if level in LEVELS and level != "basic" and strength > 0:
-        from . import monkey_preprocess
-
-        rectified = monkey_preprocess.preprocess(image)
-        if rectified is not None:
-            _last_engine = "monkeyocr"
-            _last_diagnostics["device"] = monkey_preprocess.DEVICE
-            return rectified, 0.0
-        _last_diagnostics["monkeyocr_error"] = (
-            monkey_preprocess.last_error() or "monkeyocr_preprocessor_unavailable"
-        )
-        _last_diagnostics["fallback"] = "deskew"
-
-    # Always safe fallback: rotation introduces no new geometry.
-    aligned, angle = deskew(image)
-    _last_engine = "deskew"
-    _last_diagnostics["deskew_angle"] = angle
-    return aligned, angle
+    result = align_page_result(image, level=level, strength=strength)
+    return result.image, result.angle
 
 
 def run_transform(
@@ -99,51 +142,34 @@ def run_transform(
     mesh_grid: list[list[list[float]]] | None = None,
 ) -> TransformResult:
     """Run an explicit engine and declare every fallback or failure."""
-    with _transform_lock:
-        return _run_transform_locked(
-            image,
-            engine,
-            perspective_points=perspective_points,
-            mesh_grid=mesh_grid,
-        )
-
-
-def _run_transform_locked(
-    image: Image.Image,
-    engine: str,
-    *,
-    perspective_points: list[list[float]] | None = None,
-    mesh_grid: list[list[list[float]]] | None = None,
-) -> TransformResult:
-    """Serialised implementation: the diagnostics of the last attempt are global, and the
-    official preprocessor is a single subprocess."""
-    global _last_engine, _last_diagnostics
     from .images import deskew, mesh_rectify, perspective_rectify
 
-    _last_engine = engine
-    _last_diagnostics = {"requested_engine": engine}
+    diagnostics: dict = {"requested_engine": engine}
     if engine == "deskew":
         out, angle = deskew(image)
-        _last_engine = "deskew"
-        _last_diagnostics["deskew_angle"] = angle
-        return TransformResult(out, engine, "deskew", angle=angle, diagnostics=last_diagnostics())
+        diagnostics["deskew_angle"] = angle
+        return _record_snapshot(
+            TransformResult(out, engine, "deskew", angle=angle, diagnostics=diagnostics)
+        )
     if engine == "perspective":
         try:
             out = perspective_rectify(image, perspective_points or [])
-            return TransformResult(out, engine, "perspective", diagnostics=last_diagnostics())
+            return _record_snapshot(
+                TransformResult(out, engine, "perspective", diagnostics=diagnostics)
+            )
         except ValueError as exc:
-            _last_diagnostics["perspective_error"] = str(exc)
-            return TransformResult(
-                image, engine, "none", error=str(exc), diagnostics=last_diagnostics()
+            diagnostics["perspective_error"] = str(exc)
+            return _record_snapshot(
+                TransformResult(image, engine, "none", error=str(exc), diagnostics=diagnostics)
             )
     if engine == "mesh":
         try:
             out = mesh_rectify(image, mesh_grid or [])
-            return TransformResult(out, engine, "mesh", diagnostics=last_diagnostics())
+            return _record_snapshot(TransformResult(out, engine, "mesh", diagnostics=diagnostics))
         except ValueError as exc:
-            _last_diagnostics["mesh_error"] = str(exc)
-            return TransformResult(
-                image, engine, "none", error=str(exc), diagnostics=last_diagnostics()
+            diagnostics["mesh_error"] = str(exc)
+            return _record_snapshot(
+                TransformResult(image, engine, "none", error=str(exc), diagnostics=diagnostics)
             )
     if engine == "monkeyocr":
         # Official MonkeyOCRv2 path: `core_runner.py` passes the page to the `Preprocessor` as
@@ -152,26 +178,28 @@ def _run_transform_locked(
         # the same size as the input, so there is no cropping to watch for.
         from . import monkey_preprocess
 
-        candidate = monkey_preprocess.preprocess(image)
-        if candidate is None:
-            error = monkey_preprocess.last_error() or "monkeyocr_preprocessor_unavailable"
-            _last_diagnostics["monkeyocr_error"] = error
+        pre = monkey_preprocess.preprocess_with_result(image)
+        if pre.image is None:
+            error = pre.error or "monkeyocr_preprocessor_unavailable"
+            diagnostics["monkeyocr_error"] = error
             aligned, angle = deskew(image)
-            _last_engine = "deskew"
-            _last_diagnostics["fallback"] = "deskew"
-            return TransformResult(
-                aligned,
-                engine,
-                "deskew",
-                angle=angle,
-                warnings=["neural_fallback_deskew"],
-                error=error,
-                diagnostics=last_diagnostics(),
+            diagnostics["fallback"] = "deskew"
+            return _record_snapshot(
+                TransformResult(
+                    aligned,
+                    engine,
+                    "deskew",
+                    angle=angle,
+                    warnings=["neural_fallback_deskew"],
+                    error=error,
+                    diagnostics=diagnostics,
+                )
             )
-        _last_engine = engine
-        _last_diagnostics["device"] = monkey_preprocess.DEVICE
-        return TransformResult(candidate, engine, engine, diagnostics=last_diagnostics())
+        diagnostics["device"] = monkey_preprocess.DEVICE
+        return _record_snapshot(TransformResult(pre.image, engine, engine, diagnostics=diagnostics))
 
-    return TransformResult(
-        image, engine, "none", error="transform_engine_invalid", diagnostics=last_diagnostics()
+    return _record_snapshot(
+        TransformResult(
+            image, engine, "none", error="transform_engine_invalid", diagnostics=diagnostics
+        )
     )
