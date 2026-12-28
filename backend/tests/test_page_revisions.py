@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app import config, db
@@ -140,7 +140,7 @@ def test_coalescing_window_and_distinct_milestones(tmp_path: Path, monkeypatch):
     assert [item["trigger"] for item in revs["items"]] == ["autosave", "approve", "autosave"]
 
     # Backdate the latest autosave past 60s: next autosave creates a new row
-    old_ts = (datetime.now(timezone.utc) - timedelta(seconds=120)).strftime("%Y-%m-%d %H:%M:%S")
+    old_ts = (datetime.now(UTC) - timedelta(seconds=120)).strftime("%Y-%m-%d %H:%M:%S")
     with db.connect() as conn:
         conn.execute(
             "UPDATE page_revisions SET created_at=? WHERE id=?", (old_ts, revs["items"][0]["id"])

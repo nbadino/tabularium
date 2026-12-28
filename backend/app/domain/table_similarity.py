@@ -18,7 +18,7 @@ class TableNode:
     colspan: int = 1
     rowspan: int = 1
     content: str = ""
-    children: list["TableNode"] = field(default_factory=list)
+    children: list[TableNode] = field(default_factory=list)
 
 
 class TableConfig(Config):

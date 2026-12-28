@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     )
 
 
-def tag_out(row: dict, annotation_revision: int | None = None) -> "BlockTagOut":
+def tag_out(row: dict, annotation_revision: int | None = None) -> BlockTagOut:
     from ..schemas import BlockTagOut  # noqa: PLC0415
 
     try:
@@ -49,7 +49,7 @@ def tag_out(row: dict, annotation_revision: int | None = None) -> "BlockTagOut":
     )
 
 
-def comment_out(row: dict, annotation_revision: int | None = None) -> "BlockCommentOut":
+def comment_out(row: dict, annotation_revision: int | None = None) -> BlockCommentOut:
     from ..schemas import BlockCommentOut  # noqa: PLC0415
 
     return BlockCommentOut(
@@ -68,7 +68,7 @@ def _block_out(
     row,
     tags: list[dict] | None = None,
     comments: list[dict] | None = None,
-) -> "BlockOut":
+) -> BlockOut:
     from ..schemas import BlockOut  # noqa: PLC0415
 
     try:
@@ -91,7 +91,7 @@ def _block_out(
     )
 
 
-def block_out_with_children(writer, row) -> "BlockOut":
+def block_out_with_children(writer, row) -> BlockOut:
     block_id = int(row["id"])
     return _block_out(
         row,
@@ -114,7 +114,7 @@ def rebase_block_tags_if_changed(writer, block_id: int, old_content: str, new_co
 # Blocks removed by an autosave, so that Undo gets the whole row, its grid, tags and comments back.
 # shortcut: in memory, last 500 per process; after a restart an undone delete is refused
 # as before. Persist a trash table if that ever bites.
-_TRASH: "OrderedDict[int, tuple[dict, str | None, list[dict], list[dict]]]" = OrderedDict()
+_TRASH: OrderedDict[int, tuple[dict, str | None, list[dict], list[dict]]] = OrderedDict()
 _TRASH_LIMIT = 500
 
 
@@ -176,7 +176,7 @@ def _get_page_or_404(writer, page_id: int):
     return row
 
 
-def list_page_blocks(page_id: int) -> "BlockListOut":
+def list_page_blocks(page_id: int) -> BlockListOut:
     from ..schemas import BlockListOut  # noqa: PLC0415
 
     with annotationstore.writing() as writer:
@@ -197,8 +197,8 @@ def list_page_blocks(page_id: int) -> "BlockListOut":
 
 
 def sync_annotations(
-    page_id: int, payload: "BlockBulkWrite", actor: dict | None = None
-) -> "BlockListOut":
+    page_id: int, payload: BlockBulkWrite, actor: dict | None = None
+) -> BlockListOut:
     """Synchronise the page's blocks, preserving the existing IDs.
 
     Tables are tied to ``blocks.id`` with ``ON DELETE CASCADE``. The previous delete+insert

@@ -148,7 +148,7 @@ def test_delete_page_single_and_bulk_permissions_and_external_files(client, tmp_
 
 
 def test_page_trash_restore_collision_and_14_day_expiry(client, tmp_path):
-    from datetime import datetime, timedelta, timezone
+    from datetime import UTC, datetime, timedelta
     from pathlib import Path
 
     from app.services import trash as trashsvc
@@ -220,7 +220,7 @@ def test_page_trash_restore_collision_and_14_day_expiry(client, tmp_path):
         )
     assert client.delete(f"/api/pages/{u_page['id']}").status_code == 200
     assert client.delete(f"/api/pages/{page_b['id']}").status_code == 200
-    old_ts = (datetime.now(timezone.utc) - timedelta(days=15)).isoformat(timespec="seconds")
+    old_ts = (datetime.now(UTC) - timedelta(days=15)).isoformat(timespec="seconds")
     with connect() as conn:
         conn.execute("UPDATE pages SET deleted_at=? WHERE id=?", (old_ts, u_page["id"]))
 

@@ -146,10 +146,10 @@ def test_persistent_layout_worker_reuses_single_process_and_restarts_on_exit(mon
     monkeypatch.setattr(paddle_official.paddle_runtime, "cpu_unsupported_reason", lambda: None)
     monkeypatch.setattr(paddle_official.paddle_runtime, "python_bin", lambda: "/fake/paddle-python")
 
-    spawned: list["FakeWorkerProc"] = []
+    spawned: list[FakeWorkerProc] = []
 
     class FakeStdin:
-        def __init__(self, owner: "FakeWorkerProc") -> None:
+        def __init__(self, owner: FakeWorkerProc) -> None:
             self.owner = owner
 
         def write(self, data: bytes) -> int:
