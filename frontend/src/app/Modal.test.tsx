@@ -361,6 +361,10 @@ it('Popover stays non-modal, closes on outside click without hijacking focus, an
   // Outside click closes popover without stealing focus back to opener.
   const outside = screen.getByRole('button', { name: 'Fuori' })
   fireEvent.mouseDown(outside)
+  expect(screen.getByRole('dialog', { name: 'Opzioni rapide' })).toBeInTheDocument()
+  fireEvent.pointerDown(outside, { button: 0 })
+  fireEvent.pointerUp(outside, { button: 0 })
+  fireEvent.click(outside)
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(opener).not.toHaveFocus()
 

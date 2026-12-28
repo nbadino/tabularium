@@ -10,6 +10,7 @@ import { runTitle, useModelNames } from '../app/models/names'
 import { projectPath } from '../app/projectPaths'
 import { RecognitionRunControls } from '../app/RunControls'
 import { RunExport } from '../app/RunExport'
+import { TextDiffPanel } from '../app/TextDiffPanel'
 import {
   Badge,
   ErrorNotice,
@@ -27,7 +28,8 @@ import { apiGet, apiPost } from '../lib/api'
 import { formatShortDate } from '../lib/dates'
 import { API_BASE } from '../lib/endpoints'
 import { cleanRelPath, pageLabel } from '../lib/pageLabel'
-import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
+import { isRecognitionRunActive, POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
+import { alignBlocksForDiff, type BlockComparison, type RawPreviewBlock } from '../lib/textDiff'
 import type { RecognitionRun } from '../lib/types'
 import { statusLabel } from '../lib/vocab'
 
@@ -65,7 +67,7 @@ const isEmptyResult = (item: NonNullable<RecognitionRun['items']>[number]) =>
 type PageFilter = 'all' | 'drafts' | 'empty' | 'failed'
 
 export default function ResultsPage() {
-  const { t, locale } = useI18n()
+  const { t, tn, locale } = useI18n()
   const announce = useLiveAnnounce()
   const queryClient = useQueryClient()
   const nameOf = useModelNames()
@@ -86,10 +88,11 @@ export default function ResultsPage() {
   const [openingRun, setOpeningRun] = useState(false)
   const [requestedRunId, setRequestedRunId] = useState<number | null>(null)
   const [expandedPages, setExpandedPages] = useState<Record<number, boolean>>({})
-  const [previewBlocks, setPreviewBlocks] = useState<
-    Record<number, Array<{ id?: number; label?: string; content?: string }>>
-  >({})
+  const [previewBlocks, setPreviewBlocks] = useState<Record<number, RawPreviewBlock[]>>({})
   const [previewBusy, setPreviewBusy] = useState<Record<number, boolean>>({})
+  const [compareTarget, setCompareTarget] = useState<string>('')
+  const [compareBlocks, setCompareBlocks] = useState<Record<string, BlockComparison>>({})
+  const [compareBusy, setCompareBusy] = useState<Record<string, boolean>>({})
   const [error, setError] = useState<unknown>(null)
 
   const mountedRef = useRef(true)
@@ -122,6 +125,9 @@ export default function ResultsPage() {
       setRunFetchedAt(Date.now())
       setRun(next)
       setPageFilter('all')
+      setExpandedPages({})
+      setPreviewBlocks({})
+      setCompareTarget((cur) => (cur === `run:${next.id}` ? '' : cur))
       showRun(pid, runId)
     } catch (error) {
       if (!mountedRef.current || runReqSeq.current !== seq) return
@@ -143,6 +149,9 @@ export default function ResultsPage() {
     setOpeningRun(false)
     setExpandedPages({})
     setPreviewBlocks({})
+    setCompareTarget('')
+    setCompareBlocks({})
+    setCompareBusy({})
     setError(null)
     if (pid === '') {
       setLoadingRuns(false)
@@ -229,30 +238,86 @@ export default function ResultsPage() {
     }
   }
 
+  const fetchRunPageBlocks = async (
+    pid: number,
+    targetRunId: number,
+    pageId: number,
+  ): Promise<RawPreviewBlock[]> => {
+    const detailed = await apiGet<RecognitionRun>(
+      `/projects/${pid}/recognition-runs/${targetRunId}?result_page=${pageId}`,
+    )
+    const rawBlocks = detailed.items?.find((it) => it.page_id === pageId)?.result?.blocks
+    if (!Array.isArray(rawBlocks)) return []
+    return rawBlocks.map((b, idx) => ({
+      id: typeof b.id === 'number' ? b.id : idx,
+      label: typeof b.label === 'string' ? b.label : '',
+      content: typeof b.content === 'string' ? b.content : '',
+      points: Array.isArray(b.points) ? (b.points as number[][]) : [],
+    }))
+  }
+
+  const fetchAnnotationBlocks = async (pageId: number): Promise<RawPreviewBlock[]> => {
+    const out = await apiGet<{ items: RawPreviewBlock[] }>(`/pages/${pageId}/annotations`)
+    return out.items
+  }
+
+  const compareCacheKey = (activeRunId: number, target: string, pageId: number) =>
+    `${activeRunId}:${target}:${pageId}`
+
+  const loadComparisonForPage = async (
+    pageId: number,
+    activeRun: RecognitionRun,
+    target: string,
+  ) => {
+    const cacheKey = compareCacheKey(activeRun.id, target, pageId)
+    if (compareBusy[cacheKey]) return
+    // A run still reading may have more to say about this page: it is asked again.
+    const other = runs.find((r) => target === `run:${r.id}`)
+    if (compareBlocks[cacheKey]?.blocks.length && !isRecognitionRunActive(other)) return
+    setCompareBusy((cur) => ({ ...cur, [cacheKey]: true }))
+    try {
+      const [hypBlocks, refBlocks] = await Promise.all([
+        fetchRunPageBlocks(activeRun.project_id, activeRun.id, pageId),
+        target === 'annotations'
+          ? fetchAnnotationBlocks(pageId).then((blocks) =>
+              blocks.filter((b) => b.confirmed !== false),
+            )
+          : fetchRunPageBlocks(activeRun.project_id, Number(target.slice(4)), pageId),
+      ])
+      if (!mountedRef.current) return
+      const aligned = alignBlocksForDiff(refBlocks, hypBlocks)
+      setCompareBlocks((cur) => ({ ...cur, [cacheKey]: aligned }))
+    } catch (e) {
+      if (mountedRef.current) setError(e)
+    } finally {
+      if (mountedRef.current) setCompareBusy((cur) => ({ ...cur, [cacheKey]: false }))
+    }
+  }
+
+  const onCompareTargetChange = (nextTarget: string) => {
+    setCompareTarget(nextTarget)
+    if (!run || !nextTarget) return
+    for (const [pageIdStr, isOpen] of Object.entries(expandedPages)) {
+      if (isOpen) {
+        void loadComparisonForPage(Number(pageIdStr), run, nextTarget)
+      }
+    }
+  }
+
   const togglePreview = async (item: NonNullable<RecognitionRun['items']>[number]) => {
     const pid = item.page_id
     const nextOpen = !expandedPages[pid]
     setExpandedPages((cur) => ({ ...cur, [pid]: nextOpen }))
-    if (!nextOpen || previewBlocks[pid] != null || previewBusy[pid] || !run) return
+    if (!nextOpen || !run) return
+    if (compareTarget) {
+      await loadComparisonForPage(pid, run, compareTarget)
+      return
+    }
+    if (previewBlocks[pid] != null || previewBusy[pid]) return
     setPreviewBusy((cur) => ({ ...cur, [pid]: true }))
     try {
-      const ann = await apiGet<{
-        blocks?: Array<{ id?: number; label?: string; content?: string }>
-      }>(`/pages/${pid}/annotations`)
-      let list = Array.isArray(ann?.blocks) ? ann.blocks : []
-      if (list.length === 0) {
-        const detailed = await apiGet<RecognitionRun>(
-          `/projects/${run.project_id}/recognition-runs/${run.id}?result_page=${pid}`,
-        )
-        const rawBlocks = detailed.items?.find((it) => it.page_id === pid)?.result?.blocks
-        if (Array.isArray(rawBlocks)) {
-          list = rawBlocks.map((b, idx) => ({
-            id: typeof b.id === 'number' ? b.id : idx,
-            label: typeof b.label === 'string' ? b.label : '',
-            content: typeof b.content === 'string' ? b.content : '',
-          }))
-        }
-      }
+      // The run's own reading: the saved blocks may have been corrected or replaced since.
+      const list = await fetchRunPageBlocks(run.project_id, run.id, pid)
       setPreviewBlocks((cur) => ({ ...cur, [pid]: list }))
     } catch (e) {
       setError(e)
@@ -311,7 +376,7 @@ export default function ResultsPage() {
       )}
 
       <div className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
+        <div className="grid gap-4 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)_minmax(12rem,1fr)]">
           {routeProjectId == null && (
             <Field label={t('recognition.projectPick')}>
               <Select
@@ -352,6 +417,28 @@ export default function ResultsPage() {
               ]}
             />
           </Field>
+          {run && (
+            <Field label={t('diff.compareWith')}>
+              <Select
+                ariaLabel={t('diff.compareWith')}
+                value={compareTarget}
+                onChange={onCompareTargetChange}
+                options={[
+                  { value: '', label: t('diff.compareNone') },
+                  { value: 'annotations', label: t('diff.compareAnnotations') },
+                  ...runs
+                    .filter((other) => other.id !== run.id)
+                    .map((other) => ({
+                      value: `run:${other.id}`,
+                      label: t('diff.compareRunOption', {
+                        id: other.id,
+                        title: runTitle(other, nameOf),
+                      }),
+                    })),
+                ]}
+              />
+            </Field>
+          )}
         </div>
 
         {(openingRun || loadingRuns) && !run ? (
@@ -601,7 +688,63 @@ export default function ResultsPage() {
                       </div>
                       {isOpen && (
                         <div className="col-span-full border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]">
-                          {previewBusy[item.page_id] ? (
+                          {compareTarget ? (
+                            (() => {
+                              const cKey = compareCacheKey(run.id, compareTarget, item.page_id)
+                              const comparison = compareBlocks[cKey]
+                              const diffList = comparison?.blocks
+                              const unpaired = comparison?.unpaired ? (
+                                <p className="text-[11px] text-[color:var(--color-ink-2)]">
+                                  {tn('diff.compareUnpaired', comparison.unpaired)}
+                                </p>
+                              ) : null
+                              if (compareBusy[cKey]) {
+                                return <SkeletonLines lines={3} label={t('common.loading')} />
+                              }
+                              if (!diffList || diffList.length === 0) {
+                                return (
+                                  <>
+                                    <p className="text-[color:var(--color-ink-3)]">
+                                      {t('diff.compareEmpty')}
+                                    </p>
+                                    {unpaired}
+                                  </>
+                                )
+                              }
+                              const meanCer =
+                                diffList.reduce((acc, b) => acc + b.cer, 0) / diffList.length
+                              const meanWer =
+                                diffList.reduce((acc, b) => acc + b.wer, 0) / diffList.length
+                              const gtLabel =
+                                compareTarget === 'annotations'
+                                  ? t('diff.compareAnnotations')
+                                  : t('diff.compareActiveRun', {
+                                      id: Number(compareTarget.slice(4)),
+                                    })
+                              return (
+                                <div className="space-y-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[color:var(--color-ink-2)]">
+                                    <span className="font-semibold text-[color:var(--color-ink)]">
+                                      {gtLabel} vs {t('diff.compareActiveRun', { id: run.id })}
+                                    </span>
+                                    <span className="mono">
+                                      {t('diff.compareSummary', {
+                                        cer: meanCer.toFixed(3),
+                                        wer: meanWer.toFixed(3),
+                                      })}
+                                    </span>
+                                  </div>
+                                  {unpaired}
+                                  <TextDiffPanel
+                                    blocks={diffList}
+                                    gtLabel={gtLabel}
+                                    hypLabel={t('diff.compareActiveRun', { id: run.id })}
+                                    compact
+                                  />
+                                </div>
+                              )
+                            })()
+                          ) : previewBusy[item.page_id] ? (
                             <SkeletonLines lines={3} label={t('common.loading')} />
                           ) : previewList && previewList.length > 0 ? (
                             <ol className="space-y-1.5">

@@ -16,6 +16,7 @@ import { useModelNames } from '../app/models/names'
 import type { ModelItem } from '../app/models/registry'
 import type { SavedModel } from '../app/models/SavedModelsSection'
 import { modelsHubPath, projectPath } from '../app/projectPaths'
+import { TextDiffPanel } from '../app/TextDiffPanel'
 import {
   Badge,
   ErrorNotice,
@@ -29,9 +30,11 @@ import {
 } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
+import { downloadCsv, formatBenchmarkCsv, pageTextSummary } from '../lib/csvExport'
 import { canUseSavedModel } from '../lib/defaultEngine'
+import { pageLabel } from '../lib/pageLabel'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
-import type { BenchmarkReport, BenchmarkTarget, BenchStatus } from '../lib/types'
+import type { BenchmarkEntry, BenchmarkReport, BenchmarkTarget, BenchStatus } from '../lib/types'
 
 const num = (v: number | null | undefined, d = 3) => (v == null ? '—' : v.toFixed(d))
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(1)}%`)
@@ -66,12 +69,18 @@ export default function BenchmarkPage() {
   const [running, setRunning] = useState(false)
   const [report, setReport] = useState<BenchmarkReport | null>(null)
   const [status, setStatus] = useState<BenchStatus | null>(null)
+  const [selectedModelKey, setSelectedModelKey] = useState<string | null>(null)
+  const [selectedPageId, setSelectedPageId] = useState<number | null>(null)
   const [error, setError] = useState<unknown>(null)
+
+  const entryKey = (entry: BenchmarkEntry) => `${entry.adapter_id}::${entry.model}`
 
   const onProject = (pid: number | '') => {
     setProjectId(pid)
     writeActiveProject(pid === '' ? null : pid)
     setReport(null)
+    setSelectedModelKey(null)
+    setSelectedPageId(null)
     setPicked(new Set())
   }
   const routeProjectId = useRouteProjectId()
@@ -597,102 +606,234 @@ export default function BenchmarkPage() {
             if (ranked.length === 0 && failedRows.length === 0) return null
             const gold = report?.gold_pages ?? status?.gold_pages
             const tip = (label: string, title: string) => <InfoTip label={label} tip={title} />
+            const selectedEntry =
+              selectedModelKey != null
+                ? (ranked.find((e) => entryKey(e) === selectedModelKey) ?? null)
+                : null
+            const selectedPages = selectedEntry?.pages ?? []
+            const activeDrillPage =
+              selectedPages.find((p) => p.page_id === selectedPageId) ??
+              selectedPages.find((p) => p.text && p.text.length > 0) ??
+              selectedPages[0] ??
+              null
+
+            const handleSelectModel = (entry: BenchmarkEntry) => {
+              const key = entryKey(entry)
+              if (selectedModelKey === key) {
+                setSelectedModelKey(null)
+                setSelectedPageId(null)
+                return
+              }
+              setSelectedModelKey(key)
+              const firstWithText =
+                entry.pages?.find((p) => p.text && p.text.length > 0) ?? entry.pages?.[0] ?? null
+              setSelectedPageId(firstWithText?.page_id ?? null)
+            }
+
+            const handleExportCsv = () => {
+              const csv = formatBenchmarkCsv(ranked)
+              downloadCsv(`benchmark-project-${projectId}.csv`, csv)
+            }
+
             return (
-              <Module
-                tab={t('benchmark.results')}
-                aux={
-                  <span className="text-[11px]">
-                    {gold != null ? tn('benchmark.goldCount', gold) : ''}
-                  </span>
-                }
-              >
-                <DataTable caption={t('benchmark.results')} className="w-full text-[12px]">
-                  <thead>
-                    <tr className="border-b border-[color:var(--color-rule)] text-left">
-                      <Th className="py-1 pr-3">#</Th>
-                      <Th className="py-1 pr-3">{t('benchmark.model')}</Th>
-                      <Th className="py-1 pr-3">{tip('F1@0.75', t('benchmark.tip.f1Strict'))}</Th>
-                      <Th className="py-1 pr-3">{tip('F1@0.5', t('benchmark.tip.f1Loose'))}</Th>
-                      <Th className="py-1 pr-3">
-                        {tip(t('benchmark.order'), t('benchmark.tip.order'))}
-                      </Th>
-                      <Th className="py-1 pr-3">{t('benchmark.tables')}</Th>
-                      <Th className="py-1 pr-3">{tip('TEDS', t('benchmark.tip.teds'))}</Th>
-                      <Th className="py-1 pr-3">{tip('CER', t('benchmark.tip.cer'))}</Th>
-                      <Th className="py-1">{t('benchmark.seconds')}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ranked.map((entry, i) => (
-                      <tr
-                        key={`ok-${entry.adapter_id}-${entry.model}`}
-                        className="border-b border-[color:var(--color-rule)]"
-                      >
-                        <td className="mono py-1 pr-3">{i + 1}</td>
-                        <td className="py-1 pr-3">
-                          <span className="font-semibold">
-                            {nameOf(entry.adapter_id) ?? entry.adapter_id}
-                          </span>
-                          <span className="mono block text-2xs text-[color:var(--color-ink-3)]">
-                            {entry.model}
-                          </span>
-                        </td>
-                        <td className="mono py-1 pr-3">
-                          {num(entry.aggregates?.layout_strict?.f1)}
-                        </td>
-                        <td className="mono py-1 pr-3">{num(entry.aggregates?.layout?.f1)}</td>
-                        <td className="mono py-1 pr-3">
-                          {num(entry.aggregates?.order?.mean_levenshtein_norm)}
-                        </td>
-                        <td className="mono py-1 pr-3">
-                          {pct(entry.aggregates?.tables?.structure_ok_pct)}
-                        </td>
-                        <td className="mono py-1 pr-3">
-                          {num(entry.aggregates?.tables?.mean_teds)}
-                        </td>
-                        <td className="mono py-1 pr-3">{num(entry.aggregates?.text?.mean_cer)}</td>
-                        <td className="mono py-1">{entry.seconds}</td>
+              <div className="space-y-3">
+                <Module
+                  tab={t('benchmark.results')}
+                  aux={
+                    <span className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span>{gold != null ? tn('benchmark.goldCount', gold) : ''}</span>
+                      {ranked.length > 0 && (
+                        <button type="button" className="btn btn-sm" onClick={handleExportCsv}>
+                          {t('benchmark.exportCsv')}
+                        </button>
+                      )}
+                    </span>
+                  }
+                >
+                  <DataTable caption={t('benchmark.results')} className="w-full text-[12px]">
+                    <thead>
+                      <tr className="border-b border-[color:var(--color-rule)] text-left">
+                        <Th className="py-1 pr-3">#</Th>
+                        <Th className="py-1 pr-3">{t('benchmark.model')}</Th>
+                        <Th className="py-1 pr-3">{tip('F1@0.75', t('benchmark.tip.f1Strict'))}</Th>
+                        <Th className="py-1 pr-3">{tip('F1@0.5', t('benchmark.tip.f1Loose'))}</Th>
+                        <Th className="py-1 pr-3">
+                          {tip(t('benchmark.order'), t('benchmark.tip.order'))}
+                        </Th>
+                        <Th className="py-1 pr-3">{t('benchmark.tables')}</Th>
+                        <Th className="py-1 pr-3">{tip('TEDS', t('benchmark.tip.teds'))}</Th>
+                        <Th className="py-1 pr-3">{tip('CER', t('benchmark.tip.cer'))}</Th>
+                        <Th className="py-1 pr-3">{t('benchmark.seconds')}</Th>
+                        <Th className="py-1 text-right">{t('evaluate.textRec')}</Th>
                       </tr>
-                    ))}
-                    {failedRows.map((entry) => (
-                      <tr
-                        key={`err-${entry.adapter_id}-${entry.model}-${entry.url}`}
-                        className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]/50"
+                    </thead>
+                    <tbody>
+                      {ranked.map((entry, i) => {
+                        const key = entryKey(entry)
+                        const isSelected = selectedModelKey === key
+                        const hasPages = Boolean(entry.pages && entry.pages.length > 0)
+                        return (
+                          <tr
+                            key={`ok-${entry.adapter_id}-${entry.model}`}
+                            className={`border-b border-[color:var(--color-rule)] ${
+                              isSelected ? 'bg-[color:var(--color-sig-wash)]/50' : ''
+                            }`}
+                          >
+                            <td className="mono py-1 pr-3">{i + 1}</td>
+                            <td className="py-1 pr-3">
+                              <span className="font-semibold">
+                                {nameOf(entry.adapter_id) ?? entry.adapter_id}
+                              </span>
+                              <span className="mono block text-2xs text-[color:var(--color-ink-3)]">
+                                {entry.model}
+                              </span>
+                            </td>
+                            <td className="mono py-1 pr-3">
+                              {num(entry.aggregates?.layout_strict?.f1)}
+                            </td>
+                            <td className="mono py-1 pr-3">{num(entry.aggregates?.layout?.f1)}</td>
+                            <td className="mono py-1 pr-3">
+                              {num(entry.aggregates?.order?.mean_levenshtein_norm)}
+                            </td>
+                            <td className="mono py-1 pr-3">
+                              {pct(entry.aggregates?.tables?.structure_ok_pct)}
+                            </td>
+                            <td className="mono py-1 pr-3">
+                              {num(entry.aggregates?.tables?.mean_teds)}
+                            </td>
+                            <td className="mono py-1 pr-3">
+                              {num(entry.aggregates?.text?.mean_cer)}
+                            </td>
+                            <td className="mono py-1 pr-3">{entry.seconds}</td>
+                            <td className="py-1 text-right">
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                aria-expanded={isSelected}
+                                disabled={!hasPages}
+                                onClick={() => handleSelectModel(entry)}
+                              >
+                                {isSelected
+                                  ? t('benchmark.hidePages')
+                                  : t('benchmark.inspectPages')}
+                              </button>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                      {failedRows.map((entry) => (
+                        <tr
+                          key={`err-${entry.adapter_id}-${entry.model}-${entry.url}`}
+                          className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]/50"
+                        >
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="py-1.5 pr-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold">
+                                {nameOf(entry.adapter_id) ?? entry.adapter_id}
+                              </span>
+                              <Badge tone="warn">{t('benchmark.unreachableBadge')}</Badge>
+                            </div>
+                            <span className="mono block text-2xs text-[color:var(--color-ink-3)]">
+                              {entry.model || entry.url}
+                            </span>
+                            {entry.error && (
+                              <span className="block text-[11px] text-[color:var(--color-warn)]">
+                                {entry.error}
+                              </span>
+                            )}
+                          </td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">
+                            {entry.seconds}
+                          </td>
+                          <td className="py-1.5 text-right text-[color:var(--color-ink-3)]">—</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </DataTable>
+                  <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
+                    {t('benchmark.rankHint')}
+                  </p>
+                </Module>
+
+                {selectedEntry && (
+                  <Module
+                    tab={t('benchmark.drilldownTitle', {
+                      model: nameOf(selectedEntry.adapter_id) ?? selectedEntry.model,
+                    })}
+                    quiet
+                    aux={
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          setSelectedModelKey(null)
+                          setSelectedPageId(null)
+                        }}
                       >
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="py-1.5 pr-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold">
-                              {nameOf(entry.adapter_id) ?? entry.adapter_id}
-                            </span>
-                            <Badge tone="warn">{t('benchmark.unreachableBadge')}</Badge>
-                          </div>
-                          <span className="mono block text-2xs text-[color:var(--color-ink-3)]">
-                            {entry.model || entry.url}
-                          </span>
-                          {entry.error && (
-                            <span className="block text-[11px] text-[color:var(--color-warn)]">
-                              {entry.error}
-                            </span>
-                          )}
-                        </td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 text-[color:var(--color-ink-3)]">
-                          {entry.seconds}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </DataTable>
-                <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
-                  {t('benchmark.rankHint')}
-                </p>
-              </Module>
+                        {t('benchmark.hidePages')}
+                      </button>
+                    }
+                  >
+                    {selectedPages.length === 0 ? (
+                      <Notice>{t('benchmark.noPageData')}</Notice>
+                    ) : (
+                      <div className="space-y-3">
+                        <div
+                          role="group"
+                          aria-label={t('benchmark.selectPage')}
+                          className="flex flex-wrap gap-1.5"
+                        >
+                          {selectedPages.map((p) => {
+                            const summary = pageTextSummary(p)
+                            const isActive = activeDrillPage?.page_id === p.page_id
+                            return (
+                              <button
+                                key={p.page_id}
+                                type="button"
+                                aria-pressed={isActive}
+                                onClick={() => setSelectedPageId(p.page_id)}
+                                className={`mono inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] transition-colors ${
+                                  isActive
+                                    ? 'border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] font-semibold text-[color:var(--color-ink)]'
+                                    : 'border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill)]'
+                                }`}
+                              >
+                                <span className="truncate">{pageLabel(p)}</span>
+                                {summary.meanCer != null && (
+                                  <span
+                                    className={
+                                      summary.meanCer > 0
+                                        ? 'text-[color:var(--color-sig-text)]'
+                                        : 'text-[color:var(--color-ok)]'
+                                    }
+                                  >
+                                    {t('evaluate.cerShort', { n: summary.meanCer.toFixed(3) })}
+                                  </span>
+                                )}
+                              </button>
+                            )
+                          })}
+                        </div>
+
+                        {activeDrillPage &&
+                        activeDrillPage.text &&
+                        activeDrillPage.text.length > 0 ? (
+                          <TextDiffPanel blocks={activeDrillPage.text} compact />
+                        ) : (
+                          <Notice>{t('benchmark.noPageData')}</Notice>
+                        )}
+                      </div>
+                    )}
+                  </Module>
+                )}
+              </div>
             )
           })()}
         </>

@@ -1,15 +1,18 @@
+import { useEffect, useId, useState } from 'react'
 import {
   IconDown,
   IconMinus,
   IconNext,
   IconPlus,
   IconPrev,
+  IconSplit,
   IconTrash,
   IconUp,
 } from '../../app/icons'
 import { useI18n } from '../../i18n'
 import { bboxPoints, type Pt } from '../../lib/coords'
 import {
+  clamp,
   insertPolygonVertex,
   moveBlockPoints,
   movePolygonVertex,
@@ -19,13 +22,18 @@ import {
   resizeBlockPoints,
   type Size,
 } from '../canvasGeometry'
-import type { DisplayBlock } from '../types'
+import type { DisplayBlock, SplitAxis } from '../types'
+
+const MIN_SIZE = 3
 
 export interface BlockGeometryControlsProps {
   block: DisplayBlock
   imageNatural: Size
   onUpdateBlock: (id: string, points: Pt[]) => void
   onAnnounce?: (message: string) => void
+  splitAxis?: SplitAxis
+  onSplitAxisChange?: (axis: SplitAxis) => void
+  onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
   /** Active vertex index when editing a polygon's individual vertices. */
   activeVertexIndex?: number | null
   onSelectVertex?: (index: number | null) => void
@@ -50,6 +58,9 @@ export default function BlockGeometryControls({
   imageNatural,
   onUpdateBlock,
   onAnnounce,
+  splitAxis,
+  onSplitAxisChange,
+  onSplitBlock,
   activeVertexIndex = null,
   onSelectVertex,
   onInsertVertex,
@@ -59,6 +70,14 @@ export default function BlockGeometryControls({
   className = '',
 }: BlockGeometryControlsProps) {
   const { t } = useI18n()
+  const [localSplitAxis, setLocalSplitAxis] = useState<SplitAxis>('horizontal')
+  const [splitPct, setSplitPct] = useState(50)
+  const splitBlockedId = useId()
+
+  useEffect(() => {
+    setSplitPct(50)
+  }, [block.id])
+
   if (imageNatural.w <= 0 || imageNatural.h <= 0 || block.points.length === 0) return null
 
   const inputClass = 'fld mono h-6 !w-14 px-1 text-[11px]'
@@ -236,11 +255,38 @@ export default function BlockGeometryControls({
     )
   }
 
+  const activeSplitAxis = splitAxis ?? localSplitAxis
+  const isTable = block.label === 'Table'
   const box = bboxPoints(block.points)
   const x = Math.round(box.x)
   const y = Math.round(box.y)
   const w = Math.round(box.w)
   const h = Math.round(box.h)
+
+  const splitSpan = activeSplitAxis === 'horizontal' ? box.h : box.w
+  const splitOrigin = activeSplitAxis === 'horizontal' ? box.y : box.x
+  const canSplitSize = splitSpan >= MIN_SIZE * 2
+  const splitDisabled = isTable || !canSplitSize
+
+  const handleAxisChange = (nextAxis: SplitAxis) => {
+    if (onSplitAxisChange) onSplitAxisChange(nextAxis)
+    else setLocalSplitAxis(nextAxis)
+  }
+
+  const commitSplit = () => {
+    if (!onSplitBlock) return
+    if (isTable) {
+      onAnnounce?.(t('canvas.announceTableSplitBlocked'))
+      return
+    }
+    if (!canSplitSize) return
+    const clampedPct = clamp(splitPct, 1, 99)
+    const rawCut = splitOrigin + (clampedPct / 100) * splitSpan
+    const cutCoord = clamp(rawCut, splitOrigin + MIN_SIZE, splitOrigin + splitSpan - MIN_SIZE)
+    if (onSplitBlock(block.id, activeSplitAxis, cutCoord)) {
+      onAnnounce?.(t('canvas.announceBlockSplit'))
+    }
+  }
 
   const commitMove = (dx: number, dy: number) => {
     const next = moveBlockPoints(block.points, dx, dy, imageNatural)
@@ -352,7 +398,7 @@ export default function BlockGeometryControls({
         </label>
       </div>
 
-      <div className="inline-flex items-center gap-1 border-l border-[color:var(--color-rule)] pl-1.5">
+      <div className="inline-flex flex-wrap items-center gap-1 border-l border-[color:var(--color-rule)] pl-1.5">
         <button
           type="button"
           className="btn btn-sm"
@@ -415,6 +461,79 @@ export default function BlockGeometryControls({
           <IconPlus size={11} />
         </button>
       </div>
+
+      {onSplitBlock && (
+        <div
+          role="group"
+          aria-label={t('canvas.splitGroup')}
+          className="inline-flex flex-wrap items-center gap-1 border-l border-[color:var(--color-rule)] pl-1.5"
+        >
+          <div
+            role="group"
+            aria-label={t('annotate.splitAxisAria')}
+            className="inline-flex overflow-hidden rounded border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]"
+          >
+            {(['horizontal', 'vertical'] as const).map((axis) => {
+              const active = activeSplitAxis === axis
+              const axisLabel = t(
+                axis === 'horizontal' ? 'annotate.splitHorizontal' : 'annotate.splitVertical',
+              )
+              return (
+                <button
+                  key={axis}
+                  type="button"
+                  disabled={isTable}
+                  aria-pressed={active}
+                  title={isTable ? t('canvas.announceTableSplitBlocked') : axisLabel}
+                  onClick={() => handleAxisChange(axis)}
+                  className={`btn btn-sm rounded-none border-0 border-r border-[color:var(--color-rule)] last:border-r-0 ${
+                    active
+                      ? 'bg-[color:var(--color-fill-2)] font-semibold text-[color:var(--color-ink)]'
+                      : 'text-[color:var(--color-ink-2)]'
+                  }`}
+                >
+                  {axisLabel}
+                </button>
+              )
+            })}
+          </div>
+          <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
+            <span>{t('canvas.splitPosition')}</span>
+            <input
+              type="number"
+              min={1}
+              max={99}
+              step={1}
+              disabled={splitDisabled}
+              value={splitPct}
+              onChange={(e) => {
+                if (e.target.value.trim() === '') return
+                const parsed = Number(e.target.value)
+                if (Number.isFinite(parsed)) setSplitPct(clamp(parsed, 1, 99))
+              }}
+              aria-label={t('canvas.splitPosition')}
+              title={isTable ? t('canvas.announceTableSplitBlocked') : t('canvas.splitPosition')}
+              className={inputClass}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={splitDisabled}
+            onClick={commitSplit}
+            title={isTable ? t('canvas.announceTableSplitBlocked') : t('canvas.splitAction')}
+            aria-describedby={isTable ? splitBlockedId : undefined}
+            className="btn btn-sm"
+          >
+            <IconSplit size={11} />
+            <span>{t('canvas.splitAction')}</span>
+          </button>
+          {isTable && (
+            <span id={splitBlockedId} className="sr-only">
+              {t('canvas.announceTableSplitBlocked')}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   )
 }

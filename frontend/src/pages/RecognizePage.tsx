@@ -768,7 +768,7 @@ export default function RecognizePage() {
         <div className="space-y-3">
           {/* The panel stays in view while the list scrolls: whoever chooses pages at the bottom
               has the mode switch, model and "Start" within reach without going back up. */}
-          <div className="xl:sticky xl:top-0 xl:z-10 xl:bg-[color:var(--color-sheet)]">
+          <div className="xl:sticky xl:top-[calc(var(--sticky-header-h,52px)+var(--focus-clearance,12px))] xl:z-10 xl:bg-[color:var(--color-sheet)]">
             <Tabs
               ariaLabel={t('recognition.modeLabel')}
               value={launchMode}

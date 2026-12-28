@@ -138,7 +138,7 @@ function Table({ table }: { table: ParsedTable }) {
     return values.length > 0 && values.every(isNumeric)
   })
   return (
-    <div className="overflow-x-auto border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
+    <div className="scroll-pad-sticky-thead overflow-x-auto border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
       <table className="dtable">
         {table.head && (
           <thead>

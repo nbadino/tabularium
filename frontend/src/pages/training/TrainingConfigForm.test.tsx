@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router'
 import { ConfirmProvider } from '../../app/confirm'
 import { setLocale } from '../../i18n'
 import type { TrainConfigBody } from '../../lib/types'
+import { TestQueryProvider } from '../../test/queryWrapper'
 import { BASE_CFG } from './presets'
 import TrainingConfigForm from './TrainingConfigForm'
 
@@ -42,40 +43,42 @@ function Harness({ initialCfg }: { initialCfg?: Partial<TrainConfigBody> }) {
     ...initialCfg,
   })
   return (
-    <MemoryRouter>
-      <ConfirmProvider>
-        <TrainingConfigForm
-          hideProject
-          projects={[
-            {
-              id: 1,
-              name: 'Demo',
-              archive_dir: '/tmp/a',
-              created_at: '2026-01-01T00:00:00Z',
-            } as never,
-          ]}
-          projectId={1}
-          cfg={cfg}
-          busy={false}
-          isActive={false}
-          datasetReady
-          stopArmed={false}
-          localGpu={false}
-          preflight={null}
-          preflightLoading={false}
-          onProjectChange={() => {}}
-          onConfigChange={(patch) => setCfg((prev) => ({ ...prev, ...patch }))}
-          onStart={() => {}}
-          onStop={() => {}}
-          autoJob={null}
-          autoBusy={false}
-          autoCancelBusy={false}
-          autoError={null}
-          onAutoStart={() => {}}
-          onAutoCancel={() => {}}
-        />
-      </ConfirmProvider>
-    </MemoryRouter>
+    <TestQueryProvider>
+      <MemoryRouter>
+        <ConfirmProvider>
+          <TrainingConfigForm
+            hideProject
+            projects={[
+              {
+                id: 1,
+                name: 'Demo',
+                archive_dir: '/tmp/a',
+                created_at: '2026-01-01T00:00:00Z',
+              } as never,
+            ]}
+            projectId={1}
+            cfg={cfg}
+            busy={false}
+            isActive={false}
+            datasetReady
+            stopArmed={false}
+            localGpu={false}
+            preflight={null}
+            preflightLoading={false}
+            onProjectChange={() => {}}
+            onConfigChange={(patch) => setCfg((prev) => ({ ...prev, ...patch }))}
+            onStart={() => {}}
+            onStop={() => {}}
+            autoJob={null}
+            autoBusy={false}
+            autoCancelBusy={false}
+            autoError={null}
+            onAutoStart={() => {}}
+            onAutoCancel={() => {}}
+          />
+        </ConfirmProvider>
+      </MemoryRouter>
+    </TestQueryProvider>
   )
 }
 
@@ -227,49 +230,51 @@ describe('TrainingConfigForm manual Vast.ai rental safety', () => {
     })
 
     const { container } = render(
-      <MemoryRouter>
-        <ConfirmProvider>
-          <TrainingConfigForm
-            hideProject
-            projects={[
-              {
-                id: 1,
-                name: 'Demo',
-                archive_dir: '/tmp/a',
-                created_at: '2026-01-01T00:00:00Z',
-              } as never,
-            ]}
-            projectId={1}
-            cfg={{ ...BASE_CFG, adapter_id: 'monkeyocrv2-parsing', executor: 'vast' }}
-            busy={false}
-            isActive={false}
-            datasetReady
-            stopArmed={false}
-            localGpu={false}
-            preflight={null}
-            preflightLoading={false}
-            onProjectChange={() => {}}
-            onConfigChange={() => {}}
-            onStart={() => {}}
-            onStop={() => {}}
-            autoJob={
-              {
-                id: 'job-1',
-                state: 'failed',
-                phase: 'env',
-                message: 'Preparing environment',
-                error: 'CUDA mismatch',
-                log: 'line 1',
-              } as never
-            }
-            autoBusy={false}
-            autoCancelBusy={false}
-            autoError={null}
-            onAutoStart={() => {}}
-            onAutoCancel={() => {}}
-          />
-        </ConfirmProvider>
-      </MemoryRouter>,
+      <TestQueryProvider>
+        <MemoryRouter>
+          <ConfirmProvider>
+            <TrainingConfigForm
+              hideProject
+              projects={[
+                {
+                  id: 1,
+                  name: 'Demo',
+                  archive_dir: '/tmp/a',
+                  created_at: '2026-01-01T00:00:00Z',
+                } as never,
+              ]}
+              projectId={1}
+              cfg={{ ...BASE_CFG, adapter_id: 'monkeyocrv2-parsing', executor: 'vast' }}
+              busy={false}
+              isActive={false}
+              datasetReady
+              stopArmed={false}
+              localGpu={false}
+              preflight={null}
+              preflightLoading={false}
+              onProjectChange={() => {}}
+              onConfigChange={() => {}}
+              onStart={() => {}}
+              onStop={() => {}}
+              autoJob={
+                {
+                  id: 'job-1',
+                  state: 'failed',
+                  phase: 'env',
+                  message: 'Preparing environment',
+                  error: 'CUDA mismatch',
+                  log: 'line 1',
+                } as never
+              }
+              autoBusy={false}
+              autoCancelBusy={false}
+              autoError={null}
+              onAutoStart={() => {}}
+              onAutoCancel={() => {}}
+            />
+          </ConfirmProvider>
+        </MemoryRouter>
+      </TestQueryProvider>,
     )
 
     // In default automatic rental mode: auto launch is primary, manual Start training is neutral.

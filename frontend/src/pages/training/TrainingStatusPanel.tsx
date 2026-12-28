@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { scopeLabel } from '../../app/collections'
@@ -7,6 +8,7 @@ import { useI18n } from '../../i18n'
 import { apiGet, apiPost } from '../../lib/api'
 import { formatShortDate } from '../../lib/dates'
 import { describeError } from '../../lib/errors'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../lib/queries'
 import type { GpuInfo, PrepareStatus, TrainingRunItem, TrainingStatus } from '../../lib/types'
 import { RUN_STATE_TONE, runStateLabel } from '../../lib/vocab'
 
@@ -77,45 +79,55 @@ export default function TrainingStatusPanel({
   onResumeRun,
 }: TrainingStatusPanelProps) {
   const { t, locale } = useI18n()
+  const queryClient = useQueryClient()
   const note = stateNote(t, state)
   const runId = status?.run?.run_id ?? ''
   const qualityRegressed = status?.run?.evaluation?.comparison?.verdict === 'regressed'
   const checkpoint = status?.run?.checkpoint ?? null
-  const [prepare, setPrepare] = useState<PrepareStatus | null>(null)
   const [prepareError, setPrepareError] = useState<string | null>(null)
   const [prepareBusy, setPrepareBusy] = useState(false)
-  const [prepareTick, setPrepareTick] = useState(0)
   const [showPrepareLog, setShowPrepareLog] = useState(false)
+
+  const canPollPrepare =
+    projectId !== '' && Boolean(runId) && state === 'finished' && !checkpoint?.layout
 
   // The merge plan is read before the click: where it runs, what is missing, how much it weighs.
   // The button must never lead to a shell error.
+  const prepareQuery = useQuery({
+    queryKey: queryKeys.trainingPrepareCheckpoint(projectId === '' ? -1 : projectId, runId),
+    enabled: canPollPrepare,
+    retry: false,
+    queryFn: ({ signal }) =>
+      apiGet<PrepareStatus>(
+        `/projects/${projectId}/training/prepare-checkpoint?run_id=${encodeURIComponent(runId)}`,
+        { signal },
+      ),
+    refetchInterval: (query) => {
+      if (query.state.status === 'error') return false
+      return query.state.data?.job?.state === 'running' ? 2000 : false
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  const prepare = canPollPrepare ? (prepareQuery.data ?? null) : null
+
   useEffect(() => {
-    if (projectId === '' || !runId || state !== 'finished' || checkpoint?.layout) {
-      setPrepare(null)
+    if (!canPollPrepare) {
       setPrepareError(null)
       return
     }
-    let alive = true
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const tick = async () => {
-      try {
-        const out = await apiGet<PrepareStatus>(
-          `/projects/${projectId}/training/prepare-checkpoint?run_id=${encodeURIComponent(runId)}`,
-        )
-        if (!alive) return
-        setPrepare(out)
-        setPrepareError(null)
-        if (out.job?.state === 'running') timer = setTimeout(() => void tick(), 2000)
-      } catch (e) {
-        if (alive) setPrepareError(describeError(e).messaggio)
-      }
+    if (prepareQuery.errorUpdatedAt > prepareQuery.dataUpdatedAt && prepareQuery.error) {
+      setPrepareError(describeError(prepareQuery.error).messaggio)
+    } else if (prepareQuery.dataUpdatedAt > 0 && !prepareQuery.isError) {
+      setPrepareError(null)
     }
-    void tick()
-    return () => {
-      alive = false
-      if (timer) clearTimeout(timer)
-    }
-  }, [projectId, runId, state, prepareTick, checkpoint?.layout])
+  }, [
+    canPollPrepare,
+    prepareQuery.dataUpdatedAt,
+    prepareQuery.error,
+    prepareQuery.errorUpdatedAt,
+    prepareQuery.isError,
+  ])
 
   const startPrepare = async () => {
     if (projectId === '' || !runId) return
@@ -128,8 +140,8 @@ export default function TrainingStatusPanel({
           run_id: runId,
         },
       )
-      setPrepare(out)
-      setPrepareTick((value) => value + 1)
+      queryClient.setQueryData(queryKeys.trainingPrepareCheckpoint(projectId, runId), out)
+      void prepareQuery.refetch()
     } catch (e) {
       setPrepareError(describeError(e).messaggio)
     } finally {
