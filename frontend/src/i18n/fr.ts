@@ -5008,6 +5008,7 @@ export const fr: Dict = {
       entity_confirm_requires_entity:
         'choisissez ou créez une entité avant de confirmer la mention',
       entity_invalid_authority: 'autorité non valide pour l’entité : {authority}',
+      entity_invalid_column: 'colonne absente de la série : {column}',
       entity_invalid_kind: 'type d’entité non valide : {kind}',
       entity_invalid_status: 'action non valide pour la mention : {status}',
       entity_mention_empty: 'la mention ne peut pas être vide',

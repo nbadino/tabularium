@@ -316,9 +316,11 @@ def decide_mention(
     """Explicitly confirm, reject, or clear a mention link decision for a series column."""
     from . import table_series
 
-    table_series.select_series(
+    columns, _, _ = table_series.select_series(
         project_id, series_id, continuations=continuations, verified_only=verified_only
     )
+    if column_name not in columns:
+        raise AppError(400, "entity_invalid_column", params={"column": column_name})
     norm = domain.normalize_mention(mention_raw)
     if not norm:
         raise AppError(400, "entity_mention_empty")

@@ -200,6 +200,37 @@ def test_entity_crud_and_delete_sets_mention_entity_id_null(project) -> None:
         assert prev["rows"][0]["entity_ids"] == ["", "", ""]
 
 
+def test_decide_mention_rejects_unknown_column_name(project) -> None:
+    _add_table(project, "a.png", _grid([HEAD, ["Genoa", "Orion", "100"]]))
+    with TestClient(app) as client:
+        sid = _series_id(client, project)
+        ent = client.post(
+            f"/api/projects/{project}/entities",
+            json={"kind": "place", "canonical_name": "Genova"},
+        ).json()
+
+        for action, entity_id in (("confirm", ent["id"]), ("reject", None), ("clear", None)):
+            res = client.put(
+                f"/api/projects/{project}/table-series/{sid}/entities/confirm",
+                json={
+                    "column_name": "UnknownColumn",
+                    "mention_raw": "Genoa",
+                    "action": action,
+                    "entity_id": entity_id,
+                },
+            )
+            assert res.status_code == 400, res.text
+            body = res.json()
+            assert body["code"] == "entity_invalid_column"
+            assert body["params"] == {"column": "UnknownColumn"}
+
+        with connect() as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) AS n FROM entity_mentions WHERE project_id=?", (project,)
+            ).fetchone()["n"]
+            assert count == 0
+
+
 def test_exports_and_deposit_include_only_confirmed_entities(project) -> None:
     _add_table(
         project,

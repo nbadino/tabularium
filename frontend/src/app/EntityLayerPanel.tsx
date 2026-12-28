@@ -94,17 +94,31 @@ function EntityLayerBody({
   const loadPath = `${basePath}?${query}`
   const scopeKey = `${projectId}:${loadPath}`
   const genRef = useRef(0)
+  const loadGenRef = useRef(0)
+  const scopeIdRef = useRef(0)
+  const mountedRef = useRef(true)
   const prevScopeRef = useRef<string | null>(null)
 
   useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
     genRef.current += 1
+    loadGenRef.current += 1
     const reqGen = genRef.current
+    const reqLoadGen = loadGenRef.current
     const scopeChanged = prevScopeRef.current !== scopeKey
     prevScopeRef.current = scopeKey
     if (scopeChanged) {
+      scopeIdRef.current += 1
       setData(null)
       setDraftCols({})
       setSavingCols(false)
+      setCreatingEntity(false)
       setPendingDeleteId(null)
       setDeletingId(null)
       setCreateKey(null)
@@ -132,10 +146,11 @@ function EntityLayerBody({
         if (genRef.current === reqGen) setError(e)
       })
       .finally(() => {
-        if (genRef.current === reqGen) setLoading(false)
+        if (loadGenRef.current === reqLoadGen) setLoading(false)
       })
     return () => {
       genRef.current += 1
+      loadGenRef.current += 1
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, loadPath, scopeKey, canEditOverride, retry, refreshKey])
@@ -189,7 +204,8 @@ function EntityLayerBody({
   }
 
   const saveColumns = async (nextCols: Record<string, EntityKind>) => {
-    const reqGen = genRef.current
+    const reqScope = scopeIdRef.current
+    const reqGen = ++genRef.current
     setSavingCols(true)
     setError(null)
     try {
@@ -203,14 +219,15 @@ function EntityLayerBody({
     } catch (e) {
       if (genRef.current === reqGen) setError(e)
     } finally {
-      if (genRef.current === reqGen) setSavingCols(false)
+      if (mountedRef.current && scopeIdRef.current === reqScope) setSavingCols(false)
     }
   }
 
   const addEntity = async () => {
     const trimmed = newName.trim()
     if (!trimmed) return
-    const reqGen = genRef.current
+    const reqScope = scopeIdRef.current
+    const reqGen = ++genRef.current
     setCreatingEntity(true)
     setError(null)
     try {
@@ -234,18 +251,33 @@ function EntityLayerBody({
     } catch (e) {
       if (genRef.current === reqGen) setError(e)
     } finally {
-      if (genRef.current === reqGen) setCreatingEntity(false)
+      if (mountedRef.current && scopeIdRef.current === reqScope) setCreatingEntity(false)
     }
   }
 
   const confirmDeleteEntity = async (entityId: number) => {
-    const reqGen = genRef.current
+    const reqScope = scopeIdRef.current
+    const reqGen = ++genRef.current
     setDeletingId(entityId)
     setError(null)
     try {
       await apiDelete(`/projects/${projectId}/entities/${entityId}`)
+      if (!mountedRef.current || scopeIdRef.current !== reqScope) return
+      const deletedValue = String(entityId)
+      setPickByMention((prev) => {
+        let changed = false
+        const next: Record<string, string> = {}
+        for (const [k, v] of Object.entries(prev)) {
+          if (v === deletedValue) {
+            changed = true
+          } else {
+            next[k] = v
+          }
+        }
+        return changed ? next : prev
+      })
       if (genRef.current !== reqGen) return
-      setPendingDeleteId(null)
+      setPendingDeleteId((prev) => (prev === entityId ? null : prev))
       const refreshed = await apiGet<SeriesEntities>(loadPath)
       if (genRef.current !== reqGen) return
       setData(refreshed)
@@ -254,7 +286,9 @@ function EntityLayerBody({
     } catch (e) {
       if (genRef.current === reqGen) setError(e)
     } finally {
-      if (genRef.current === reqGen) setDeletingId(null)
+      if (mountedRef.current && scopeIdRef.current === reqScope) {
+        setDeletingId((prev) => (prev === entityId ? null : prev))
+      }
     }
   }
 
@@ -266,7 +300,8 @@ function EntityLayerBody({
     entityId?: number,
   ) => {
     const key = mentionKey(mention)
-    const reqGen = genRef.current
+    const reqScope = scopeIdRef.current
+    const reqGen = ++genRef.current
     setMentionBusy((prev) => ({ ...prev, [key]: true }))
     setError(null)
     try {
@@ -287,7 +322,9 @@ function EntityLayerBody({
     } catch (e) {
       if (genRef.current === reqGen) setError(e)
     } finally {
-      if (genRef.current === reqGen) setMentionBusy((prev) => ({ ...prev, [key]: false }))
+      if (mountedRef.current && scopeIdRef.current === reqScope) {
+        setMentionBusy((prev) => ({ ...prev, [key]: false }))
+      }
     }
   }
 
@@ -295,11 +332,13 @@ function EntityLayerBody({
     const key = mentionKey(mention)
     const name = createName.trim() || mention.mention_raw.trim()
     if (!name) return
-    const reqGen = genRef.current
+    const reqScope = scopeIdRef.current
+    const reqGen = ++genRef.current
     setMentionBusy((prev) => ({ ...prev, [key]: true }))
     setError(null)
+    let created: ProjectEntity | null = null
     try {
-      const created = await apiPost<ProjectEntity>(`/projects/${projectId}/entities`, {
+      created = await apiPost<ProjectEntity>(`/projects/${projectId}/entities`, {
         kind: mention.kind,
         canonical_name: name,
       })
@@ -317,9 +356,22 @@ function EntityLayerBody({
       setCreateName('')
       onChanged()
     } catch (e) {
+      if (created && genRef.current === reqGen) {
+        try {
+          const refreshed = await apiGet<SeriesEntities>(loadPath)
+          if (genRef.current === reqGen) {
+            setData(refreshed)
+            setDraftCols(refreshed.entity_columns)
+          }
+        } catch {
+          // Keep the original confirm error visible if the refresh also fails.
+        }
+      }
       if (genRef.current === reqGen) setError(e)
     } finally {
-      if (genRef.current === reqGen) setMentionBusy((prev) => ({ ...prev, [key]: false }))
+      if (mountedRef.current && scopeIdRef.current === reqScope) {
+        setMentionBusy((prev) => ({ ...prev, [key]: false }))
+      }
     }
   }
 

@@ -4842,6 +4842,7 @@ export const en: Dict = {
       endpoint_unresolvable: 'endpoint cannot be resolved',
       entity_confirm_requires_entity: 'choose or create an entity before confirming a mention',
       entity_invalid_authority: 'invalid entity authority: {authority}',
+      entity_invalid_column: 'column not in series: {column}',
       entity_invalid_kind: 'invalid entity kind: {kind}',
       entity_invalid_status: 'invalid mention action: {status}',
       entity_mention_empty: 'mention cannot be empty',

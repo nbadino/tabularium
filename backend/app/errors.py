@@ -113,6 +113,7 @@ ERROR_CODES: frozenset[str] = frozenset(
         "endpoint_unresolvable",
         "entity_confirm_requires_entity",
         "entity_invalid_authority",
+        "entity_invalid_column",
         "entity_invalid_kind",
         "entity_invalid_status",
         "entity_mention_empty",

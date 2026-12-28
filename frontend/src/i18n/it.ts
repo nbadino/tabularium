@@ -4949,6 +4949,7 @@ export const it = {
       endpoint_unresolvable: 'endpoint non risolvibile',
       entity_confirm_requires_entity: 'scegli o crea un’entità prima di confermare la menzione',
       entity_invalid_authority: 'autorità non valida per l’entità: {authority}',
+      entity_invalid_column: 'colonna non presente nella serie: {column}',
       entity_invalid_kind: 'tipo di entità non valido: {kind}',
       entity_invalid_status: 'azione non valida per la menzione: {status}',
       entity_mention_empty: 'la menzione non può essere vuota',

@@ -288,4 +288,233 @@ describe('EntityLayerPanel', () => {
     await waitFor(() => expect(screen.queryByText('Genoa')).not.toBeInTheDocument())
     expect(screen.getByRole('cell', { name: 'Vessel' })).toBeInTheDocument()
   })
+
+  it('clears pickByMention entries referencing a deleted entity while preserving others', async () => {
+    const LIVORNO: ProjectEntity = {
+      ...GENOVA,
+      id: 2,
+      canonical_name: 'Livorno',
+      external_id: 'Q40169',
+      entity_ref: 'wikidata:Q40169',
+    }
+    const twoEntities: SeriesEntities = {
+      ...SUGGESTED_RESPONSE,
+      entities: [GENOVA, LIVORNO],
+      mentions: [
+        SUGGESTED_RESPONSE.mentions[0],
+        {
+          column_name: 'Port',
+          kind: 'place',
+          mention_norm: 'leghorn',
+          mention_raw: 'Leghorn',
+          count: 1,
+          status: 'unresolved',
+          entity_id: null,
+          canonical_name: null,
+          entity_ref: null,
+          candidates: [],
+        },
+      ],
+      pending_count: 2,
+    }
+    const afterDelete: SeriesEntities = {
+      ...twoEntities,
+      entities: [LIVORNO],
+    }
+
+    calls.onGet = () => twoEntities
+    render(
+      <EntityLayerPanel
+        projectId={3}
+        seriesId="s1"
+        verifiedOnly={false}
+        continuations={true}
+        defaultOpen={true}
+        canEditOverride={true}
+        onChanged={() => {}}
+      />,
+    )
+
+    expect(await screen.findByText('Genoa')).toBeInTheDocument()
+
+    // Pick Genova (id 1) for Genoa and Livorno (id 2) for Leghorn.
+    fireEvent.click(screen.getByRole('combobox', { name: 'Genoa: Choose entity…' }))
+    const genoaList = await screen.findByRole('listbox', { name: 'Genoa: Choose entity…' })
+    fireEvent.click(within(genoaList).getByRole('option', { name: 'Genova (wikidata:Q1449)' }))
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Leghorn: Choose entity…' }))
+    const leghornList = await screen.findByRole('listbox', { name: 'Leghorn: Choose entity…' })
+    fireEvent.click(within(leghornList).getByRole('option', { name: 'Livorno (wikidata:Q40169)' }))
+
+    const genoaRow = screen.getByText('Genoa').closest('li')!
+    const leghornRow = screen.getByText('Leghorn').closest('li')!
+    expect(within(genoaRow).getByRole('button', { name: 'Confirm' })).toBeEnabled()
+    expect(within(leghornRow).getByRole('button', { name: 'Confirm' })).toBeEnabled()
+
+    // Delete Genova (id 1).
+    calls.onGet = () => afterDelete
+    const genovaEntityRow = screen.getByText('Genova').closest('li')!
+    fireEvent.click(within(genovaEntityRow).getByRole('button', { name: 'Delete' }))
+    fireEvent.click(within(genovaEntityRow).getByRole('button', { name: 'Confirm delete' }))
+
+    await waitFor(() => expect(calls.deletes).toEqual(['/projects/3/entities/1']))
+    await waitFor(() =>
+      expect(within(genoaRow).getByRole('button', { name: 'Confirm' })).toBeDisabled(),
+    )
+    expect(within(leghornRow).getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  })
+
+  it('refreshes entities when createAndConfirm creates an entity but confirm PUT fails', async () => {
+    const CREATED: ProjectEntity = {
+      ...GENOVA,
+      id: 9,
+      canonical_name: 'Genova New',
+      external_id: null,
+      authority: null,
+      entity_ref: 'ent:9',
+    }
+    const initial: SeriesEntities = {
+      ...SUGGESTED_RESPONSE,
+      entities: [],
+      mentions: [
+        {
+          ...SUGGESTED_RESPONSE.mentions[0],
+          status: 'unresolved',
+          candidates: [],
+        },
+      ],
+    }
+    const afterCreate: SeriesEntities = {
+      ...initial,
+      entities: [CREATED],
+    }
+
+    let getCount = 0
+    calls.onGet = () => {
+      getCount += 1
+      return getCount === 1 ? initial : afterCreate
+    }
+    calls.onPost = () => CREATED
+    calls.onPut = () => {
+      throw new Error('confirm failed')
+    }
+
+    render(
+      <EntityLayerPanel
+        projectId={3}
+        seriesId="s1"
+        verifiedOnly={false}
+        continuations={true}
+        defaultOpen={true}
+        canEditOverride={true}
+        onChanged={() => {}}
+      />,
+    )
+
+    expect(await screen.findByText('Genoa')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Create & confirm' }))
+    fireEvent.change(screen.getByLabelText('Genoa: Canonical name'), {
+      target: { value: 'Genova New' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => expect(calls.posts).toHaveLength(1))
+    await waitFor(() => expect(calls.puts).toHaveLength(1))
+    // Refreshed list displays the newly created entity AND surfaces the confirm error.
+    expect(await screen.findByText('Genova New')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(getCount).toBe(2)
+  })
+
+  it('ignores out-of-order concurrent mention mutations within the same series', async () => {
+    const initial: SeriesEntities = {
+      ...SUGGESTED_RESPONSE,
+      mentions: [
+        {
+          column_name: 'Port',
+          kind: 'place',
+          mention_norm: 'genoa',
+          mention_raw: 'Genoa',
+          count: 3,
+          status: 'unresolved',
+          entity_id: null,
+          canonical_name: null,
+          entity_ref: null,
+          candidates: [],
+        },
+        {
+          column_name: 'Port',
+          kind: 'place',
+          mention_norm: 'livorno',
+          mention_raw: 'Livorno',
+          count: 2,
+          status: 'unresolved',
+          entity_id: null,
+          canonical_name: null,
+          entity_ref: null,
+          candidates: [],
+        },
+      ],
+      confirmed_count: 0,
+      pending_count: 2,
+    }
+    const staleGenoaSnapshot: SeriesEntities = {
+      ...initial,
+      mentions: [{ ...initial.mentions[0], status: 'rejected' }, initial.mentions[1]],
+      pending_count: 1,
+    }
+    const newerLivornoSnapshot: SeriesEntities = {
+      ...initial,
+      mentions: [initial.mentions[0], { ...initial.mentions[1], status: 'rejected' }],
+      pending_count: 1,
+    }
+
+    let resolveGenoa!: (val: SeriesEntities) => void
+    let resolveLivorno!: (val: SeriesEntities) => void
+    calls.onGet = () => initial
+    calls.onPut = (_url, body) => {
+      const payload = body as { mention_raw: string }
+      if (payload.mention_raw === 'Genoa') {
+        return new Promise<SeriesEntities>((resolve) => {
+          resolveGenoa = resolve
+        })
+      }
+      return new Promise<SeriesEntities>((resolve) => {
+        resolveLivorno = resolve
+      })
+    }
+
+    render(
+      <EntityLayerPanel
+        projectId={3}
+        seriesId="s1"
+        verifiedOnly={false}
+        continuations={true}
+        defaultOpen={true}
+        canEditOverride={true}
+        onChanged={() => {}}
+      />,
+    )
+
+    expect(await screen.findByText('Genoa')).toBeInTheDocument()
+    const genoaRow = screen.getByText('Genoa').closest('li')!
+    const livornoRow = screen.getByText('Livorno').closest('li')!
+
+    // Start Genoa mutation first, then Livorno mutation concurrently.
+    fireEvent.click(within(genoaRow).getByRole('button', { name: 'Reject' }))
+    fireEvent.click(within(livornoRow).getByRole('button', { name: 'Reject' }))
+    await waitFor(() => expect(calls.puts).toHaveLength(2))
+
+    // Newer mutation (Livorno) resolves first.
+    resolveLivorno(newerLivornoSnapshot)
+    await waitFor(() => expect(within(livornoRow).getByText('rejected')).toBeInTheDocument())
+
+    // Older mutation (Genoa) resolves afterwards and must NOT overwrite newer snapshot.
+    resolveGenoa(staleGenoaSnapshot)
+    await waitFor(() =>
+      expect(within(genoaRow).getByRole('button', { name: 'Reject' })).toBeEnabled(),
+    )
+    expect(within(livornoRow).getByText('rejected')).toBeInTheDocument()
+    expect(within(genoaRow).getByText('unresolved')).toBeInTheDocument()
+  })
 })
