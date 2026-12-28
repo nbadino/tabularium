@@ -15,10 +15,17 @@ on:
 permissions:
   contents: read
 
+# Serialize releases so overlapping v* tags queue instead of racing on :latest;
+# never cancel an active publish.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   # R14: a tag on a red commit must not publish. Same checks as ci.yml, one Python.
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -52,6 +59,7 @@ jobs:
   build:
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -88,14 +96,31 @@ jobs:
         run: |
           uv tool install --python 3.12 out/*.whl
           tabularium --version
-          tabularium --no-browser --port 8790 --data "$RUNNER_TEMP/tab-data" &
+          LOG="$RUNNER_TEMP/wheel-smoke.log"
+          tabularium --no-browser --port 8790 --data "$RUNNER_TEMP/tab-data" >"$LOG" 2>&1 &
           SERVER=$!
+          cleanup() {
+            status=$?
+            kill "$SERVER" 2>/dev/null || true
+            wait "$SERVER" 2>/dev/null || true
+            if [ "$status" -ne 0 ] && [ -f "$LOG" ]; then
+              cat "$LOG" >&2
+            fi
+          }
+          trap cleanup EXIT
+          healthy=0
           for _ in $(seq 1 60); do
-            curl -fsS http://127.0.0.1:8790/api/health && break
+            if curl -fsS http://127.0.0.1:8790/api/health; then
+              healthy=1
+              break
+            fi
             sleep 1
           done
+          if [ "$healthy" -ne 1 ]; then
+            echo "tabularium server failed to become healthy" >&2
+            exit 1
+          fi
           curl -fsS http://127.0.0.1:8790/ | grep -q '<div id="root">'
-          kill "$SERVER"
 
       - name: Assemble archives
         env:
@@ -169,6 +194,7 @@ jobs:
     needs: build
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       id-token: write
@@ -209,6 +235,7 @@ jobs:
     needs: release
     if: github.ref_type == 'tag' && vars.PYPI_PUBLISH == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: pypi
       url: https://pypi.org/project/tabularium/
@@ -228,6 +255,7 @@ jobs:
     needs: release
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
