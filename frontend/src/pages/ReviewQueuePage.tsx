@@ -1,4 +1,5 @@
 /** The pages left to review, the most doubtful first; the Studio follows the same order. */
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../app/auth'
@@ -11,6 +12,7 @@ import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
 import type { BulkWorkTarget } from '../lib/bulkWork'
 import { pageLabel } from '../lib/pageLabel'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { applyRangeSelection } from '../lib/rangeSelect'
 import type {
   CollectionsOverview,
@@ -56,10 +58,14 @@ export default function ReviewQueuePage() {
       unassignedOnly,
   )
 
-  const [queue, setQueue] = useState<ReviewQueueOut | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<unknown>(null)
-  const [retryKey, setRetryKey] = useState(0)
+  const [loadError, setLoadError] = useState<unknown>(null)
+  // Apart from the queue's own error: a queue read again must not erase why an action failed.
+  const [actionError, setActionError] = useState<unknown>(null)
+  const error = actionError ?? loadError
+  const dismissError = () => {
+    setLoadError(null)
+    setActionError(null)
+  }
   const [limit, setLimit] = useState(BATCH)
 
   const [project, setProject] = useState<Project | null>(null)
@@ -102,17 +108,18 @@ export default function ReviewQueuePage() {
   ])
 
   useEffect(() => {
-    setQueue(null)
     setLimit(BATCH)
     setSelected(new Set())
     selectionAnchorRef.current = null
     setBatchNotice(null)
     setBatchSkipped([])
+    setActionError(null)
   }, [projectId])
 
   useEffect(() => {
     setSelected(new Set())
     selectionAnchorRef.current = null
+    setActionError(null)
     setLimit(BATCH)
   }, [queryString])
 
@@ -150,31 +157,37 @@ export default function ReviewQueuePage() {
     }
   }, [projectId, auth.phase, auth.enabled])
 
+  // Long comparisons are computed a few seconds at a time: ask again until none is left.
+  const reviewQueueQuery = useQuery({
+    queryKey: queryKeys.reviewQueue(projectId, queryString),
+    queryFn: ({ signal }) =>
+      apiGet<ReviewQueueOut>(`/projects/${projectId}/review-queue${queryString}`, { signal }),
+    retry: false,
+    refetchInterval: (query) => {
+      if (query.state.status === 'error') return false
+      return (query.state.data?.comparing ?? 0) > 0 ? 500 : false
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  const queue = reviewQueueQuery.data ?? null
+  const loading = reviewQueueQuery.isFetching
+
   useEffect(() => {
-    let alive = true
-    let timer = 0
-    setLoading(true)
-    setError(null)
-    // Long comparisons are computed a few seconds at a time: ask again until none is left.
-    const load = () =>
-      apiGet<ReviewQueueOut>(`/projects/${projectId}/review-queue${queryString}`)
-        .then((out) => {
-          if (!alive) return
-          setQueue(out)
-          if (out.comparing > 0) timer = window.setTimeout(() => void load(), 500)
-        })
-        .catch((e) => {
-          if (alive) setError(e)
-        })
-        .finally(() => {
-          if (alive) setLoading(false)
-        })
-    void load()
-    return () => {
-      alive = false
-      window.clearTimeout(timer)
+    if (
+      reviewQueueQuery.errorUpdatedAt > reviewQueueQuery.dataUpdatedAt &&
+      reviewQueueQuery.error
+    ) {
+      setLoadError(reviewQueueQuery.error)
+    } else if (reviewQueueQuery.dataUpdatedAt > 0 && !reviewQueueQuery.isError) {
+      setLoadError(null)
     }
-  }, [projectId, queryString, retryKey])
+  }, [
+    reviewQueueQuery.dataUpdatedAt,
+    reviewQueueQuery.error,
+    reviewQueueQuery.errorUpdatedAt,
+    reviewQueueQuery.isError,
+  ])
 
   const updateFilter = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams)
@@ -241,9 +254,9 @@ export default function ReviewQueuePage() {
       selectionAnchorRef.current = null
     },
     onSuccess: () => {
-      setRetryKey((n) => n + 1)
+      void reviewQueueQuery.refetch()
     },
-    onError: setError,
+    onError: setActionError,
     busy: batchBusy,
     setBusy: setBatchBusy,
     notice: batchNotice,
@@ -258,7 +271,7 @@ export default function ReviewQueuePage() {
     setBatchBusy(true)
     setBatchNotice(null)
     setBatchSkipped([])
-    setError(null)
+    setActionError(null)
     try {
       const res = await apiPost<BatchApproveReport>(`/projects/${projectId}/pages/approve`, {
         page_ids: pageIds,
@@ -278,9 +291,9 @@ export default function ReviewQueuePage() {
       } else {
         setSelected(new Set((res.skipped ?? []).map((s) => s.page_id)))
       }
-      setRetryKey((n) => n + 1)
+      void reviewQueueQuery.refetch()
     } catch (e) {
-      setError(e)
+      setActionError(e)
     } finally {
       setBatchBusy(false)
     }
@@ -460,9 +473,12 @@ export default function ReviewQueuePage() {
       {error != null && (
         <ErrorNotice
           error={error}
-          onRetry={() => setRetryKey((n) => n + 1)}
+          onRetry={() => {
+            dismissError()
+            void reviewQueueQuery.refetch()
+          }}
           retrying={loading}
-          onDismiss={queue ? () => setError(null) : undefined}
+          onDismiss={queue ? dismissError : undefined}
         />
       )}
 
