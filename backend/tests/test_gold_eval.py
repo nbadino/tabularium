@@ -383,6 +383,7 @@ def _xiaomi_run(project_id: int, **cfg) -> Path:
 def test_prepare_evaluates_before_download_and_keeps_the_model_when_eval_fails(
     monkeypatch, tmp_path, outcome
 ):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
     pid, _page = _gold_project(tmp_path / outcome)
     run_dir = _xiaomi_run(pid, gold_eval={"enabled": True, "max_minutes": 20})
     known = tmp_path / "known_hosts"
@@ -426,6 +427,7 @@ def test_prepare_evaluates_before_download_and_keeps_the_model_when_eval_fails(
 
 
 def test_prepare_without_the_option_does_not_evaluate(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
     pid, _page = _gold_project(tmp_path / "off")
     run_dir = _xiaomi_run(pid)
     known = tmp_path / "known_hosts"

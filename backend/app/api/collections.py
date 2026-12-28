@@ -5,14 +5,13 @@ from __future__ import annotations
 import sqlite3
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, StringConstraints
 
 from ..adapters import collections as collectionstore
 from ..errors import AppError
 from ..services import auth as authsvc
 from ..services import collections as collectionsvc
-from ..services.i18n import parse_lang
 from .deps import ResourceRead, ResourceWrite
 
 router = APIRouter(
@@ -40,11 +39,7 @@ class MovePagesIn(BaseModel):
     collection_id: int | None
 
 
-def _lang(request: Request) -> str:
-    return parse_lang(request.headers.get("accept-language"))
-
-
-def _collection_or_404(project_id: int, collection_id: int, lang: str) -> dict:
+def _collection_or_404(project_id: int, collection_id: int) -> dict:
     collection = collectionstore.get(project_id, collection_id)
     if collection is None:
         raise AppError(404, "collection_not_found")
@@ -81,11 +76,9 @@ def rename_collection(
     project_id: int,
     collection_id: int,
     payload: CollectionIn,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
-    lang = _lang(request)
-    _collection_or_404(project_id, collection_id, lang)
+    _collection_or_404(project_id, collection_id)
     try:
         return collectionstore.rename(project_id, collection_id, payload.name)
     except sqlite3.IntegrityError as exc:
@@ -97,12 +90,10 @@ def set_collection_cover(
     project_id: int,
     collection_id: int,
     payload: CoverIn,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
     """The page shown for the collection in the list, chosen among its own pages."""
-    lang = _lang(request)
-    _collection_or_404(project_id, collection_id, lang)
+    _collection_or_404(project_id, collection_id)
     if not collectionstore.set_cover(project_id, collection_id, payload.page_id):
         raise AppError(422, "collection_cover_not_member")
     return collectionstore.get(project_id, collection_id)
@@ -112,14 +103,12 @@ def set_collection_cover(
 def delete_collection(
     project_id: int,
     collection_id: int,
-    request: Request,
     # Required, with no default: the user always says what happens to the pages.
     pages: Annotated[Literal["unassign", "delete"], Query()],
     _auth: ResourceWrite,
     confirm: Annotated[bool, Query()] = False,
 ) -> dict:
-    lang = _lang(request)
-    _collection_or_404(project_id, collection_id, lang)
+    _collection_or_404(project_id, collection_id)
     if pages == "delete":
         if authsvc.require_project_access(project_id, _auth, write=True) != "owner":
             raise AppError(403, "collection_delete_owner")
@@ -135,12 +124,10 @@ def delete_collection(
 def move_pages(
     project_id: int,
     payload: MovePagesIn,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
-    lang = _lang(request)
     if payload.collection_id is not None:
-        _collection_or_404(project_id, payload.collection_id, lang)
+        _collection_or_404(project_id, payload.collection_id)
     page_ids = sorted(set(payload.page_ids))
     if collectionstore.foreign_pages(project_id, page_ids):
         raise AppError(404, "collection_pages_not_found")

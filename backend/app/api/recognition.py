@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -14,7 +14,6 @@ from ..adapters import runs as runstore
 from ..errors import AppError
 from ..services import auth as authsvc
 from ..services import recognition as recognitionsvc
-from ..services.i18n import parse_lang
 from .deps import CurrentUser, ResourceRead, ResourceWrite
 
 router = APIRouter(
@@ -59,10 +58,8 @@ def list_recognition_runs(
 def create_recognition_run(
     project_id: int,
     payload: RecognitionRunCreate,
-    request: Request,
     user: ResourceWrite,
 ) -> dict:
-    lang = parse_lang(request.headers.get("accept-language"))
     if payload.mode == "replace_all" and not payload.confirm:
         raise AppError(409, "prefill_confirm")
     if payload.stop_policy != "none" and payload.profile_id is None and not authsvc.is_admin(user):
@@ -75,7 +72,6 @@ def create_recognition_run(
         model_mode=payload.model_mode,
         stop_policy=payload.stop_policy,
         owner_id=user.get("id"),
-        lang=lang,
         profile_id=payload.profile_id,
     )
 
@@ -117,29 +113,26 @@ def cancel_recognition_run(
 def pause_recognition_run(
     project_id: int,
     run_id: int,
-    request: Request,
     _user: ResourceWrite,
 ) -> dict:
     _run_in_project_or_404(run_id, project_id)
-    return recognitionsvc.pause_run(run_id, parse_lang(request.headers.get("accept-language")))
+    return recognitionsvc.pause_run(run_id)
 
 
 @router.post("/api/projects/{project_id}/recognition-runs/{run_id}/resume")
 def resume_recognition_run(
     project_id: int,
     run_id: int,
-    request: Request,
     _user: ResourceWrite,
 ) -> dict:
     _run_in_project_or_404(run_id, project_id)
-    return recognitionsvc.resume_run(run_id, parse_lang(request.headers.get("accept-language")))
+    return recognitionsvc.resume_run(run_id)
 
 
 @router.post("/api/projects/{project_id}/recognition-runs/{run_id}/retry", status_code=202)
 def retry_recognition_run(
     project_id: int,
     run_id: int,
-    request: Request,
     user: ResourceWrite,
 ) -> dict:
     _run_in_project_or_404(run_id, project_id)
@@ -147,7 +140,6 @@ def retry_recognition_run(
         run_id,
         owner_id=user.get("id"),
         allow_stop=authsvc.is_admin(user),
-        lang=parse_lang(request.headers.get("accept-language")),
     )
 
 
@@ -155,7 +147,6 @@ def retry_recognition_run(
 def export_recognition_run(
     project_id: int,
     run_id: int,
-    request: Request,
     _user: ResourceRead,
     scope: Literal["raw", "reviewed"] = "reviewed",
     format: Literal[
@@ -174,7 +165,6 @@ def export_recognition_run(
     include_page_headers: bool = True,
 ):
     _run_in_project_or_404(run_id, project_id)
-    lang = parse_lang(request.headers.get("accept-language"))
     if collection is not None and collection != "none":
         if not collection.isdigit():
             raise AppError(400, "collection_filter_invalid")
@@ -194,7 +184,6 @@ def export_recognition_run(
         page_breaks=page_breaks,
         line_breaks=line_breaks,
         include_page_headers=include_page_headers,
-        lang=lang,
     )
     if format in {"page_zip", "alto_zip"}:
         return StreamingResponse(body, media_type="application/zip", headers=_attachment(filename))

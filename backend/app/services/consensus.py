@@ -79,7 +79,6 @@ def list_profiles(user: dict | None = None) -> list[dict[str, Any]]:
 def save_current_as_profile(
     name: str,
     actor: dict | None = None,
-    lang: str | None = None,
 ) -> dict[str, Any]:
     """Copy the configured model into a new inactive profile; its key becomes the
     saving administrator's own key for it.
@@ -152,7 +151,7 @@ def save_current_as_profile(
     return next(item for item in list_profiles(actor) if item["id"] == profile_id)
 
 
-def delete_profile(profile_id: int, actor: dict | None = None, lang: str | None = None) -> None:
+def delete_profile(profile_id: int, actor: dict | None = None) -> None:
     row = profilestore.get(profile_id)
     if row is None or row["name"] == LEGACY_PROFILE:
         raise AppError(404, "consensus_profile_not_found")
@@ -192,7 +191,7 @@ def _attach_counts(run: dict[str, Any], counts: dict[str, int]) -> dict[str, Any
     return run
 
 
-def get_run(run_id: int, lang: str | None = None) -> dict[str, Any]:
+def get_run(run_id: int) -> dict[str, Any]:
     run = runstore.get(run_id)
     if run is None:
         raise AppError(404, "consensus_run_not_found")
@@ -368,7 +367,7 @@ def open_disagreements(project_id: int) -> tuple[dict[int, dict[str, int]], set[
 def run_pages(run_id: int, lang: str | None = None) -> list[dict[str, Any]]:
     """Each page of a run: every model's state and, once two models have read it,
     the agreement and what is left to look at (numbers, words, missing readings)."""
-    get_run(run_id, lang)
+    get_run(run_id)
     pages: dict[int, dict[str, Any]] = {}
     for row in runstore.run_page_states(run_id):
         page = pages.setdefault(
@@ -412,7 +411,6 @@ def create_run(
     profile_ids: list[int],
     *,
     owner_id: int | None = None,
-    lang: str | None = None,
 ) -> dict[str, Any]:
     pages = list(dict.fromkeys(int(pid) for pid in page_ids))
     profiles = list(dict.fromkeys(int(pid) for pid in profile_ids))
@@ -425,7 +423,7 @@ def create_run(
         row = profilestore.get(profile_id)
         if row is None or row["name"] == LEGACY_PROFILE:
             raise AppError(404, "consensus_profile_not_found")
-        model_keys.require_usable(row, owner_id, lang)
+        model_keys.require_usable(row, owner_id)
         models.append(
             {
                 "key": _model_key(profile_id),
@@ -678,7 +676,6 @@ def cancel_run(run_id: int) -> dict[str, Any]:
 
 def retry_failed(
     run_id: int,
-    lang: str | None = None,
     *,
     user_id: int | None = None,
 ) -> dict[str, Any]:
@@ -686,7 +683,7 @@ def retry_failed(
 
     Whoever retries starts the requests: the models are reached with their keys.
     """
-    run = get_run(run_id, lang)
+    run = get_run(run_id)
     with _LOCK:
         active = run_id in _ACTIVE
     if active or run["state"] in {"queued", "running"}:
@@ -694,11 +691,11 @@ def retry_failed(
     for model in run["models"]:
         row = profilestore.get(int(model["profile_id"]))
         if row is not None:
-            model_keys.require_usable(row, user_id, lang)
+            model_keys.require_usable(row, user_id)
     if not runstore.requeue_failed(run_id):
         raise AppError(409, "consensus_nothing_to_retry")
     _start(run_id, user_id)
-    return get_run(run_id, lang)
+    return get_run(run_id)
 
 
 def adopt_output(
@@ -708,7 +705,6 @@ def adopt_output(
     *,
     replace_human: bool = False,
     actor: dict | None = None,
-    lang: str | None = None,
 ) -> dict[str, Any]:
     """Write one model's saved reading as the drafts of the pages, without asking it again.
 
@@ -719,7 +715,7 @@ def adopt_output(
     unless `replace_human` says to replace those too (the UI asks first). The page
     revision advances, so an approval lapses and an open Studio reloads.
     """
-    run = get_run(run_id, lang)
+    run = get_run(run_id)
     model = next((m for m in run["models"] if m["key"] == model_key), None)
     if model is None:
         raise AppError(404, "consensus_model_not_found")
@@ -794,7 +790,6 @@ def adopt_block(
     index: int,
     *,
     actor: dict | None = None,
-    lang: str | None = None,
 ) -> dict[str, Any]:
     """Add one block of a model's saved reading to the page, as an unverified draft.
 
@@ -803,7 +798,7 @@ def adopt_block(
     the table editor can open. Nothing on the page is removed or changed. The
     revision advances, so an open Studio reloads.
     """
-    run = get_run(run_id, lang)
+    run = get_run(run_id)
     model = next((m for m in run["models"] if m["key"] == model_key), None)
     if model is None:
         raise AppError(404, "consensus_model_not_found")
@@ -1172,7 +1167,7 @@ def _box(points: list) -> list[float]:
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
-def block_comparison(block_id: int, grid: dict, lang: str | None = None) -> dict[str, Any]:
+def block_comparison(block_id: int, grid: dict) -> dict[str, Any]:
     """The models' readings of the table the user is editing, cell by cell.
 
     `grid` is the editor's current grid (it may hold unsaved edits), so the

@@ -311,7 +311,7 @@ def test_cancelling_keeps_the_pages_already_imported(library, project):
 def test_an_oversized_answer_is_cut(library, project, monkeypatch):
     monkeypatch.setattr(iiif_import, "MANIFEST_MAX_BYTES", 100)
     with pytest.raises(HTTPException) as failed:
-        iiif_import.read_manifest(MANIFEST, "en")
+        iiif_import.read_manifest(MANIFEST)
     assert failed.value.status_code == 400
 
 
@@ -332,7 +332,7 @@ def test_private_addresses_are_never_fetched(project, monkeypatch, target):
         iiif_import, "_client", lambda: httpx.Client(transport=httpx.MockTransport(refuse))
     )
     with pytest.raises(HTTPException):
-        iiif_import.read_manifest(target, "en")
+        iiif_import.read_manifest(target)
 
 
 def test_a_redirect_to_a_private_address_is_not_followed(project, monkeypatch):
@@ -346,7 +346,7 @@ def test_a_redirect_to_a_private_address_is_not_followed(project, monkeypatch):
         iiif_import, "_client", lambda: httpx.Client(transport=httpx.MockTransport(answer))
     )
     with pytest.raises(HTTPException):
-        iiif_import.read_manifest("https://1.1.1.1/m.json", "en")
+        iiif_import.read_manifest("https://1.1.1.1/m.json")
     assert sent == ["https://1.1.1.1/m.json"]
 
 
@@ -425,7 +425,7 @@ def test_dns_rebinding_is_blocked_for_fetch_and_read_manifest(monkeypatch, tmp_p
 
     def _call_read_manifest():
         with pytest.raises(HTTPException) as exc:
-            iiif_import.read_manifest("https://rebind.example.test/manifest.json", "en")
+            iiif_import.read_manifest("https://rebind.example.test/manifest.json")
         assert exc.value.status_code == 400
 
     def _call_fetch():

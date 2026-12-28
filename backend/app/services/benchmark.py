@@ -71,7 +71,7 @@ def _cache_path(project_id: int, target: dict, page_id: int, revision: int, opti
     return _cache_dir(project_id) / key
 
 
-def resolve_profile_target(target: dict, *, user: dict | None = None, lang: str = "it") -> dict:
+def resolve_profile_target(target: dict, *, user: dict | None = None) -> dict:
     """Resolve a saved model `profile_id` into endpoint, adapter, model, provider, and user key."""
     profile_id = target.get("profile_id")
     if profile_id is None:

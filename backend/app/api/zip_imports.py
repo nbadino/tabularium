@@ -53,7 +53,7 @@ def _lang(request: Request) -> str:
     return parse_lang(request.headers.get("accept-language"))
 
 
-def _refusal(exc: zip_import.UploadError, lang: str) -> HTTPException:
+def _refusal(exc: zip_import.UploadError) -> HTTPException:
     return AppError(exc.status, exc.code, params=exc.params)
 
 
@@ -67,14 +67,13 @@ def _project_or_404(project_id: int) -> None:
 def start_upload(
     project_id: int,
     payload: ZipUploadIn,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
     _project_or_404(project_id)
     try:
         return zip_import.start_upload(project_id, payload.filename, payload.size)
     except zip_import.UploadError as exc:
-        raise _refusal(exc, _lang(request)) from exc
+        raise _refusal(exc) from exc
 
 
 @router.put("/api/projects/{project_id}/zip-uploads/{upload_id}")
@@ -85,7 +84,6 @@ async def upload_chunk(
     offset: Annotated[int, Query(ge=0)],
     _auth: ResourceWrite,
 ) -> dict:
-    lang = _lang(request)
     declared = int(request.headers.get("content-length") or 0)
     if declared > zip_import.config.ZIP_CHUNK_BYTES:
         raise AppError(413, "zip_chunk_too_large")
@@ -98,34 +96,32 @@ async def upload_chunk(
     try:
         return await asyncio.to_thread(zip_import.append_chunk, project_id, upload_id, offset, data)
     except zip_import.UploadError as exc:
-        raise _refusal(exc, lang) from exc
+        raise _refusal(exc) from exc
 
 
 @router.get("/api/projects/{project_id}/zip-uploads/{upload_id}")
 def upload_status(
     project_id: int,
     upload_id: str,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
     """How many bytes arrived: where an interrupted upload resumes."""
     try:
         return zip_import.status(project_id, upload_id)
     except zip_import.UploadError as exc:
-        raise _refusal(exc, _lang(request)) from exc
+        raise _refusal(exc) from exc
 
 
 @router.delete("/api/projects/{project_id}/zip-uploads/{upload_id}")
 def cancel_upload(
     project_id: int,
     upload_id: str,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
     try:
         zip_import.cancel(project_id, upload_id)
     except zip_import.UploadError as exc:
-        raise _refusal(exc, _lang(request)) from exc
+        raise _refusal(exc) from exc
     return {"cancelled": True}
 
 
@@ -133,13 +129,12 @@ def cancel_upload(
 def inspect_upload(
     project_id: int,
     upload_id: str,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
     try:
         return zip_import.inspect(project_id, upload_id)
     except zip_import.UploadError as exc:
-        raise _refusal(exc, _lang(request)) from exc
+        raise _refusal(exc) from exc
 
 
 def _run_job(job_id: str, project_id: int, upload_id: str, payload: ZipImportIn, lang: str) -> None:
@@ -183,7 +178,7 @@ def import_upload(
         zip_import.inspect(project_id, upload_id)
         filename = zip_import.upload_filename(project_id, upload_id)
     except zip_import.UploadError as exc:
-        raise _refusal(exc, lang) from exc
+        raise _refusal(exc) from exc
     job_id = _registry.create(project_id, filename=filename, phase="extracting")
     threading.Thread(
         target=_run_job, args=(job_id, project_id, upload_id, payload, lang), daemon=True

@@ -47,10 +47,9 @@ def _lang(request: Request) -> str:
 def inspect_manifest(
     project_id: int,
     payload: IiifUrlIn,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
-    return iiif_import.inspect(project_id, payload.url, _lang(request))
+    return iiif_import.inspect(project_id, payload.url)
 
 
 def _run(job_id: str, project_id: int, manifest, payload: IiifImportIn, lang: str) -> None:
@@ -87,7 +86,7 @@ def start_import(
     lang = _lang(request)
     _get_project_or_404(None, project_id)
     validate_collection_target(project_id, payload.collection_id, payload.collection_name)
-    manifest = iiif_import.read_manifest(payload.url, lang)
+    manifest = iiif_import.read_manifest(payload.url)
     total = len(manifest.canvases)
     last = payload.last or total
     if not payload.first <= last <= total:

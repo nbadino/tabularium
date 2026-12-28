@@ -222,7 +222,7 @@ def test_document_mode_needs_a_model_that_reads_documents(monkeypatch):
     )
     monkeypatch.setattr(recognition, "_refuse_host_blocked", lambda *a: None)
     with pytest.raises(HTTPException) as refused:
-        recognition.create_run(1, [1], engine="model", model_mode="document", lang="en")
+        recognition.create_run(1, [1], engine="model", model_mode="document")
     assert refused.value.status_code == 422
     assert "whole documents" in refused.value.detail
 

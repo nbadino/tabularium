@@ -45,7 +45,6 @@ def export_project(
     page_breaks: bool = True,
     line_breaks: bool = False,
     include_page_headers: bool = True,
-    lang: str | None = None,
 ) -> tuple[Any, str]:
     """Build a project-level export in `fmt` and return `(payload_or_stream, filename)`."""
     if fmt not in PROJECT_EXPORT_FORMATS:

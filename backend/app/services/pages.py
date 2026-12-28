@@ -828,7 +828,7 @@ def approve_page(
 
     with connect() as conn:
         if worksvc.configured(conn, page_id):
-            worksvc.fail("work_use_review", lang)
+            worksvc.fail("work_use_review")
         accepted = _confirm_page_content(conn, page_id) if confirm_drafts else {}
         readiness = _compute_readiness(conn, page_id, lang=lang)
         page = pagestore.get(page_id)

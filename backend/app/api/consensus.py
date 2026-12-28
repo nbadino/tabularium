@@ -60,35 +60,33 @@ def _lang(request: Request) -> str:
 
 
 @router.post("/api/consensus/profiles", status_code=201)
-def save_profile(payload: ProfileCreate, request: Request, user: AdminUser) -> dict:
-    return consensussvc.save_current_as_profile(payload.name, actor=user, lang=_lang(request))
+def save_profile(payload: ProfileCreate, user: AdminUser) -> dict:
+    return consensussvc.save_current_as_profile(payload.name, actor=user)
 
 
 @router.put("/api/consensus/profiles/{profile_id}/key")
 def set_model_key(
     profile_id: int,
     payload: ModelKeyIn,
-    request: Request,
     user: CurrentUser,
 ) -> dict:
     """Store the current user's own API key for a saved model (encrypted, write-only)."""
-    return model_keys.set_key(profile_id, user, payload.api_key, _lang(request))
+    return model_keys.set_key(profile_id, user, payload.api_key)
 
 
 @router.delete("/api/consensus/profiles/{profile_id}/key", status_code=204)
 def delete_model_key(
     profile_id: int,
-    request: Request,
     user: CurrentUser,
 ) -> Response:
     """Remove the current user's own key; nobody else's is touched."""
-    model_keys.delete_key(profile_id, user, _lang(request))
+    model_keys.delete_key(profile_id, user)
     return Response(status_code=204)
 
 
 @router.delete("/api/consensus/profiles/{profile_id}", status_code=204)
-def delete_profile(profile_id: int, request: Request, user: AdminUser) -> Response:
-    consensussvc.delete_profile(profile_id, actor=user, lang=_lang(request))
+def delete_profile(profile_id: int, user: AdminUser) -> Response:
+    consensussvc.delete_profile(profile_id, actor=user)
     return Response(status_code=204)
 
 
@@ -101,7 +99,6 @@ def list_runs(project_id: int, _user: ResourceRead) -> dict:
 def create_run(
     project_id: int,
     payload: ConsensusRunCreate,
-    request: Request,
     user: ResourceWrite,
 ) -> dict:
     return consensussvc.create_run(
@@ -109,13 +106,11 @@ def create_run(
         payload.page_ids,
         payload.profile_ids,
         owner_id=user.get("id"),
-        lang=_lang(request),
     )
 
 
-def _run_of_project(project_id: int, run_id: int, request: Request) -> dict:
-    lang = _lang(request)
-    run = consensussvc.get_run(run_id, lang)
+def _run_of_project(project_id: int, run_id: int) -> dict:
+    run = consensussvc.get_run(run_id)
     if int(run["project_id"]) != project_id:
         raise AppError(404, "consensus_run_not_found")
     return run
@@ -125,20 +120,18 @@ def _run_of_project(project_id: int, run_id: int, request: Request) -> dict:
 def get_run(
     project_id: int,
     run_id: int,
-    request: Request,
     _user: ResourceRead,
 ) -> dict:
-    return _run_of_project(project_id, run_id, request)
+    return _run_of_project(project_id, run_id)
 
 
 @router.post("/api/projects/{project_id}/consensus-runs/{run_id}/cancel")
 def cancel_run(
     project_id: int,
     run_id: int,
-    request: Request,
     _user: ResourceWrite,
 ) -> dict:
-    _run_of_project(project_id, run_id, request)
+    _run_of_project(project_id, run_id)
     return consensussvc.cancel_run(run_id)
 
 
@@ -146,11 +139,10 @@ def cancel_run(
 def retry_run(
     project_id: int,
     run_id: int,
-    request: Request,
     user: ResourceWrite,
 ) -> dict:
-    _run_of_project(project_id, run_id, request)
-    return consensussvc.retry_failed(run_id, _lang(request), user_id=user.get("id"))
+    _run_of_project(project_id, run_id)
+    return consensussvc.retry_failed(run_id, user_id=user.get("id"))
 
 
 @router.post("/api/projects/{project_id}/consensus-runs/{run_id}/adopt")
@@ -158,18 +150,16 @@ def adopt_output(
     project_id: int,
     run_id: int,
     payload: AdoptRequest,
-    request: Request,
     user: ResourceWrite,
 ) -> dict:
     """One model's reading of the run becomes the drafts of its pages."""
-    _run_of_project(project_id, run_id, request)
+    _run_of_project(project_id, run_id)
     out = consensussvc.adopt_output(
         run_id,
         payload.model_key,
         payload.page_ids,
         replace_human=payload.replace_human,
         actor=user,
-        lang=_lang(request),
     )
     for page in out["written"]:
         _notify_live(page["page_id"], page["annotation_revision"], user)
@@ -181,18 +171,16 @@ def adopt_block(
     project_id: int,
     run_id: int,
     payload: AdoptBlockRequest,
-    request: Request,
     user: ResourceWrite,
 ) -> dict:
     """One block of a model's reading (a table only the models read) becomes a draft."""
-    _run_of_project(project_id, run_id, request)
+    _run_of_project(project_id, run_id)
     out = consensussvc.adopt_block(
         run_id,
         payload.model_key,
         payload.page_id,
         payload.index,
         actor=user,
-        lang=_lang(request),
     )
     _notify_live(payload.page_id, out["annotation_revision"], user)
     return out
@@ -225,7 +213,7 @@ def run_pages(
     _user: ResourceRead,
 ) -> dict:
     """Each page of the run: the models' states, the agreement, what is left to look at."""
-    _run_of_project(project_id, run_id, request)
+    _run_of_project(project_id, run_id)
     return {"items": consensussvc.run_pages(run_id, _lang(request))}
 
 
@@ -241,7 +229,7 @@ def page_consensus(
         # A run id from the query must belong to the page's project (R12).
         from ..adapters import pages as pagestore  # noqa: PLC0415
 
-        run = consensussvc.get_run(run_id, lang)
+        run = consensussvc.get_run(run_id)
         if int(run["project_id"]) != pagestore.project_of_page(page_id):
             raise AppError(404, "consensus_run_not_found")
     return consensussvc.page_comparison(page_id, run_id, lang)
@@ -251,11 +239,10 @@ def page_consensus(
 def block_consensus(
     block_id: int,
     grid: dict,
-    request: Request,
     _user: ResourceRead,
 ) -> dict:
     """The models' readings for the table being edited; `grid` is the editor's current one."""
-    return consensussvc.block_comparison(block_id, grid, _lang(request))
+    return consensussvc.block_comparison(block_id, grid)
 
 
 # --- shared decisions --------------------------------------------------------------
@@ -303,7 +290,6 @@ class RevertRequest(BaseModel):
 @router.get("/api/pages/{page_id}/consensus/decisions")
 def page_decisions(
     page_id: int,
-    request: Request,
     _user: ResourceRead,
     run_id: int | None = None,
 ) -> dict:
@@ -311,11 +297,10 @@ def page_decisions(
     from ..adapters import consensus as runstore  # noqa: PLC0415
     from ..adapters import pages as pagestore  # noqa: PLC0415
 
-    lang = _lang(request)
     if run_id is None:
         run_id = runstore.latest_run_for_page(page_id)
     else:
-        run = consensussvc.get_run(run_id, lang)
+        run = consensussvc.get_run(run_id)
         if int(run["project_id"]) != pagestore.project_of_page(page_id):
             raise AppError(404, "consensus_run_not_found")
     return decisionsvc.page_state(run_id, page_id)
@@ -325,12 +310,11 @@ def page_decisions(
 def record_decision(
     page_id: int,
     payload: DecisionCreate,
-    request: Request,
     response: Response,
     user: ResourceWrite,
 ) -> dict:
     """Record a decision taken in the Studio; 200 with no decision when it changes nothing."""
-    out = decisionsvc.record(page_id, payload.model_dump(exclude_none=True), user, _lang(request))
+    out = decisionsvc.record(page_id, payload.model_dump(exclude_none=True), user)
     response.status_code = 201 if out["decision"] is not None else 200
     return out
 
@@ -340,8 +324,7 @@ def revert_decision(
     page_id: int,
     decision_id: int,
     payload: RevertRequest,
-    request: Request,
     user: ResourceWrite,
 ) -> dict:
     """Put back the value the decision replaced; the revert is a decision too."""
-    return decisionsvc.revert(page_id, decision_id, payload.comment, user, _lang(request))
+    return decisionsvc.revert(page_id, decision_id, payload.comment, user)

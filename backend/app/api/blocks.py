@@ -7,7 +7,7 @@ import logging
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from PIL import Image
 
 from ..adapters import annotations as annotationstore
@@ -55,7 +55,6 @@ from ..services import pages as pagesvc
 from ..services import revisions as revisionsvc
 from ..services import table_guard as table_guard_svc
 from ..services import table_hint as table_hint_svc
-from ..services.i18n import parse_lang
 from ..services.table_provenance import with_cell_provenance
 from .deps import ResourceRead, ResourceWrite
 
@@ -583,7 +582,7 @@ def _editing_settings(project_id: int):
         yield settings
 
 
-def _validate_or_400(items, lang: str) -> list[dict]:
+def _validate_or_400(items) -> list[dict]:
     try:
         return labeling.validate_labels(items)
     except labeling.LabelValidationError as exc:
@@ -603,15 +602,13 @@ def project_labels(
 def put_project_labels(
     project_id: int,
     payload: LabelsIn,
-    request: Request,
     _auth: ResourceWrite,
 ) -> LabelSchemaOut:
     """Replace the project's **custom** classes (the defaults stay).
 
     Additive: defaults are not touched, custom ones are added/removed.
     """
-    lang = parse_lang(request.headers.get("accept-language"))
-    cleaned = _validate_or_400(payload.labels, lang)
+    cleaned = _validate_or_400(payload.labels)
     with _editing_settings(project_id) as settings:
         _store_custom_labels(settings, cleaned)
     return _label_schema(settings)
@@ -621,7 +618,6 @@ def put_project_labels(
 def create_project_label(
     project_id: int,
     payload: LabelIn,
-    request: Request,
     _auth: ResourceWrite,
 ) -> LabelSchemaOut:
     """Create **one** custom class, without touching the others.
@@ -629,8 +625,7 @@ def create_project_label(
     It is the quick gesture from the Studio (creating a class while annotating): unlike the PUT
     it does not rewrite the whole list, so two tabs do not overwrite each other.
     """
-    lang = parse_lang(request.headers.get("accept-language"))
-    cleaned = _validate_or_400([payload], lang)
+    cleaned = _validate_or_400([payload])
     with _editing_settings(project_id) as settings:
         customs = list(settings.get("labels") or [])
         name = cleaned[0]["name"]

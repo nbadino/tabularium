@@ -74,7 +74,7 @@ def get_work(page_id: int, user: ResourceRead):
 
 
 @router.put("/api/pages/{page_id}/work")
-def assign(page_id: int, payload: AssignmentIn, request: Request, user: ResourceWrite):
+def assign(page_id: int, payload: AssignmentIn, user: ResourceWrite):
     with connect() as conn:
         out = work.assign(
             conn,
@@ -83,7 +83,6 @@ def assign(page_id: int, payload: AssignmentIn, request: Request, user: Resource
             payload.reviewer_id,
             payload.expected_version,
             user,
-            parse_lang(request.headers.get("accept-language")),
         )
     return notify(out, user)
 
@@ -138,7 +137,7 @@ def review(page_id: int, payload: ReviewIn, request: Request, user: ResourceWrit
 
 
 @router.post("/api/pages/{page_id}/work/reopen")
-def reopen(page_id: int, payload: ReopenIn, request: Request, user: ResourceWrite):
+def reopen(page_id: int, payload: ReopenIn, user: ResourceWrite):
     with connect() as conn:
         out = work.reopen(
             conn,
@@ -146,6 +145,5 @@ def reopen(page_id: int, payload: ReopenIn, request: Request, user: ResourceWrit
             payload.expected_version,
             payload.note,
             user,
-            parse_lang(request.headers.get("accept-language")),
         )
     return notify(out, user)

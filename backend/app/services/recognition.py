@@ -153,7 +153,6 @@ def create_run(
     model_mode: str = "native",
     stop_policy: str = "disable_inference",
     owner_id: int | None = None,
-    lang: str | None = None,
     profile_id: int | None = None,
 ) -> dict[str, Any]:
     unique_ids = list(dict.fromkeys(int(value) for value in page_ids))
@@ -176,15 +175,14 @@ def create_run(
             mode=mode,
             model_mode=model_mode,
             owner_id=owner_id,
-            lang=lang,
         )
 
     cfg = inference.get_inference_config()
     if engine == "model" and not cfg.get("enabled", True):
         raise AppError(409, "activate_model_first")
     if engine == "model":
-        _refuse_host_blocked(str(cfg.get("adapter_id") or ""), lang)
-        _refuse_unsupported_document(model_mode, str(cfg.get("adapter_id") or ""), lang)
+        _refuse_host_blocked(str(cfg.get("adapter_id") or ""))
+        _refuse_unsupported_document(model_mode, str(cfg.get("adapter_id") or ""))
     try:
         runstore.check(project_id, unique_ids, engine=engine)
         if engine == "model":
@@ -246,7 +244,7 @@ def create_run(
     return get_run(run_id, results="none")
 
 
-def _refuse_host_blocked(adapter_id: str, lang: str | None) -> None:
+def _refuse_host_blocked(adapter_id: str) -> None:
     """Refuse a run this host cannot do at all, before queuing pages that would
     each fail the same way (a PaddleOCR-VL run on a CPU without AVX2 failed all
     527 pages of a document)."""
@@ -257,7 +255,7 @@ def _refuse_host_blocked(adapter_id: str, lang: str | None) -> None:
         raise AppError(409, f"model_host_{blocker}")
 
 
-def _refuse_unsupported_document(model_mode: str, adapter_id: str, lang: str | None) -> None:
+def _refuse_unsupported_document(model_mode: str, adapter_id: str) -> None:
     """A document run needs a model that parses whole documents: say so instead of
     silently going page by page."""
     if model_mode != "document":
@@ -280,7 +278,6 @@ def _create_profile_run(
     mode: str,
     model_mode: str,
     owner_id: int | None,
-    lang: str | None,
 ) -> dict[str, Any]:
     """A run on a saved model (a compute profile): an API service, reached with the
     API key of the user who starts the run (`model_keys`).
@@ -294,9 +291,9 @@ def _create_profile_run(
     profile = profilestore.get(profile_id)
     if profile is None or profile["name"] == "legacy-active":
         raise AppError(404, "saved_model_not_found")
-    model_keys.require_usable(profile, owner_id, lang)
-    _refuse_host_blocked(str(profile.get("model_adapter_id") or ""), lang)
-    _refuse_unsupported_document(model_mode, str(profile.get("model_adapter_id") or ""), lang)
+    model_keys.require_usable(profile, owner_id)
+    _refuse_host_blocked(str(profile.get("model_adapter_id") or ""))
+    _refuse_unsupported_document(model_mode, str(profile.get("model_adapter_id") or ""))
     try:
         run_id = runstore.create(
             project_id,
@@ -995,7 +992,7 @@ def cancel_run(run_id: int) -> dict[str, Any]:
     return get_run(run_id, results="none")
 
 
-def _set_paused(run_id: int, paused: bool, lang: str | None = None) -> dict[str, Any]:
+def _set_paused(run_id: int, paused: bool) -> dict[str, Any]:
     run = get_run(run_id, results="none")
     with _LOCK:
         live = run_id in _ACTIVE
@@ -1010,13 +1007,13 @@ def _set_paused(run_id: int, paused: bool, lang: str | None = None) -> dict[str,
     return get_run(run_id, results="none")
 
 
-def pause_run(run_id: int, lang: str | None = None) -> dict[str, Any]:
+def pause_run(run_id: int) -> dict[str, Any]:
     """Stop calling the model after the page in hand; `resume_run` picks up from there."""
-    return _set_paused(run_id, True, lang)
+    return _set_paused(run_id, True)
 
 
-def resume_run(run_id: int, lang: str | None = None) -> dict[str, Any]:
-    return _set_paused(run_id, False, lang)
+def resume_run(run_id: int) -> dict[str, Any]:
+    return _set_paused(run_id, False)
 
 
 def retry_failed_run(
@@ -1024,7 +1021,6 @@ def retry_failed_run(
     *,
     owner_id: int | None = None,
     allow_stop: bool = False,
-    lang: str | None = None,
 ) -> dict[str, Any]:
     run = get_run(run_id, results="none")
     if run["state"] in {"queued", "running"}:
@@ -1049,7 +1045,6 @@ def retry_failed_run(
         model_mode=str(run["model_mode"]),
         stop_policy=str(run["stop_policy"]) if allow_stop else "none",
         owner_id=owner_id,
-        lang=lang,
         profile_id=profile_id,
     )
 
@@ -1259,7 +1254,6 @@ def export_document(
     page_breaks: bool = True,
     line_breaks: bool = False,
     include_page_headers: bool = True,
-    lang: str | None = None,
 ) -> tuple[Any, str]:
     """The run export in `fmt`, and the file name to give it.
 
@@ -1302,7 +1296,6 @@ def export_document(
                 include_images=include_images,
                 title=stem,
                 allowed_tag_types=allowed_tag_types,
-                lang=lang,
             ),
             f"{stem}-{suffix}.zip",
         )
@@ -1364,7 +1357,6 @@ def _run_archival_zip(
     include_images: bool,
     title: str,
     allowed_tag_types: set[str] | None = None,
-    lang: str | None = None,
 ):
     from . import export_formats  # noqa: PLC0415
 

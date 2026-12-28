@@ -192,14 +192,14 @@ def resolved_for_pages(pairs: list[tuple[int, int]]) -> dict[tuple[int, int], li
 # --- recording ------------------------------------------------------------------
 
 
-def _run_of_page(run_id: int, page_id: int, lang: str | None) -> dict[str, Any]:
+def _run_of_page(run_id: int, page_id: int) -> dict[str, Any]:
     run = runstore.get(run_id)
     if run is None or int(run["project_id"]) != pagestore.project_of_page(page_id):
         raise AppError(404, "consensus_run_not_found")
     return run
 
 
-def _invalid(lang: str | None) -> HTTPException:
+def _invalid() -> HTTPException:
     return AppError(422, "consensus_decision_invalid")
 
 
@@ -209,16 +209,14 @@ def _single(decision: dict[str, Any], run: dict[str, Any], page_id: int) -> dict
     return _describe(by_id[decision["id"]], by_id, _models(run))
 
 
-def record(
-    page_id: int, payload: dict[str, Any], actor: dict | None, lang: str | None = None
-) -> dict[str, Any]:
+def record(page_id: int, payload: dict[str, Any], actor: dict | None) -> dict[str, Any]:
     """Record one decision taken in the Studio. Returns the decision (None when it
     would change nothing, such as settling an area already settled) and the areas
     settled now."""
     kind = payload["kind"]
     if kind not in CLIENT_KINDS:
-        raise _invalid(lang)
-    run = _run_of_page(int(payload["run_id"]), page_id, lang)
+        raise _invalid()
+    run = _run_of_page(int(payload["run_id"]), page_id)
     run_id = int(run["id"])
     cluster_id, block_id = payload.get("cluster_id"), payload.get("block_id")
     model_key = payload.get("model_key")
@@ -238,7 +236,7 @@ def record(
     about_id = None
     if kind in ("resolved", "reopened"):
         if cluster_id is None:
-            raise _invalid(lang)
+            raise _invalid()
         on = kind == "resolved"
         if (int(cluster_id) in settled) == on:
             return {"decision": None, "resolved": sorted(settled)}
@@ -246,21 +244,21 @@ def record(
         block_id = model_key = None
     elif kind == "use_model":
         if model_key is None or (cluster_id is None) == (block_id is None):
-            raise _invalid(lang)
+            raise _invalid()
         if cluster_id is not None:
             blocks_before = (before or {}).get("blocks")
             blocks_after = (after or {}).get("blocks")
             if not isinstance(blocks_before, list) or not isinstance(blocks_after, list):
-                raise _invalid(lang)
+                raise _invalid()
             before = {"resolved": int(cluster_id) in settled, "blocks": blocks_before}
             after = {"resolved": True, "blocks": blocks_after}
         elif _cells(before) is None or _cells(after) is None:
-            raise _invalid(lang)
+            raise _invalid()
         else:
             before, after = {"cells": _cells(before)}, {"cells": _cells(after)}
     elif kind == "removed":
         if cluster_id is None:
-            raise _invalid(lang)
+            raise _invalid()
         before = {
             "resolved": int(cluster_id) in settled,
             "blocks": (before or {}).get("blocks") or [],
@@ -269,14 +267,14 @@ def record(
         block_id = None
     elif kind in ("confirm_mine", "group_confirm"):
         if block_id is None or _cells(before) is None or _cells(after) is None:
-            raise _invalid(lang)
+            raise _invalid()
         if len(_cells(before) or []) != len(_cells(after) or []):
-            raise _invalid(lang)
+            raise _invalid()
         before, after = {"cells": _cells(before)}, {"cells": _cells(after)}
         cluster_id = None
     else:  # comment
         if comment is None:
-            raise _invalid(lang)
+            raise _invalid()
         about_id = payload.get("about_id")
         if about_id is not None and not any(item["id"] == about_id for item in decisions):
             raise AppError(404, "consensus_decision_not_found")
@@ -338,7 +336,7 @@ def record_adoption(
 # --- revert ---------------------------------------------------------------------
 
 
-def _changed(lang: str | None) -> HTTPException:
+def _changed() -> HTTPException:
     return AppError(409, "consensus_decision_changed")
 
 
@@ -352,28 +350,26 @@ def _same_cell(current: dict[str, Any] | None, expected: dict[str, Any]) -> bool
     )
 
 
-def _revert_cells(
-    writer, block_id: int | None, before: list[dict], after: list[dict], lang: str | None
-) -> None:
+def _revert_cells(writer, block_id: int | None, before: list[dict], after: list[dict]) -> None:
     row = writer.table(block_id) if block_id is not None else None
     grid = json.loads(row["grid_json"] or "{}") if row is not None else None
     if not grid:
-        raise _changed(lang)
+        raise _changed()
     at = {(int(cell["r"]), int(cell["c"])): cell for cell in grid.get("cells") or []}
     for expected in after:
         if not _same_cell(at.get((int(expected["r"]), int(expected["c"]))), expected):
-            raise _changed(lang)
+            raise _changed()
     for previous in before:
         cell = at.get((int(previous["r"]), int(previous["c"])))
         if cell is None:
-            raise _changed(lang)
+            raise _changed()
         for key in _CELL_KEYS:
             if key in previous:
                 cell[key] = previous[key]
     writer.upsert_table(block_id, grid)
 
 
-def _revert_add_table(writer, after: Any, lang: str | None) -> None:
+def _revert_add_table(writer, after: Any) -> None:
     block_id = after.get("block_id") if isinstance(after, dict) else None
     block = writer.block(int(block_id)) if block_id is not None else None
     if block is None:
@@ -385,7 +381,7 @@ def _revert_add_table(writer, after: Any, lang: str | None) -> None:
     )
     # Someone worked on the table since it was added: never delete that (R9).
     if block.get("confirmed") or touched:
-        raise _changed(lang)
+        raise _changed()
     writer.delete_block(int(block_id))
 
 
@@ -394,7 +390,6 @@ def revert(
     decision_id: int,
     comment: str | None,
     actor: dict | None,
-    lang: str | None = None,
 ) -> dict[str, Any]:
     """Put back the value a decision replaced, and record that as a decision."""
     comment = (comment or "").strip() or None
@@ -416,14 +411,12 @@ def revert(
         if target.get("cluster_id") is not None and isinstance(after, dict) and "resolved" in after:
             settled = int(target["cluster_id"]) in resolved_clusters(decisions)
             if settled != bool(after["resolved"]):
-                raise _changed(lang)
+                raise _changed()
         if kind == "add_table":
-            _revert_add_table(writer, after, lang)
+            _revert_add_table(writer, after)
             touched = True
         elif _cells(after) is not None:
-            _revert_cells(
-                writer, target.get("block_id"), _cells(before) or [], _cells(after) or [], lang
-            )
+            _revert_cells(writer, target.get("block_id"), _cells(before) or [], _cells(after) or [])
             touched = True
         elif kind == "use_model":
             patch = _block_patch(target)
@@ -431,11 +424,11 @@ def revert(
             block_id, previous, current = patch
             block = writer.block(block_id)
             if block is None or int(block["page_id"]) != page_id:
-                raise _changed(lang)
+                raise _changed()
             if (block.get("content") or "") != (current.get("content") or "") or (
                 "label" in current and block.get("label") != current.get("label")
             ):
-                raise _changed(lang)
+                raise _changed()
             updates = {"content": previous.get("content") or ""}
             if previous.get("label"):
                 updates["label"] = previous["label"]
