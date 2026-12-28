@@ -22,6 +22,26 @@ def get(page_id: int, *, include_deleted: bool = False) -> dict[str, Any] | None
     return dict(row) if row is not None else None
 
 
+def get_many(page_ids: list[int], *, include_deleted: bool = False) -> dict[int, dict[str, Any]]:
+    """Fetch `{page_id: row_dict}` for the requested page ids in bounded chunks."""
+    unique_ids = list(dict.fromkeys(int(pid) for pid in page_ids))
+    if not unique_ids:
+        return {}
+    clause = "" if include_deleted else " AND deleted_at IS NULL"
+    out: dict[int, dict[str, Any]] = {}
+    with connect() as conn:
+        for i in range(0, len(unique_ids), _SQLITE_BIND_CHUNK):
+            chunk = unique_ids[i : i + _SQLITE_BIND_CHUNK]
+            marks = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                f"SELECT * FROM pages WHERE id IN ({marks}){clause}",
+                tuple(chunk),
+            ).fetchall()
+            for row in rows:
+                out[int(row["id"])] = dict(row)
+    return out
+
+
 _LIST_COLUMNS = ", ".join(
     f"pages.{c}"
     for c in (

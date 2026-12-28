@@ -431,6 +431,9 @@ def pages_imported(project_id: int, adapter_id: str) -> set[int]:
     return {int(row["page_id"]) for row in rows}
 
 
+_SQLITE_BIND_CHUNK = 500
+
+
 def reviewed_blocks(page_id: int) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(
@@ -441,12 +444,38 @@ def reviewed_blocks(page_id: int) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def reviewed_blocks_by_pages(page_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+    """Reviewed blocks grouped by page id, fetched in bounded chunks on one connection."""
+    unique_ids = list(dict.fromkeys(int(pid) for pid in page_ids))
+    if not unique_ids:
+        return {}
+    out: dict[int, list[dict[str, Any]]] = {}
+    with connect() as conn:
+        for start in range(0, len(unique_ids), _SQLITE_BIND_CHUNK):
+            chunk = unique_ids[start : start + _SQLITE_BIND_CHUNK]
+            marks = ",".join("?" * len(chunk))
+            rows = conn.execute(
+                "SELECT page_id,id,label,kind,points,content,order_idx,confirmed,prefill_source "
+                f"FROM blocks WHERE page_id IN ({marks}) "
+                "ORDER BY page_id,COALESCE(order_idx,999999),id",
+                chunk,
+            ).fetchall()
+            for row in rows:
+                block = dict(row)
+                page_id = int(block.pop("page_id"))
+                out.setdefault(page_id, []).append(block)
+    return out
+
+
 def table_grids(block_ids: list[int]) -> dict[int, dict[str, Any]]:
     """The saved grid of each table block, by block id."""
+    unique_ids = list(dict.fromkeys(int(bid) for bid in block_ids))
+    if not unique_ids:
+        return {}
     out: dict[int, dict[str, Any]] = {}
     with connect() as conn:
-        for start in range(0, len(block_ids), 500):
-            chunk = block_ids[start : start + 500]
+        for start in range(0, len(unique_ids), _SQLITE_BIND_CHUNK):
+            chunk = unique_ids[start : start + _SQLITE_BIND_CHUNK]
             marks = ",".join("?" * len(chunk))
             rows = conn.execute(
                 f"SELECT block_id, grid_json FROM tables WHERE block_id IN ({marks})", chunk
