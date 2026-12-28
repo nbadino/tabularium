@@ -11,7 +11,14 @@ import {
   isDisplayModified,
   OVERLAY_OPACITY_MAX,
   OVERLAY_OPACITY_MIN,
+  type TextDirection,
 } from '../useDisplaySettings'
+
+const TEXT_DIRECTION_OPTIONS: ReadonlyArray<{ value: TextDirection; labelKey: string }> = [
+  { value: 'auto', labelKey: 'display.textDirectionAuto' },
+  { value: 'ltr', labelKey: 'display.textDirectionLtr' },
+  { value: 'rtl', labelKey: 'display.textDirectionRtl' },
+]
 
 export interface DisplayControlsPopoverProps {
   settings: DisplaySettings
@@ -248,6 +255,40 @@ export default function DisplayControlsPopover({
                 <p className="mono pt-0.5 text-[11px] text-[color:var(--color-ink-3)]">
                   {t('display.peekHint')}
                 </p>
+
+                <div className="border-t border-[color:var(--color-rule)]" />
+
+                <div>
+                  <div className="mb-1.5 text-[12px] text-[color:var(--color-ink)]">
+                    {t('display.textDirection')}
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t('display.textDirectionAria')}
+                    className="grid grid-cols-3 overflow-hidden rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)]"
+                  >
+                    {TEXT_DIRECTION_OPTIONS.map((option, idx) => {
+                      const active = settings.textDirection === option.value
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onChange({ textDirection: option.value })}
+                          className={`cursor-pointer py-1 text-[11px] transition-colors ${
+                            idx > 0 ? 'border-l border-[color:var(--color-rule)]' : ''
+                          } ${
+                            active
+                              ? 'bg-[color:var(--color-sig-wash)] font-semibold text-[color:var(--color-sig-text)]'
+                              : 'font-medium text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill-2)] hover:text-[color:var(--color-ink)]'
+                          }`}
+                        >
+                          {t(option.labelKey)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
               </>
             )}
           </div>

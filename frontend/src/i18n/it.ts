@@ -161,6 +161,11 @@ export const it = {
     fontSizeAria: 'Dimensione testo trascrizione',
     fontSizeDecrease: 'Riduci dimensione testo',
     fontSizeIncrease: 'Aumenta dimensione testo',
+    textDirection: 'Direzione testo',
+    textDirectionAria: 'Direzione del testo di trascrizione',
+    textDirectionAuto: 'Auto',
+    textDirectionLtr: 'LTR',
+    textDirectionRtl: 'RTL',
   },
 
   team: {
@@ -4860,6 +4865,9 @@ export const it = {
       paleography: 'Paleografia',
       currencies: 'Valute',
       fractions: 'Frazioni',
+      arabic: 'Arabo',
+      hebrew: 'Ebraico',
+      syriac: 'Siriaco',
     },
     errors: {
       invalidJson: 'File JSON non valido: {detail}',

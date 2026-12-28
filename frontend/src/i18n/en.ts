@@ -161,6 +161,11 @@ export const en: Dict = {
     fontSizeAria: 'Transcription font size',
     fontSizeDecrease: 'Decrease text size',
     fontSizeIncrease: 'Increase text size',
+    textDirection: 'Text direction',
+    textDirectionAria: 'Transcription text direction',
+    textDirectionAuto: 'Auto',
+    textDirectionLtr: 'LTR',
+    textDirectionRtl: 'RTL',
   },
 
   team: {
@@ -4753,6 +4758,9 @@ export const en: Dict = {
       paleography: 'Paleography',
       currencies: 'Currencies',
       fractions: 'Fractions',
+      arabic: 'Arabic',
+      hebrew: 'Hebrew',
+      syriac: 'Syriac',
     },
     errors: {
       invalidJson: 'Malformed JSON file: {detail}',
