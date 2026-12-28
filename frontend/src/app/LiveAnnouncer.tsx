@@ -90,7 +90,7 @@ export function LiveAnnouncer({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <LiveAnnouncerContext.Provider value={announce}>
+    <LiveAnnouncerContext value={announce}>
       {children}
       <div
         role="status"
@@ -110,7 +110,7 @@ export function LiveAnnouncer({ children }: { children: ReactNode }) {
       >
         {assertiveText}
       </div>
-    </LiveAnnouncerContext.Provider>
+    </LiveAnnouncerContext>
   )
 }
 

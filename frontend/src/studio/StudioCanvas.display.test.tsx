@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import React from 'react'
+import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const mockImageCanvas = { style: { filter: '' } }
@@ -21,22 +21,26 @@ vi.mock('use-image', () => ({
 }))
 
 vi.mock('react-konva', () => ({
-  Stage: React.forwardRef(({ children }: { children?: React.ReactNode }, _ref) => (
+  Stage: ({ children }: { children?: React.ReactNode; ref?: React.Ref<unknown> }) => (
     <div data-testid="konva-stage">{children}</div>
-  )),
-  Layer: React.forwardRef(
-    ({ children, listening }: { children?: React.ReactNode; listening?: boolean }, ref) => {
-      if (ref && typeof ref === 'object' && 'current' in ref) {
-        ;(ref as React.RefObject<unknown>).current = {
-          opacity: vi.fn(),
-          getCanvas: () => ({ _canvas: mockImageCanvas }),
-        }
-      }
-      return (
-        <div data-testid={listening === false ? 'image-layer' : 'overlay-layer'}>{children}</div>
-      )
-    },
   ),
+  Layer: ({
+    children,
+    listening,
+    ref,
+  }: {
+    children?: React.ReactNode
+    listening?: boolean
+    ref?: React.Ref<unknown>
+  }) => {
+    if (ref && typeof ref === 'object' && 'current' in ref) {
+      ;(ref as React.RefObject<unknown>).current = {
+        opacity: vi.fn(),
+        getCanvas: () => ({ _canvas: mockImageCanvas }),
+      }
+    }
+    return <div data-testid={listening === false ? 'image-layer' : 'overlay-layer'}>{children}</div>
+  },
   Image: () => <div data-testid="konva-image" />,
   Rect: () => null,
   Line: () => null,

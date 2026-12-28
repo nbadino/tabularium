@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import React from 'react'
+import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLocale } from '../i18n'
 import type { LabelDef } from '../lib/types'
@@ -37,12 +37,12 @@ vi.mock('use-image', () => ({
 }))
 
 vi.mock('react-konva', () => ({
-  Stage: React.forwardRef(({ children }: { children?: React.ReactNode }, _ref) => (
+  Stage: ({ children }: { children?: React.ReactNode; ref?: React.Ref<unknown> }) => (
     <div data-testid="konva-stage">{children}</div>
-  )),
-  Layer: React.forwardRef(({ children }: { children?: React.ReactNode }, _ref) => (
+  ),
+  Layer: ({ children }: { children?: React.ReactNode; ref?: React.Ref<unknown> }) => (
     <div>{children}</div>
-  )),
+  ),
   Image: () => null,
   Rect: () => null,
   Line: () => null,

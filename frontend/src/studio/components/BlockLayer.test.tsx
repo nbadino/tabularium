@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { cleanup, render } from '@testing-library/react'
-import { forwardRef, useImperativeHandle } from 'react'
+import type { Ref } from 'react'
+import { useImperativeHandle } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import type { DisplayBlock } from '../types'
@@ -16,8 +17,9 @@ const transformerNodesCalls: unknown[][] = []
 const groupPositions: Record<string, { x: number; y: number }> = {}
 
 vi.mock('react-konva', () => {
-  const makeLeaf = (type: string) =>
-    forwardRef<unknown, Record<string, unknown>>((props, ref) => {
+  const makeLeaf =
+    (type: string) =>
+    ({ ref, ...props }: Record<string, unknown> & { ref?: Ref<unknown> }) => {
       recorded.push({ type, props })
       useImperativeHandle(ref, () => ({
         id: () => props.id,
@@ -33,9 +35,9 @@ vi.mock('react-konva', () => {
         getLayer: () => ({ batchDraw: vi.fn() }),
       }))
       return null
-    })
+    }
 
-  const Group = forwardRef<unknown, Record<string, unknown>>((props, ref) => {
+  const Group = ({ ref, ...props }: Record<string, unknown> & { ref?: Ref<unknown> }) => {
     recorded.push({ type: 'Group', props })
     useImperativeHandle(ref, () => ({
       position: (pos?: { x: number; y: number }) => {
@@ -46,9 +48,9 @@ vi.mock('react-konva', () => {
       },
     }))
     return <>{props.children as React.ReactNode}</>
-  })
+  }
 
-  const Transformer = forwardRef<unknown, Record<string, unknown>>((props, ref) => {
+  const Transformer = ({ ref, ...props }: Record<string, unknown> & { ref?: Ref<unknown> }) => {
     recorded.push({ type: 'Transformer', props })
     useImperativeHandle(ref, () => ({
       nodes: (nodes: unknown[]) => {
@@ -57,7 +59,7 @@ vi.mock('react-konva', () => {
       getLayer: () => ({ batchDraw: vi.fn() }),
     }))
     return null
-  })
+  }
 
   return {
     Arrow: makeLeaf('Arrow'),

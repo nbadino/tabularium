@@ -8,9 +8,10 @@ import type {
   MouseEvent as ReactMouseEvent,
   ReactNode,
   PointerEvent as ReactPointerEvent,
+  Ref,
   RefObject,
 } from 'react'
-import { cloneElement, forwardRef, isValidElement, useEffect, useId, useRef, useState } from 'react'
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '../i18n'
 import { describeError } from '../lib/errors'
@@ -1130,18 +1131,22 @@ export function StepList({
  * Chromium and Safari require `tabIndex={0}` on overflow containers without focusable children
  * so keyboard users can focus and scroll them with arrow keys.
  */
-export const ScrollRegion = forwardRef<
-  HTMLDivElement,
-  Omit<HTMLAttributes<HTMLDivElement>, 'role' | 'tabIndex' | 'aria-label'> & {
-    label: string
-  }
->(function ScrollRegion({ label, className = '', children, ...rest }, ref) {
+export function ScrollRegion({
+  label,
+  className = '',
+  children,
+  ref,
+  ...rest
+}: Omit<HTMLAttributes<HTMLDivElement>, 'role' | 'tabIndex' | 'aria-label'> & {
+  label: string
+  ref?: Ref<HTMLDivElement>
+}) {
   return (
     <div ref={ref} tabIndex={0} role="region" aria-label={label} className={className} {...rest}>
       {children}
     </div>
   )
-})
+}
 
 /* ----------------------------------------------------------------- InfoTip -- */
 
