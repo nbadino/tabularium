@@ -3456,6 +3456,10 @@ export const fr: Dict = {
     compareRunOption: 'Exécution #{id} · {title}',
     compareSummary: 'CER moyen {cer} · WER moyen {wer}',
     compareEmpty: 'Aucun bloc de texte à comparer sur cette page.',
+    compareUnpaired: {
+      one: '1 bloc de texte présent dans une seule des deux lectures : non mesuré.',
+      other: '{count} blocs de texte présents dans une seule des deux lectures : non mesurés.',
+    },
     compareActiveRun: 'Exécution #{id}',
   },
 

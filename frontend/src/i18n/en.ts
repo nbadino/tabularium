@@ -3337,6 +3337,10 @@ export const en: Dict = {
     compareRunOption: 'Run #{id} · {title}',
     compareSummary: 'Mean CER {cer} · Mean WER {wer}',
     compareEmpty: 'No text blocks to compare on this page.',
+    compareUnpaired: {
+      one: '1 text block is in only one of the two readings: not measured.',
+      other: '{count} text blocks are in only one of the two readings: not measured.',
+    },
     compareActiveRun: 'Run #{id}',
   },
 

@@ -28,8 +28,8 @@ import { apiGet, apiPost } from '../lib/api'
 import { formatShortDate } from '../lib/dates'
 import { API_BASE } from '../lib/endpoints'
 import { cleanRelPath, pageLabel } from '../lib/pageLabel'
-import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
-import { alignBlocksForDiff, type RawPreviewBlock, type TextDiffBlock } from '../lib/textDiff'
+import { isRecognitionRunActive, POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
+import { alignBlocksForDiff, type BlockComparison, type RawPreviewBlock } from '../lib/textDiff'
 import type { RecognitionRun } from '../lib/types'
 import { statusLabel } from '../lib/vocab'
 
@@ -67,7 +67,7 @@ const isEmptyResult = (item: NonNullable<RecognitionRun['items']>[number]) =>
 type PageFilter = 'all' | 'drafts' | 'empty' | 'failed'
 
 export default function ResultsPage() {
-  const { t, locale } = useI18n()
+  const { t, tn, locale } = useI18n()
   const announce = useLiveAnnounce()
   const queryClient = useQueryClient()
   const nameOf = useModelNames()
@@ -91,7 +91,7 @@ export default function ResultsPage() {
   const [previewBlocks, setPreviewBlocks] = useState<Record<number, RawPreviewBlock[]>>({})
   const [previewBusy, setPreviewBusy] = useState<Record<number, boolean>>({})
   const [compareTarget, setCompareTarget] = useState<string>('')
-  const [compareBlocks, setCompareBlocks] = useState<Record<string, TextDiffBlock[]>>({})
+  const [compareBlocks, setCompareBlocks] = useState<Record<string, BlockComparison>>({})
   const [compareBusy, setCompareBusy] = useState<Record<string, boolean>>({})
   const [error, setError] = useState<unknown>(null)
 
@@ -252,17 +252,13 @@ export default function ResultsPage() {
       id: typeof b.id === 'number' ? b.id : idx,
       label: typeof b.label === 'string' ? b.label : '',
       content: typeof b.content === 'string' ? b.content : '',
+      points: Array.isArray(b.points) ? (b.points as number[][]) : [],
     }))
   }
 
   const fetchAnnotationBlocks = async (pageId: number): Promise<RawPreviewBlock[]> => {
-    const ann = await apiGet<{
-      items?: RawPreviewBlock[]
-      blocks?: RawPreviewBlock[]
-    }>(`/pages/${pageId}/annotations`)
-    if (Array.isArray(ann?.items)) return ann.items
-    if (Array.isArray(ann?.blocks)) return ann.blocks
-    return []
+    const out = await apiGet<{ items: RawPreviewBlock[] }>(`/pages/${pageId}/annotations`)
+    return out.items
   }
 
   const compareCacheKey = (activeRunId: number, target: string, pageId: number) =>
@@ -274,7 +270,10 @@ export default function ResultsPage() {
     target: string,
   ) => {
     const cacheKey = compareCacheKey(activeRun.id, target, pageId)
-    if (compareBlocks[cacheKey] != null || compareBusy[cacheKey]) return
+    if (compareBusy[cacheKey]) return
+    // A run still reading may have more to say about this page: it is asked again.
+    const other = runs.find((r) => target === `run:${r.id}`)
+    if (compareBlocks[cacheKey]?.blocks.length && !isRecognitionRunActive(other)) return
     setCompareBusy((cur) => ({ ...cur, [cacheKey]: true }))
     try {
       const [hypBlocks, refBlocks] = await Promise.all([
@@ -317,10 +316,8 @@ export default function ResultsPage() {
     if (previewBlocks[pid] != null || previewBusy[pid]) return
     setPreviewBusy((cur) => ({ ...cur, [pid]: true }))
     try {
-      let list = await fetchAnnotationBlocks(pid)
-      if (list.length === 0) {
-        list = await fetchRunPageBlocks(run.project_id, run.id, pid)
-      }
+      // The run's own reading: the saved blocks may have been corrected or replaced since.
+      const list = await fetchRunPageBlocks(run.project_id, run.id, pid)
       setPreviewBlocks((cur) => ({ ...cur, [pid]: list }))
     } catch (e) {
       setError(e)
@@ -694,15 +691,24 @@ export default function ResultsPage() {
                           {compareTarget ? (
                             (() => {
                               const cKey = compareCacheKey(run.id, compareTarget, item.page_id)
-                              const diffList = compareBlocks[cKey]
+                              const comparison = compareBlocks[cKey]
+                              const diffList = comparison?.blocks
+                              const unpaired = comparison?.unpaired ? (
+                                <p className="text-[11px] text-[color:var(--color-ink-2)]">
+                                  {tn('diff.compareUnpaired', comparison.unpaired)}
+                                </p>
+                              ) : null
                               if (compareBusy[cKey]) {
                                 return <SkeletonLines lines={3} label={t('common.loading')} />
                               }
                               if (!diffList || diffList.length === 0) {
                                 return (
-                                  <p className="text-[color:var(--color-ink-3)]">
-                                    {t('diff.compareEmpty')}
-                                  </p>
+                                  <>
+                                    <p className="text-[color:var(--color-ink-3)]">
+                                      {t('diff.compareEmpty')}
+                                    </p>
+                                    {unpaired}
+                                  </>
                                 )
                               }
                               const meanCer =
@@ -728,6 +734,7 @@ export default function ResultsPage() {
                                       })}
                                     </span>
                                   </div>
+                                  {unpaired}
                                   <TextDiffPanel
                                     blocks={diffList}
                                     gtLabel={gtLabel}

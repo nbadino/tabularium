@@ -99,26 +99,42 @@ describe('textDiff', () => {
   })
 
   describe('alignBlocksForDiff', () => {
-    it('pairs non-empty blocks in reading order and computes per-block CER/WER', () => {
-      const aligned = alignBlocksForDiff(
-        [
-          { label: 'Title', content: 'Capitulum primum' },
-          { label: 'Text', content: '   ' },
-          { label: 'Text', content: 'In principio' },
-        ],
-        [{ label: 'Title', content: 'Capitulum prirnum' }],
+    const at = (n: number, content: string, label = 'Text') => ({
+      label,
+      content,
+      points: [
+        [0, n * 100],
+        [500, n * 100 + 80],
+      ],
+    })
+
+    it('pairs the blocks by place, so one the model missed does not shift the others', () => {
+      const { blocks, unpaired } = alignBlocksForDiff(
+        [at(0, 'Header line'), at(1, 'Alpha ship arrived'), at(2, 'Beta ship left')],
+        [at(2, 'Beta ship left'), at(1, 'Alpha ship arrived')],
       )
-      expect(aligned).toHaveLength(2)
-      expect(aligned[0].label).toBe('Title')
-      expect(aligned[0].cer).toBeGreaterThan(0)
-      expect(aligned[0].wer).toBeCloseTo(0.5, 5)
-      expect(aligned[1]).toMatchObject({
-        label: 'Text',
-        gt: 'In principio',
-        hyp: '',
-        cer: 1,
-        wer: 1,
+      expect(blocks.map((b) => [b.gt, b.cer])).toEqual([
+        ['Alpha ship arrived', 0],
+        ['Beta ship left', 0],
+      ])
+      expect(unpaired).toBe(1)
+    })
+
+    it('wants the same label and half of the area in common, as the backend evaluation', () => {
+      expect(alignBlocksForDiff([at(0, 'A')], [at(0, 'A', 'Title')])).toEqual({
+        blocks: [],
+        unpaired: 2,
       })
+      expect(alignBlocksForDiff([at(0, 'A')], [at(0.5, 'A')])).toEqual({ blocks: [], unpaired: 2 })
+    })
+
+    it('scores a paired block the model left empty, and leaves tables out', () => {
+      const { blocks, unpaired } = alignBlocksForDiff(
+        [at(0, 'In principio'), at(1, '<fcel>1', 'Table')],
+        [at(0, ''), at(1, '<fcel>2', 'Table')],
+      )
+      expect(blocks).toEqual([{ label: 'Text', gt: 'In principio', hyp: '', cer: 1, wer: 1 }])
+      expect(unpaired).toBe(0)
     })
   })
 })

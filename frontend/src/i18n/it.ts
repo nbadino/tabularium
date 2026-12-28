@@ -3422,6 +3422,10 @@ export const it = {
     compareRunOption: 'Esecuzione #{id} · {title}',
     compareSummary: 'CER medio {cer} · WER medio {wer}',
     compareEmpty: 'Nessun blocco di testo da confrontare su questa pagina.',
+    compareUnpaired: {
+      one: '1 blocco di testo presente in una sola delle due letture: non misurato.',
+      other: '{count} blocchi di testo presenti in una sola delle due letture: non misurati.',
+    },
     compareActiveRun: 'Esecuzione #{id}',
   },
 

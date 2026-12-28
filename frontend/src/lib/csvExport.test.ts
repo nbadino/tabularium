@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { escapeCsvCell, formatBenchmarkCsv, formatEvaluationCsv } from './csvExport'
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest'
+import { downloadCsv, escapeCsvCell, formatBenchmarkCsv, formatEvaluationCsv } from './csvExport'
 import type { BenchmarkEntry, EvalPage } from './types'
 
 const samplePage: EvalPage = {
@@ -107,5 +108,21 @@ describe('csvExport', () => {
       )
       expect(lines[2]).toBe('Legacy-OCR,legacy-ocr,,0.9500,0.9100,0.0400,0.1000,0.2000,2')
     })
+  })
+
+  it('downloads a file Excel reads as UTF-8', async () => {
+    let blob!: Blob
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+      blob = b as Blob
+      return 'blob:csv'
+    })
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    downloadCsv('a.csv', 'Città')
+    for (const spy of [create, revoke, click]) spy.mockRestore()
+    // `text()` would drop the mark: the bytes are what Excel sees.
+    expect([...new Uint8Array(await blob.arrayBuffer())].slice(0, 4)).toEqual([
+      0xef, 0xbb, 0xbf, 0x43,
+    ])
   })
 })

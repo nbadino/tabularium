@@ -154,7 +154,8 @@ export function formatBenchmarkCsv(entries: BenchmarkEntry[]): string {
  * Trigger a client-side UTF-8 CSV file download in the browser without a server request.
  */
 export function downloadCsv(filename: string, csvContent: string): void {
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' })
+  // The byte order mark tells Excel the file is UTF-8, as in the server's exports.
+  const blob = new Blob(['\ufeff', csvContent], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

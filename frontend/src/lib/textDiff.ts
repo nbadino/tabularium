@@ -5,6 +5,8 @@
  * while bounding DP runtime on very long strings so dense historical pages stay responsive.
  */
 
+import { bboxPoints } from './coords'
+
 export type DiffGranularity = 'char' | 'word'
 
 export interface DiffSegment {
@@ -36,6 +38,14 @@ export interface RawPreviewBlock {
   label?: string
   content?: string
   confirmed?: boolean
+  /** Corners in the pixels of the page. */
+  points?: number[][]
+}
+
+export interface BlockComparison {
+  blocks: TextDiffBlock[]
+  /** Text blocks that only one of the two readings has. */
+  unpaired: number
 }
 
 /** Upper bound on DP cells (m * n) before falling back to keep rendering under ~10ms. */
@@ -308,30 +318,55 @@ export function computeTextDiff(
   return { segments: coalesce(segments), fallbackUsed }
 }
 
+/** Overlap a pair needs, as in the backend's `layout_match`. */
+const PAIR_IOU = 0.5
+
+function iou(a: number[][], b: number[][]): number {
+  const p = bboxPoints(a.map(([x, y]) => ({ x, y })))
+  const q = bboxPoints(b.map(([x, y]) => ({ x, y })))
+  const w = Math.max(0, Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x))
+  const h = Math.max(0, Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y))
+  const union = p.w * p.h + q.w * q.h - w * h
+  return union > 0 ? (w * h) / union : 0
+}
+
 /**
- * Align two block lists (reference vs hypothesis) in reading order and compute per-block CER/WER.
+ * Pair the blocks of two readings of the same page and compute per-block CER/WER, with the rule of
+ * the backend evaluation (`evaluate.py::layout_match`): same label, highest overlap, at least 0.5.
+ * Never by position, or one missed block would shift every pair after it. A block found in only
+ * one reading has nothing to be measured against: it is counted, not scored. Tables are left out,
+ * since their content is a structure and not a transcription.
  */
 export function alignBlocksForDiff(
   refBlocks: RawPreviewBlock[],
   hypBlocks: RawPreviewBlock[],
-): TextDiffBlock[] {
-  const cleanRef = refBlocks.filter((b) => (b.content ?? '').trim().length > 0)
-  const cleanHyp = hypBlocks.filter((b) => (b.content ?? '').trim().length > 0)
-  const count = Math.max(cleanRef.length, cleanHyp.length)
-  const out: TextDiffBlock[] = []
-  for (let i = 0; i < count; i += 1) {
-    const r = cleanRef[i]
-    const h = cleanHyp[i]
-    const gt = (r?.content ?? '').trim()
-    const hyp = (h?.content ?? '').trim()
-    const label = (r?.label || h?.label || 'Text').trim() || 'Text'
-    out.push({
-      label,
+): BlockComparison {
+  const refs = refBlocks.filter((b) => b.label !== 'Table' && (b.content ?? '').trim())
+  const free = hypBlocks.filter((b) => b.label !== 'Table')
+  const blocks: TextDiffBlock[] = []
+  for (const ref of refs) {
+    let best = -1
+    let bestIou = PAIR_IOU
+    for (const [i, hyp] of free.entries()) {
+      if (hyp.label !== ref.label) continue
+      const overlap = iou(ref.points ?? [], hyp.points ?? [])
+      if (overlap >= bestIou) {
+        best = i
+        bestIou = overlap
+      }
+    }
+    if (best < 0) continue
+    const [match] = free.splice(best, 1)
+    const gt = (ref.content ?? '').trim()
+    const hyp = (match.content ?? '').trim()
+    blocks.push({
+      label: ref.label || 'Text',
       gt,
       hyp,
       cer: computeCer(gt, hyp),
       wer: computeWer(gt, hyp),
     })
   }
-  return out
+  const extra = free.filter((b) => (b.content ?? '').trim()).length
+  return { blocks, unpaired: refs.length - blocks.length + extra }
 }
