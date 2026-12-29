@@ -39,3 +39,7 @@ updates:
       - /docker/train-uocr2
     schedule: { interval: weekly }
     groups: { docker: { patterns: ["*"] } }
+    ignore:
+      # Tabularium supports Python 3.11-3.13; the flash-attn wheel of train-dots needs torch 2.8.
+      - { dependency-name: python, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: pytorch/pytorch, update-types: [version-update:semver-major, version-update:semver-minor] }
