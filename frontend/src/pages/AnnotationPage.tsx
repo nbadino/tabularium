@@ -462,6 +462,15 @@ function AnnotationStudio() {
       ann.splitBlock(id, axis, cutCoord) !== null,
     [ann.splitBlock],
   )
+  const onCopyBlocks = useCallback((ids: string[]) => ann.copyBlocks(ids), [ann.copyBlocks])
+  const onPasteBlocks = useCallback(
+    () => ann.pasteBlocks(previewSize),
+    [ann.pasteBlocks, previewSize],
+  )
+  const onDuplicateBlocks = useCallback(
+    (ids: string[]) => ann.duplicateBlocks(ids, previewSize),
+    [ann.duplicateBlocks, previewSize],
+  )
   const effectiveSelectedIds = useMemo(
     () => (ann.selectedIds.length > 0 ? ann.selectedIds : ann.selectedId ? [ann.selectedId] : []),
     [ann.selectedId, ann.selectedIds],
@@ -741,6 +750,17 @@ function AnnotationStudio() {
                     onSplitAxisChange={ann.setSplitAxis}
                     onSplitBlock={onSplitBlock}
                   />
+                  <SelectionActionBar
+                    variant="docked"
+                    selectedBlocks={selectedBlocks}
+                    labels={labels}
+                    canMerge={false}
+                    onCopy={onCopyBlocks}
+                    onDuplicate={onDuplicateBlocks}
+                    onDelete={deleteBlocks}
+                    onDeselect={onDeselectBlocks}
+                    onAnnounce={announce}
+                  />
                   <span className="mono hidden whitespace-nowrap text-[11px] text-[color:var(--color-ink-3)] sm:inline">
                     {t(selectedBlock.kind === 'polygon' ? 'annotate.polygon' : 'annotate.rect')} · #
                     {(selectedBlock.orderIdx ?? 0) + 1} · {labelName(selectedBlock.label)}
@@ -754,6 +774,8 @@ function AnnotationStudio() {
                     labels={labels}
                     canMerge={ann.canMerge}
                     onMove={onMoveSelectedBlocks}
+                    onCopy={onCopyBlocks}
+                    onDuplicate={onDuplicateBlocks}
                     onBulkLabel={ann.setBlocksLabel}
                     onBulkConfirmed={ann.setBlocksConfirmed}
                     onMerge={onMergeBlocks}
@@ -918,6 +940,10 @@ function AnnotationStudio() {
                     onDeleteBlock={deleteBlock}
                     onSplitBlock={onSplitBlock}
                     onDeleteBlocks={deleteBlocks}
+                    hasClipboardBlocks={ann.hasClipboardBlocks}
+                    onCopyBlocks={onCopyBlocks}
+                    onPasteBlocks={onPasteBlocks}
+                    onDuplicateBlocks={onDuplicateBlocks}
                     canMerge={ann.canMerge}
                     onMergeBlocks={onMergeBlocks}
                     activeVertexIndex={effectiveActiveVertexIndex}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '../i18n'
 import { ApiError, apiGet, apiPut } from '../lib/api'
-import { bboxPoints, toPage } from '../lib/coords'
+import { bboxPoints, type Pt, toPage } from '../lib/coords'
 import { describeError } from '../lib/errors'
 import { rebaseTags } from '../lib/standoff'
 import type {
@@ -17,6 +17,7 @@ import type {
   TableSaveOut,
 } from '../lib/types'
 import {
+  clampPoints,
   mergeBlocksGeometry,
   splitBlockGeometry,
   splitTextByRatio,
@@ -31,6 +32,160 @@ let _cid = 0
 function nextId(): string {
   _cid += 1
   return `c${_cid}`
+}
+
+export const BLOCK_CLIPBOARD_STORAGE_KEY = 'tabularium.studio.blockClipboard.v1'
+const PASTE_OFFSET_PX = 16
+
+export interface ClipboardBlock {
+  label: string
+  kind: 'rect' | 'polygon'
+  /** Points normalized to source page pixel coordinates. */
+  points: Pt[]
+  content: string
+}
+
+interface BlockClipboardPayload {
+  sourcePageId: number | null
+  blocks: ClipboardBlock[]
+  pasteCount: number
+}
+
+let memoryClipboard: BlockClipboardPayload | null = null
+const clipboardListeners = new Set<() => void>()
+
+function notifyClipboardListeners(): void {
+  for (const listener of clipboardListeners) listener()
+}
+
+function isValidClipboardBlock(value: unknown): value is ClipboardBlock {
+  if (!value || typeof value !== 'object') return false
+  const item = value as Record<string, unknown>
+  if (typeof item.label !== 'string' || typeof item.content !== 'string') return false
+  if (item.kind !== 'rect' && item.kind !== 'polygon') return false
+  if (!Array.isArray(item.points) || item.points.length < 2) return false
+  return item.points.every(
+    (pt) =>
+      Boolean(pt) &&
+      typeof pt === 'object' &&
+      typeof (pt as Pt).x === 'number' &&
+      Number.isFinite((pt as Pt).x) &&
+      typeof (pt as Pt).y === 'number' &&
+      Number.isFinite((pt as Pt).y),
+  )
+}
+
+function parseClipboardPayload(raw: string | null): BlockClipboardPayload | null {
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as Partial<BlockClipboardPayload> | null
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.blocks)) return null
+    const validBlocks = parsed.blocks.filter(isValidClipboardBlock)
+    if (validBlocks.length === 0) return null
+    return {
+      sourcePageId: typeof parsed.sourcePageId === 'number' ? parsed.sourcePageId : null,
+      blocks: validBlocks.map((b) => ({
+        label: b.label,
+        kind: b.kind,
+        content: b.content,
+        points: b.points.map((pt) => ({ x: pt.x, y: pt.y })),
+      })),
+      pasteCount:
+        typeof parsed.pasteCount === 'number' &&
+        Number.isFinite(parsed.pasteCount) &&
+        parsed.pasteCount >= 0
+          ? Math.floor(parsed.pasteCount)
+          : 0,
+    }
+  } catch {
+    return null
+  }
+}
+
+function readBlockClipboard(): BlockClipboardPayload | null {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const stored = parseClipboardPayload(sessionStorage.getItem(BLOCK_CLIPBOARD_STORAGE_KEY))
+      if (stored) {
+        memoryClipboard = stored
+        return stored
+      }
+    }
+  } catch {
+    // sessionStorage unavailable or restricted: fall back to in-memory clipboard.
+  }
+  return memoryClipboard
+}
+
+function writeBlockClipboard(payload: BlockClipboardPayload | null): void {
+  memoryClipboard = payload
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      if (payload && payload.blocks.length > 0) {
+        sessionStorage.setItem(BLOCK_CLIPBOARD_STORAGE_KEY, JSON.stringify(payload))
+      } else {
+        sessionStorage.removeItem(BLOCK_CLIPBOARD_STORAGE_KEY)
+      }
+    }
+  } catch {
+    // sessionStorage unavailable or quota exceeded: keep in-memory clipboard.
+  }
+  notifyClipboardListeners()
+}
+
+/** Clears both in-memory and sessionStorage block clipboard (used in tests). */
+export function clearBlockClipboard(): void {
+  writeBlockClipboard(null)
+}
+
+function resolveDisplayBounds(
+  page: PageItem | null,
+  ratio: number,
+  explicitBounds?: { w: number; h: number },
+): { w: number; h: number } | null {
+  if (explicitBounds && explicitBounds.w > 0 && explicitBounds.h > 0) {
+    return explicitBounds
+  }
+  if (page && page.width > 0 && page.height > 0 && ratio > 0) {
+    return { w: page.width * ratio, h: page.height * ratio }
+  }
+  return null
+}
+
+function placeClipboardPoints(
+  pagePoints: Pt[],
+  ratio: number,
+  offsetPx: number,
+  bounds: { w: number; h: number } | null,
+): Pt[] {
+  const safeRatio = ratio > 0 ? ratio : 1
+  const shifted = pagePoints.map((pt) => ({
+    x: pt.x * safeRatio + offsetPx,
+    y: pt.y * safeRatio + offsetPx,
+  }))
+  if (!bounds || bounds.w <= 0 || bounds.h <= 0 || shifted.length === 0) {
+    return shifted
+  }
+  const box = bboxPoints(shifted)
+  const fixX =
+    box.w <= bounds.w
+      ? box.x < 0
+        ? -box.x
+        : box.x + box.w > bounds.w
+          ? bounds.w - (box.x + box.w)
+          : 0
+      : -box.x
+  const fixY =
+    box.h <= bounds.h
+      ? box.y < 0
+        ? -box.y
+        : box.y + box.h > bounds.h
+          ? bounds.h - (box.y + box.h)
+          : 0
+      : -box.y
+  const repositioned =
+    fixX === 0 && fixY === 0 ? shifted : shifted.map((pt) => ({ x: pt.x + fixX, y: pt.y + fixY }))
+  return clampPoints(repositioned, bounds)
 }
 
 /** Remote state the server attaches to an annotation conflict. */
@@ -174,6 +329,14 @@ export interface UseAnnotationStateReturn {
     dy: number,
     bounds?: { w: number; h: number },
   ) => { dx: number; dy: number; movedIds: string[] } | null
+  /** Copy selected (or specified) blocks to the cross-page block clipboard. Returns copied count. */
+  copyBlocks: (ids?: string[]) => number
+  /** Paste blocks from the cross-page block clipboard in a single undo step. Returns created IDs. */
+  pasteBlocks: (bounds?: { w: number; h: number }) => string[]
+  /** Duplicate selected (or specified) blocks in place in a single undo step. Returns created IDs. */
+  duplicateBlocks: (ids?: string[], bounds?: { w: number; h: number }) => string[]
+  /** True when the shared cross-page block clipboard contains one or more blocks. */
+  hasClipboardBlocks: boolean
   /** Update tags or comments on a block in place without creating a canvas undo step. */
   patchBlockMeta: (
     serverId: number,
@@ -563,6 +726,112 @@ export function useAnnotationState(
       }
     },
     [histSet, markDirty],
+  )
+
+  const [hasClipboardBlocks, setHasClipboardBlocks] = useState<boolean>(
+    () => (readBlockClipboard()?.blocks.length ?? 0) > 0,
+  )
+  useEffect(() => {
+    const sync = () => {
+      setHasClipboardBlocks((readBlockClipboard()?.blocks.length ?? 0) > 0)
+    }
+    sync()
+    clipboardListeners.add(sync)
+    return () => {
+      clipboardListeners.delete(sync)
+    }
+  }, [])
+
+  const copyBlocks = useCallback(
+    (ids?: string[]): number => {
+      const candidateIds = ids ?? selectedIds
+      const targetIds = new Set(candidateIds)
+      if (targetIds.size === 0) return 0
+      const matching = blocksRef.current.filter((b) => targetIds.has(b.id))
+      if (matching.length === 0) return 0
+      const safeRatio = ratio > 0 ? ratio : 1
+      const copied: ClipboardBlock[] = matching.map((b) => ({
+        label: b.label,
+        kind: b.kind,
+        content: b.content,
+        points: b.points.map((pt) => toPage(pt, safeRatio)),
+      }))
+      writeBlockClipboard({
+        sourcePageId: page?.id ?? null,
+        blocks: copied,
+        pasteCount: 0,
+      })
+      return copied.length
+    },
+    [page?.id, ratio, selectedIds],
+  )
+
+  const insertClonedBlocks = useCallback(
+    (
+      sourceBlocks: ClipboardBlock[],
+      offsetPx: number,
+      explicitBounds?: { w: number; h: number },
+    ): string[] => {
+      if (sourceBlocks.length === 0) return []
+      const bounds = resolveDisplayBounds(page, ratio, explicitBounds)
+      const createdIds = sourceBlocks.map(() => nextId())
+      markDirty()
+      histSet((prev) => {
+        const baseOrder = prev.reduce((max, b) => Math.max(max, b.orderIdx ?? 0), 0)
+        const created: DisplayBlock[] = sourceBlocks.map((item, idx) => ({
+          id: createdIds[idx],
+          serverId: null,
+          label: item.label,
+          kind: item.kind,
+          points: placeClipboardPoints(item.points, ratio, offsetPx, bounds),
+          content: item.content,
+          orderIdx: baseOrder + idx + 1,
+          confirmed: false,
+        }))
+        return [...prev, ...created]
+      })
+      setSelectedIds(createdIds)
+      return createdIds
+    },
+    [histSet, markDirty, page, ratio],
+  )
+
+  const pasteBlocks = useCallback(
+    (bounds?: { w: number; h: number }): string[] => {
+      const payload = readBlockClipboard()
+      if (!payload || payload.blocks.length === 0) return []
+      const samePage =
+        payload.sourcePageId != null && page?.id != null && payload.sourcePageId === page.id
+      const offsetPx = samePage ? PASTE_OFFSET_PX * (payload.pasteCount + 1) : 0
+      const createdIds = insertClonedBlocks(payload.blocks, offsetPx, bounds)
+      if (samePage && createdIds.length > 0) {
+        writeBlockClipboard({
+          ...payload,
+          pasteCount: payload.pasteCount + 1,
+        })
+      }
+      return createdIds
+    },
+    [insertClonedBlocks, page?.id],
+  )
+
+  const duplicateBlocks = useCallback(
+    (ids?: string[], bounds?: { w: number; h: number }): string[] => {
+      const candidateIds = ids ?? selectedIds
+      const targetIds = new Set(candidateIds)
+      if (targetIds.size === 0) return []
+      const matching = blocksRef.current.filter((b) => targetIds.has(b.id))
+      if (matching.length === 0) return []
+      const safeRatio = ratio > 0 ? ratio : 1
+      const sourceBlocks: ClipboardBlock[] = matching.map((b) => ({
+        label: b.label,
+        kind: b.kind,
+        content: b.content,
+        points: b.points.map((pt) => toPage(pt, safeRatio)),
+      }))
+      return insertClonedBlocks(sourceBlocks, PASTE_OFFSET_PX, bounds)
+    },
+    [insertClonedBlocks, ratio, selectedIds],
   )
 
   const patchBlockMeta = useCallback(
@@ -1124,6 +1393,10 @@ export function useAnnotationState(
     setBlockConfirmed,
     setBlocksConfirmed,
     translateBlocks,
+    copyBlocks,
+    pasteBlocks,
+    duplicateBlocks,
+    hasClipboardBlocks,
     patchBlockMeta,
     getServerId,
     deleteBlock,

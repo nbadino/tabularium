@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { useViewport } from './useViewport'
 
@@ -24,6 +24,7 @@ beforeAll(() => {
 })
 
 afterEach(() => {
+  cleanup()
   mockWidth = 800
   mockHeight = 600
 })

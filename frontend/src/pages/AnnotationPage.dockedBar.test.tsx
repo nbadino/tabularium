@@ -121,6 +121,11 @@ describe('AnnotationPage consolidated docked Studio bar', () => {
     expect(within(docked).getByRole('spinbutton', { name: 'X' })).toBeInTheDocument()
     expect(within(docked).getByRole('button', { name: 'Split' })).toBeInTheDocument()
 
+    // A single block can be duplicated from the docked bar.
+    const before = seen.canvas.blocks.length
+    fireEvent.click(within(docked).getByRole('button', { name: 'Duplicate' }))
+    expect(seen.canvas.blocks).toHaveLength(before + 1)
+
     // Switch to Canvas only mode -> still exactly one docked bar.
     fireEvent.click(screen.getByRole('button', { name: 'Canvas only' }))
     expect(screen.getAllByRole('group', { name: 'Block position and size' })).toHaveLength(1)

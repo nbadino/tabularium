@@ -62,6 +62,10 @@ interface StudioCanvasProps {
   onMoveBlocks?: (ids: string[], dx: number, dy: number) => void
   onDeleteBlock: (id: string) => void
   onDeleteBlocks?: (ids: string[]) => void
+  hasClipboardBlocks?: boolean
+  onCopyBlocks?: (ids: string[]) => number
+  onPasteBlocks?: () => string[]
+  onDuplicateBlocks?: (ids: string[]) => string[]
   onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
   canMerge?: boolean
   onMergeBlocks?: () => void
@@ -116,6 +120,10 @@ const StudioCanvas = memo(function StudioCanvas({
   onMoveBlocks,
   onDeleteBlock,
   onDeleteBlocks,
+  hasClipboardBlocks = false,
+  onCopyBlocks,
+  onPasteBlocks,
+  onDuplicateBlocks,
   onSplitBlock,
   canMerge = false,
   onMergeBlocks,
@@ -670,7 +678,34 @@ const StudioCanvas = memo(function StudioCanvas({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!interactive) return
-      if (shouldIgnoreShortcut(e, { allowModifiers: true }) || isInteractiveTarget(e.target)) return
+      if (shouldIgnoreShortcut(e, { allowModifiers: true })) return
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        const key = e.key.toLowerCase()
+        if (key === 'c' && onCopyBlocks && selectedBlocks.length > 0) {
+          const textSelection = window.getSelection?.()?.toString() ?? ''
+          if (!textSelection) {
+            e.preventDefault()
+            const copied = onCopyBlocks(selectedBlocks.map((b) => b.id))
+            if (copied > 0) announce(tn('canvas.announceBlocksCopied', copied))
+            return
+          }
+        }
+        if (key === 'v' && onPasteBlocks && hasClipboardBlocks) {
+          e.preventDefault()
+          const pasted = onPasteBlocks()
+          if (pasted.length > 0) announce(tn('canvas.announceBlocksPasted', pasted.length))
+          return
+        }
+        if (key === 'd' && onDuplicateBlocks && selectedBlocks.length > 0) {
+          e.preventDefault()
+          const duplicated = onDuplicateBlocks(selectedBlocks.map((b) => b.id))
+          if (duplicated.length > 0) {
+            announce(tn('canvas.announceBlocksDuplicated', duplicated.length))
+          }
+          return
+        }
+      }
+      if (isInteractiveTarget(e.target)) return
       if (e.key === 'Delete' && !shouldIgnoreShortcut(e)) {
         if (isMultiSelect) {
           e.preventDefault()
@@ -778,11 +813,15 @@ const StudioCanvas = memo(function StudioCanvas({
     handleFit,
     handleFocusSelected,
     handleZoomBy,
+    hasClipboardBlocks,
     interactive,
     isMultiSelect,
+    onCopyBlocks,
     onDeleteBlock,
     onDeleteBlocks,
+    onDuplicateBlocks,
     onMergeBlocks,
+    onPasteBlocks,
     onSelect,
     onToggleOverlays,
     polyVerts.length,
@@ -792,6 +831,7 @@ const StudioCanvas = memo(function StudioCanvas({
     setActiveVertexIndex,
     shortcutMode,
     t,
+    tn,
     tool,
     vp.endPan,
   ])
