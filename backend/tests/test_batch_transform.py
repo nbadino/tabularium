@@ -1,4 +1,4 @@
-"""Batch page transform endpoints: rotate, auto-deskew, reset, skip/overwrite, cancel, guards."""
+"""Batch page transform endpoints: rotate, auto-deskew, reset, skip annotated, cancel, guards."""
 
 from __future__ import annotations
 
@@ -154,7 +154,7 @@ def test_batch_rotate_swaps_dimensions_preserves_originals_and_invalidates_cache
         assert noop_job["noop_ids"] == page_ids
 
 
-def test_batch_deskew_skips_annotated_by_default_and_overwrites_when_confirmed(tmp_path: Path):
+def test_batch_transform_never_touches_annotated_pages(tmp_path: Path):
     archive = tmp_path / "deskew_mixed"
     archive.mkdir(parents=True)
     _save_skewed_image(archive / "01_annotated.png", angle=3.5, label="A")
@@ -170,7 +170,7 @@ def test_batch_deskew_skips_annotated_by_default_and_overwrites_when_confirmed(t
 
         _add_block(client, annotated_id)
 
-        # Default policy is skip: annotated page keeps its blocks untouched.
+        # The annotated page keeps its blocks and its image.
         start = client.post(
             f"/api/projects/{project_id}/pages/transform",
             json={
@@ -190,25 +190,20 @@ def test_batch_deskew_skips_annotated_by_default_and_overwrites_when_confirmed(t
         assert len(blocks_after_skip) == 1
         assert pagesvc.read_transform_meta(annotated_id) is None
 
-        # Explicit overwrite deletes blocks on annotated page and deskews it.
-        overwrite = client.post(
+        # Not even an explicit request deletes the annotations.
+        forced = client.post(
             f"/api/projects/{project_id}/pages/transform",
             json={
                 "page_ids": [annotated_id],
-                "operation": "deskew",
+                "operation": "rotate",
+                "angle": 90,
                 "on_annotated": "overwrite",
             },
         )
-        assert overwrite.status_code == 200, overwrite.text
-        ov_job = _poll_job(client, project_id, overwrite.json()["job_id"])
-        assert ov_job["status"] == "done"
-        assert ov_job["transformed_ids"] == [annotated_id]
-        assert ov_job["skipped_ids"] == []
-        blocks_after_overwrite = client.get(f"/api/pages/{annotated_id}/annotations").json()[
-            "items"
-        ]
-        assert blocks_after_overwrite == []
-        assert pagesvc.read_transform_meta(annotated_id) is not None
+        forced_job = _poll_job(client, project_id, forced.json()["job_id"])
+        assert forced_job["skipped_ids"] == [annotated_id]
+        assert forced_job["transformed_ids"] == []
+        assert len(client.get(f"/api/pages/{annotated_id}/annotations").json()["items"]) == 1
 
 
 def test_batch_transform_cancel_stops_before_next_page(tmp_path: Path, monkeypatch):

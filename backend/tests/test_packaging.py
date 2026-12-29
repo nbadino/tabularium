@@ -108,3 +108,62 @@ def test_dependabot_pip_tracks_root_and_backend():
         f"pip groups must cover minor, patch, and major version-updates, got {version_update_types}"
     )
     assert has_security_group, "pip groups must include a wildcard security-updates group"
+
+
+def test_dependabot_docker_tracks_all_dockerfiles():
+    # Every Dockerfile under docker/ must be monitored by Dependabot with grouped weekly updates.
+    import yaml
+
+    cfg = yaml.safe_load((REPO / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    docker_entries = [u for u in cfg.get("updates", []) if u.get("package-ecosystem") == "docker"]
+    assert len(docker_entries) == 1, "Expected a single docker entry covering all Dockerfiles"
+    docker_entry = docker_entries[0]
+
+    expected_dirs = {
+        f"/docker/{p.parent.name}" for p in sorted((REPO / "docker").glob("*/Dockerfile"))
+    }
+    dirs = set(docker_entry.get("directories") or [])
+    if "directory" in docker_entry:
+        dirs.add(docker_entry["directory"])
+    assert expected_dirs.issubset(dirs), (
+        f"docker entry must track all Dockerfiles {sorted(expected_dirs)}, got {sorted(dirs)}"
+    )
+    assert docker_entry.get("schedule", {}).get("interval") == "weekly"
+
+    groups = docker_entry.get("groups") or {}
+    assert any("*" in (g.get("patterns") or []) for g in groups.values()), (
+        "docker entry must group updates under a wildcard pattern"
+    )
+
+
+def test_dockerfiles_pin_digests_git_shas_and_fail_fast_pip():
+    import re
+
+    digest_re = re.compile(r"^FROM\s+\S+:[^@\s]+@sha256:[0-9a-f]{64}(\s+AS\s+\S+)?$", re.I)
+    ref_re = re.compile(r"^ARG\s+\w+_REF=([0-9a-f]{40})$")
+    dockerfiles = sorted((REPO / "docker").glob("*/Dockerfile"))
+    assert dockerfiles, "Expected Dockerfiles under docker/"
+
+    for df in dockerfiles:
+        rel = df.relative_to(REPO)
+        lines = df.read_text(encoding="utf-8").splitlines()
+        from_lines = [line.strip() for line in lines if line.strip().upper().startswith("FROM ")]
+        assert from_lines, f"{rel} has no FROM instruction"
+        for line in from_lines:
+            assert digest_re.match(line), f"{rel} FROM line must pin tag@sha256:<64-hex>: {line}"
+
+        for lineno, line in enumerate(lines, 1):
+            stripped = line.strip()
+            if stripped.startswith("#"):
+                continue
+            assert "git clone" not in stripped, (
+                f"{rel}:{lineno} must not use unpinned 'git clone'; use ARG + git fetch <40-char SHA>"
+            )
+            if stripped.startswith("ARG ") and "_REF=" in stripped:
+                assert ref_re.match(stripped), (
+                    f"{rel}:{lineno} *_REF ARG must pin a 40-char commit SHA: {stripped}"
+                )
+            if "pip install" in stripped:
+                assert "|| true" not in stripped, (
+                    f"{rel}:{lineno} must not mask pip install failures with '|| true'"
+                )

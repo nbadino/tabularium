@@ -1395,26 +1395,39 @@ describe('ContentPane source badge', () => {
     localStorage.clear()
   })
 
-  it('hides decorative A- and A+ glyphs with aria-hidden while preserving localized accessible names', () => {
-    render(
-      <ContentPane
-        blocks={[makeBlock({ id: 'b1', content: 'Testo' })]}
-        drafts={[]}
-        labels={[]}
-        selectedId="b1"
-        working={null}
-        {...noop}
-      />,
-    )
+  it.each<[Locale, string, string]>([
+    ['it', 'Riduci dimensione testo', 'Aumenta dimensione testo'],
+    ['en', 'Decrease text size', 'Increase text size'],
+    ['fr', 'Réduire la taille du texte', 'Augmenter la taille du texte'],
+  ])(
+    'renders decorative SVG icons with no visible text and localized accessible names for %s locale',
+    (locale, expectedDecrease, expectedIncrease) => {
+      setLocale(locale)
+      try {
+        render(
+          <ContentPane
+            blocks={[makeBlock({ id: 'b1', content: 'Testo' })]}
+            drafts={[]}
+            labels={[]}
+            selectedId="b1"
+            working={null}
+            {...noop}
+          />,
+        )
 
-    const dec = screen.getByRole('button', { name: 'Riduci dimensione testo' })
-    const inc = screen.getByRole('button', { name: 'Aumenta dimensione testo' })
+        const dec = screen.getByRole('button', { name: expectedDecrease })
+        const inc = screen.getByRole('button', { name: expectedIncrease })
 
-    const decGlyph = dec.querySelector('span[aria-hidden="true"]')
-    const incGlyph = inc.querySelector('span[aria-hidden="true"]')
-    expect(decGlyph).toHaveTextContent('A-')
-    expect(incGlyph).toHaveTextContent('A+')
-  })
+        for (const button of [dec, inc]) {
+          const svg = button.querySelector('svg[aria-hidden="true"][focusable="false"]')
+          expect(svg).not.toBeNull()
+          expect(button.textContent?.trim()).toBe('')
+        }
+      } finally {
+        setLocale('it')
+      }
+    },
+  )
 
   it.each<[Locale, string, string]>([
     ['it', 'Su', 'Giù'],

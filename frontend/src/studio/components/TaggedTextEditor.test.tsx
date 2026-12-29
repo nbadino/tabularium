@@ -322,4 +322,169 @@ describe('BlockComments', () => {
       expect(onDeleteTag).toHaveBeenCalledWith(1)
     })
   })
+
+  it('catches rejected comment mutations in BlockComments, shows dismissible ErrorNotice, and preserves draft', async () => {
+    const user = userEvent.setup()
+    const onCreateComment = vi.fn().mockRejectedValue(new Error('HTTP 500: save failed'))
+    const onToggleResolved = vi.fn().mockRejectedValue(new Error('HTTP 409: conflict'))
+    const onDeleteComment = vi.fn().mockRejectedValue(new Error('HTTP 500: delete failed'))
+    const comments: BlockComment[] = [
+      {
+        id: 7,
+        block_id: 42,
+        author: 'local',
+        body: 'Verify year digit',
+        resolved: false,
+        created_at: '2026-01-01T12:00:00Z',
+      },
+    ]
+
+    render(
+      <BlockComments
+        comments={comments}
+        open={true}
+        onToggleOpen={() => {}}
+        onCreateComment={onCreateComment}
+        onToggleResolved={onToggleResolved}
+        onDeleteComment={onDeleteComment}
+      />,
+    )
+
+    // Create failure preserves draft and renders ErrorNotice
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    await user.type(input, 'Unsent editorial note')
+    await user.click(screen.getByRole('button', { name: /Pubblica|Post/i }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(input.value).toBe('Unsent editorial note')
+
+    // Dismissing clears the alert
+    await user.click(screen.getByRole('button', { name: /Chiudi|Close/i }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    // Toggle resolved failure shows alert
+    await user.click(screen.getByRole('button', { name: /Risolvi|Resolve/i }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+
+    // Dismiss and test delete failure
+    await user.click(screen.getByRole('button', { name: /Chiudi|Close/i }))
+    await user.click(screen.getByRole('button', { name: /Elimina|Delete|Supprimer/i }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+
+  it('catches rejected tag apply in TaggedTextEditor, keeps popover open with fields, and shows inline ErrorNotice', async () => {
+    const user = userEvent.setup()
+    const onCreateTag = vi.fn().mockRejectedValue(new Error('HTTP 409: revision conflict'))
+
+    render(
+      <TaggedTextEditor
+        value="Anno Dni 1642"
+        tags={[]}
+        onChange={() => {}}
+        ariaLabel="Transcription"
+        onCreateTag={onCreateTag}
+      />,
+    )
+
+    const textarea = screen.getByRole('textbox', { name: 'Transcription' }) as HTMLTextAreaElement
+    textarea.setSelectionRange(5, 8)
+    fireEvent.select(textarea)
+
+    const dialog = await screen.findByRole('dialog')
+    const attrInput = within(dialog).getByRole('textbox', {
+      name: /Scioglimento|Expansion|Développement/i,
+    }) as HTMLInputElement
+    await user.type(attrInput, 'Domini')
+    await user.click(within(dialog).getByRole('button', { name: /Applica|Apply|Appliquer/i }))
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toBeInTheDocument()
+    })
+    // Popover remains open with user's typed attribute preserved
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(attrInput.value).toBe('Domini')
+  })
+
+  it('catches rejected tag update and popover delete in TaggedTextEditor and keeps popover open', async () => {
+    const user = userEvent.setup()
+    const onUpdateTag = vi.fn().mockRejectedValue(new Error('HTTP 500: update failed'))
+    const onDeleteTag = vi.fn().mockRejectedValue(new Error('HTTP 500: delete failed'))
+    const tags: BlockTag[] = [
+      {
+        id: 1,
+        block_id: 42,
+        tag_type: 'abbreviation',
+        start_offset: 5,
+        end_offset: 8,
+        attrs: { expansion: 'Domini' },
+        author: 'local',
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ]
+
+    render(
+      <TaggedTextEditor
+        value="Anno Dni 1642"
+        tags={tags}
+        onChange={() => {}}
+        ariaLabel="Transcription"
+        onUpdateTag={onUpdateTag}
+        onDeleteTag={onDeleteTag}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: /Dni/i }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /Applica|Apply|Appliquer/i }))
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toBeInTheDocument()
+    })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    // Dismissing error does not close popover; popover delete failure renders alert inside popover
+    await user.click(within(dialog).getByRole('button', { name: /Chiudi|Close|Fermer/i }))
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+    await user.click(
+      within(dialog).getByRole('button', { name: /Rimuovi tag|Remove tag|Supprimer le tag/i }),
+    )
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toBeInTheDocument()
+    })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('catches rejected chip delete in TaggedTextEditor and shows dismissible ErrorNotice below editor', async () => {
+    const user = userEvent.setup()
+    const onDeleteTag = vi.fn().mockRejectedValue(new Error('HTTP 500: delete failed'))
+    const tags: BlockTag[] = [
+      {
+        id: 1,
+        block_id: 42,
+        tag_type: 'abbreviation',
+        start_offset: 5,
+        end_offset: 8,
+        attrs: { expansion: 'Domini' },
+        author: 'local',
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ]
+
+    render(
+      <TaggedTextEditor
+        value="Anno Dni 1642"
+        tags={tags}
+        onChange={() => {}}
+        ariaLabel="Transcription"
+        onDeleteTag={onDeleteTag}
+      />,
+    )
+
+    const chipDeleteBtn = screen.getByRole('button', { name: /Rimuovi|Remove|Supprimer/i })
+    await user.click(chipDeleteBtn)
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Chiudi|Close|Fermer/i }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })

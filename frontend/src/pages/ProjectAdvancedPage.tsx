@@ -5,13 +5,15 @@
  * on the Pages tab; here they are one click away instead of in the way.
  */
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { ActivityFeed, type ProjectActivity } from '../app/ActivityFeed'
 import { useAuth } from '../app/auth'
 import { useInference } from '../app/inference'
+import { useLiveAnnounce } from '../app/LiveAnnouncer'
 import { projectAccess } from '../app/projectAccess'
 import { projectPath } from '../app/projectPaths'
-import { ErrorNotice, Field, Module, PageHeader, PageSkeleton, Select } from '../app/ui'
+import { ErrorNotice, Field, Module, Notice, PageHeader, PageSkeleton, Select } from '../app/ui'
+import { GuardedLink, useUnsavedChanges } from '../app/unsavedChanges'
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost, apiPut } from '../lib/api'
 import type { LabelDef, PageItem, Project } from '../lib/types'
@@ -34,6 +36,7 @@ type StudyProtocol = {
 
 export default function ProjectAdvancedPage() {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
   const { id } = useParams()
   const projectId = Number(id)
   const auth = useAuth()
@@ -44,11 +47,14 @@ export default function ProjectAdvancedPage() {
   const [pages, setPages] = useState<PageItem[]>([])
   const [labels, setLabels] = useState<LabelDef[] | null>(null)
   const [protocol, setProtocol] = useState<StudyProtocol | null>(null)
+  const [protocolBaseline, setProtocolBaseline] = useState<StudyProtocol | null>(null)
   const [protocolBusy, setProtocolBusy] = useState(false)
   const [pilot, setPilot] = useState<{
     pages: Array<{ id: number; rel_path: string }>
     target: number
   } | null>(null)
+  const [pilotBusy, setPilotBusy] = useState(false)
+  const [pilotSaved, setPilotSaved] = useState(false)
   const [domainProfiles, setDomainProfiles] = useState<Array<{ id: string; name: string }>>([])
   const [modelAdapters, setModelAdapters] = useState<
     Array<{ adapter_id: string; display_name: string }>
@@ -66,7 +72,9 @@ export default function ProjectAdvancedPage() {
     setPages([])
     setLabels(null)
     setProtocol(null)
+    setProtocolBaseline(null)
     setPilot(null)
+    setPilotSaved(false)
     setActivity([])
     setLoading(true)
     setError(null)
@@ -96,10 +104,16 @@ export default function ProjectAdvancedPage() {
       })
     apiGet<StudyProtocol>(`/projects/${projectId}/study-protocol`, { signal: controller.signal })
       .then((p) => {
-        if (alive && !controller.signal.aborted) setProtocol(p)
+        if (alive && !controller.signal.aborted) {
+          setProtocol(p)
+          setProtocolBaseline(p)
+        }
       })
       .catch((e) => {
-        if (alive && !isAbort(e)) setProtocol(null)
+        if (alive && !isAbort(e)) {
+          setProtocol(null)
+          setProtocolBaseline(null)
+        }
       })
     apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity`, {
       signal: controller.signal,
@@ -135,11 +149,20 @@ export default function ProjectAdvancedPage() {
     }
   }, [projectId, reloadKey])
 
+  const protocolDirty =
+    protocol != null &&
+    protocolBaseline != null &&
+    JSON.stringify(protocol) !== JSON.stringify(protocolBaseline)
+  const pilotDirty = pilot != null && !pilotSaved
+  useUnsavedChanges(protocolDirty || pilotDirty)
+
   const saveProtocol = async () => {
     if (!protocol) return
     setProtocolBusy(true)
     try {
-      setProtocol(await apiPut<StudyProtocol>(`/projects/${projectId}/study-protocol`, protocol))
+      const saved = await apiPut<StudyProtocol>(`/projects/${projectId}/study-protocol`, protocol)
+      setProtocol(saved)
+      setProtocolBaseline(saved)
     } catch (e) {
       setError(e)
     } finally {
@@ -148,6 +171,7 @@ export default function ProjectAdvancedPage() {
   }
 
   const generatePilot = async () => {
+    setPilotSaved(false)
     try {
       setPilot(
         await apiGet<{ pages: Array<{ id: number; rel_path: string }>; target: number }>(
@@ -161,13 +185,19 @@ export default function ProjectAdvancedPage() {
 
   const savePilot = async () => {
     if (!pilot) return
+    setPilotBusy(true)
+    setError(null)
     try {
       await apiPost(
         `/projects/${projectId}/pilot-sample/save`,
         pilot.pages.map((p) => p.id),
       )
+      setPilotSaved(true)
+      announce(t('project.pilotSaved'))
     } catch (e) {
       setError(e)
+    } finally {
+      setPilotBusy(false)
     }
   }
 
@@ -178,9 +208,9 @@ export default function ProjectAdvancedPage() {
       <PageHeader
         title={t('project.advancedTitle')}
         aux={
-          <Link to={projectPath(projectId)} className="btn btn-sm no-underline">
+          <GuardedLink to={projectPath(projectId)} className="btn btn-sm no-underline">
             ← {t('nav.pages')}
-          </Link>
+          </GuardedLink>
         }
       />
       {error != null && (
@@ -309,7 +339,7 @@ export default function ProjectAdvancedPage() {
                 <button
                   type="button"
                   onClick={() => void saveProtocol()}
-                  disabled={protocolBusy}
+                  disabled={protocolBusy || !protocolDirty}
                   className="btn btn-sm btn-primary"
                 >
                   {t('project.saveProtocol')}
@@ -341,15 +371,20 @@ export default function ProjectAdvancedPage() {
                 </span>
                 <button
                   type="button"
-                  disabled={!canEdit}
+                  disabled={!canEdit || pilotBusy}
                   onClick={() => void savePilot()}
                   className="btn btn-sm btn-primary"
                 >
-                  {t('project.saveToProtocol')}
+                  {pilotBusy ? t('common.saving') : t('project.saveToProtocol')}
                 </button>
               </>
             )}
           </div>
+          {pilotSaved && (
+            <div className="mt-2">
+              <Notice tone="ok">{t('project.pilotSaved')}</Notice>
+            </div>
+          )}
           {pilot && (
             <p className="mono mt-2 truncate text-[11px] text-[color:var(--color-ink-3)]">
               {pilot.pages

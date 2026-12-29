@@ -27,6 +27,9 @@ const mocks = vi.hoisted(() => ({
   posted: [] as Array<{ path: string; body: unknown }>,
   canEdit: true,
   pages: [] as Array<Record<string, unknown>>,
+  reorderError: null as Error | null,
+  trashError: null as Error | null,
+  trashedPages: [] as Array<Record<string, unknown>>,
 }))
 
 const makePage = (id: number, rel_path: string, sort_order: number, status = 'new') => ({
@@ -66,7 +69,8 @@ const overview = {
   total: { pages: 3, with_drafts: 0, by_status: { new: 3 } },
 }
 
-vi.mock('../lib/api', () => ({
+vi.mock('../lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/api')>()),
   apiGet: vi.fn(async (path: string) => {
     if (path === '/projects/5')
       return {
@@ -83,6 +87,10 @@ vi.mock('../lib/api', () => ({
       }
     if (path === '/projects/5/pages') return { items: mocks.pages, total: mocks.pages.length }
     if (path === '/projects/5/collections') return overview
+    if (path === '/projects/5/trash/pages') {
+      if (mocks.trashError) throw mocks.trashError
+      return { items: mocks.trashedPages, retention_days: 14 }
+    }
     if (path === '/system/prefill-engines')
       return { recommended: 'ocr', ocr: { available: true }, model: { available: false } }
     return { items: [] }
@@ -90,6 +98,7 @@ vi.mock('../lib/api', () => ({
   apiPost: vi.fn(async (path: string, body: unknown) => {
     mocks.posted.push({ path, body })
     if (path === '/projects/5/pages/reorder') {
+      if (mocks.reorderError) throw mocks.reorderError
       return {
         items: [
           { id: 3, sort_order: 1 },
@@ -136,6 +145,9 @@ beforeEach(() => {
   setLocale('en')
   mocks.posted = []
   mocks.canEdit = true
+  mocks.reorderError = null
+  mocks.trashError = null
+  mocks.trashedPages = []
   // Deliberately ordered by sort_order rather than filename: folio_010 (#1), folio_001 (#2), folio_002 (#3)
   mocks.pages = [
     makePage(3, 'folio_010.tif', 1, 'approved'),
@@ -297,5 +309,96 @@ describe('ProjectDetailPage page reordering', () => {
     const card = document.querySelector('li[data-page-id="3"]') as HTMLElement
     expect(card.getAttribute('draggable')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Move to position…' })).not.toBeInTheDocument()
+  })
+
+  it('shows inline ErrorNotice inside MovePositionDialog on reorder failure, preserves position, and clears on close', async () => {
+    mocks.reorderError = new Error('HTTP 500: reorder failed')
+    renderPage()
+    await waitFor(() => expect(screen.getByText('folio_010.tif')).toBeInTheDocument())
+
+    const cb1 = screen.getByRole('checkbox', { name: /Select folio_001\.tif/i })
+    fireEvent.click(cb1)
+
+    const bar = screen.getByTestId('selection-bar')
+    fireEvent.click(within(bar).getByRole('button', { name: 'Move to position…' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Move 1 page to position' })
+    const input = within(dialog).getByLabelText('Target position') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '3' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move page' }))
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toBeInTheDocument()
+    })
+    // Modal stays open and preserves entered position
+    expect(input.value).toBe('3')
+
+    // Closing clears the error when reopened
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(within(bar).getByRole('button', { name: 'Move to position…' }))
+    const reopened = screen.getByRole('dialog', { name: 'Move 1 page to position' })
+    expect(within(reopened).queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Cancel' }))
+
+    // Drag-and-drop reorder failure still routes to page-level ErrorNotice
+    const card1 = document.querySelector('li[data-page-id="1"]') as HTMLElement
+    vi.spyOn(card1, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      width: 200,
+      top: 0,
+      height: 300,
+      right: 300,
+      bottom: 300,
+      x: 100,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    const dt = {
+      types: [PAGES_MIME],
+      getData: (type: string) => (type === PAGES_MIME ? JSON.stringify([2]) : ''),
+    }
+    const dropEv = createEvent.drop(card1)
+    Object.defineProperty(dropEv, 'dataTransfer', { value: dt })
+    Object.defineProperty(dropEv, 'clientX', { value: 120 })
+    fireEvent(card1, dropEv)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+
+  it('stores trash fetch errors on ProjectDetailPage and displays retryable ErrorNotice in PageTrashDrawer', async () => {
+    mocks.trashError = new Error('Failed to fetch')
+    renderPage()
+    await waitFor(() => expect(screen.getByText('folio_010.tif')).toBeInTheDocument())
+
+    // Main workspace remains accessible despite background trash error
+    fireEvent.click(screen.getByRole('button', { name: 'Trash' }))
+    const drawer = screen.getByRole('dialog', { name: 'Trash' })
+    await waitFor(() => {
+      expect(within(drawer).getByRole('alert')).toBeInTheDocument()
+    })
+    expect(within(drawer).queryByText('Trash is empty.')).not.toBeInTheDocument()
+
+    // Retry recovers when backend succeeds
+    mocks.trashError = null
+    mocks.trashedPages = [
+      {
+        id: 99,
+        project_id: 5,
+        rel_path: 'deleted_folio.tif',
+        source_kind: 'image',
+        pdf_page: null,
+        width: 800,
+        height: 1000,
+        status: 'new',
+        blocks: 0,
+        deleted_at: '2026-12-20T10:00:00+00:00',
+        deleted_by: 1,
+        deleted_by_name: 'alice',
+        days_remaining: 10,
+      },
+    ]
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Retry' }))
+    expect(await within(drawer).findByText('deleted_folio.tif')).toBeInTheDocument()
+    expect(within(drawer).queryByRole('alert')).not.toBeInTheDocument()
   })
 })

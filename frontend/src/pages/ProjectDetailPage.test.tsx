@@ -714,7 +714,6 @@ describe('ProjectDetailPage — Pages tab', () => {
             status: 'done',
             operation: 'rotate',
             angle: 90,
-            on_annotated: 'skip',
             current: 2,
             total: 2,
             transformed_ids: [1, 2],
@@ -747,7 +746,7 @@ describe('ProjectDetailPage — Pages tab', () => {
       await waitFor(() =>
         expect(state.posted).toContainEqual({
           path: '/projects/5/pages/transform',
-          body: { page_ids: [1, 2], operation: 'rotate', angle: 90, on_annotated: 'skip' },
+          body: { page_ids: [1, 2], operation: 'rotate', angle: 90 },
         }),
       )
 
@@ -769,7 +768,7 @@ describe('ProjectDetailPage — Pages tab', () => {
     }
   })
 
-  it('prompts on annotated pages, skips by default, and allows explicit overwrite', async () => {
+  it('says annotated pages are skipped and reports how many', async () => {
     setLocale('en')
     const defaultGet = vi.mocked(apiGet).getMockImplementation()!
     const defaultPost = vi.mocked(apiPost).getMockImplementation()!
@@ -791,11 +790,10 @@ describe('ProjectDetailPage — Pages tab', () => {
             status: 'done',
             operation: 'deskew',
             angle: null,
-            on_annotated: 'overwrite',
             current: 2,
             total: 2,
-            transformed_ids: [1, 2],
-            skipped_ids: [],
+            transformed_ids: [2],
+            skipped_ids: [1],
             noop_ids: [],
             failed: [],
             cancelled: false,
@@ -811,30 +809,18 @@ describe('ProjectDetailPage — Pages tab', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Select all (2)' }))
       const bar = await screen.findByTestId('selection-bar')
       fireEvent.click(within(bar).getByText('Transform'))
-      expect(
-        within(bar).getByText('1 annotated page will be skipped by default'),
-      ).toBeInTheDocument()
+      expect(within(bar).getByText('1 annotated page will be skipped')).toBeInTheDocument()
 
       fireEvent.click(within(bar).getByRole('button', { name: 'Auto-deskew' }))
-
-      const modal = await screen.findByTestId('batch-transform-confirm-modal')
-      expect(modal).toHaveTextContent('1 selected page already has annotation blocks.')
-      const skipRadio = within(modal).getByDisplayValue('skip') as HTMLInputElement
-      const overwriteRadio = within(modal).getByDisplayValue('overwrite') as HTMLInputElement
-      expect(skipRadio.checked).toBe(true)
-      expect(overwriteRadio.checked).toBe(false)
-
-      // Switch explicitly to overwrite and submit.
-      fireEvent.click(overwriteRadio)
-      expect(overwriteRadio.checked).toBe(true)
-      fireEvent.click(screen.getByTestId('batch-transform-confirm-submit'))
 
       await waitFor(() =>
         expect(state.posted).toContainEqual({
           path: '/projects/5/pages/transform',
-          body: { page_ids: [1, 2], operation: 'deskew', on_annotated: 'overwrite' },
+          body: { page_ids: [1, 2], operation: 'deskew' },
         }),
       )
+      const banner = await screen.findByTestId('batch-transform-banner')
+      await waitFor(() => expect(banner).toHaveTextContent('1 skipped'))
     } finally {
       setLocale('it')
       vi.mocked(apiGet).mockImplementation(defaultGet)
@@ -869,7 +855,6 @@ describe('ProjectDetailPage — Pages tab', () => {
             status: cancelled ? 'cancelled' : 'running',
             operation: 'deskew',
             angle: null,
-            on_annotated: 'skip',
             current: 1,
             total: 3,
             transformed_ids: [1],

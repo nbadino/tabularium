@@ -68,6 +68,26 @@ def _get_page_or_404(page_id: int):
     return row
 
 
+def _parse_tag_filter(raw: list[str] | None) -> list[int]:
+    """Parse repeated or comma-separated positive integer tag IDs."""
+    if not raw:
+        return []
+    out: list[int] = []
+    seen: set[int] = set()
+    for chunk in raw:
+        for part in chunk.split(","):
+            token = part.strip()
+            if not token:
+                continue
+            if not token.isdigit() or int(token) <= 0:
+                raise AppError(400, "page_tag_filter_invalid")
+            tid = int(token)
+            if tid not in seen:
+                seen.add(tid)
+                out.append(tid)
+    return out
+
+
 @router.get("/api/projects/{project_id}/pages", response_model=PageList)
 def list_pages(
     project_id: int,
@@ -77,6 +97,8 @@ def list_pages(
     status: str | None = None,
     # A collection id, or `none` for the pages without a collection.
     collection: str | None = None,
+    # Repeated (`?tag=1&tag=2`) or comma-separated (`?tag=1,2`) tag IDs with AND semantics.
+    tag: Annotated[list[str] | None, Query()] = None,
     # No default cap: a fixed one (200, then 10,000) silently truncated large
     # corpora, and the pages beyond it could not be seen anywhere. Callers
     # that want fewer pages ask for them.
@@ -87,11 +109,13 @@ def list_pages(
 ) -> Response:
     if collection is not None and collection != "none" and not collection.isdigit():
         raise AppError(400, "collection_filter_invalid")
+    tag_ids = _parse_tag_filter(tag)
     rows, total = pagestore.list_for_project(
         project_id,
         page_type=page_type,
         status=status,
         collection=collection,
+        tag_ids=tag_ids,
         limit=limit,
         after_id=after_id,
     )
@@ -107,9 +131,9 @@ def list_pages(
     ).encode()
     # Reopening an unchanged project does not download the list again: the
     # browser revalidates with the ETag and gets an empty 304.
-    tag = hashlib.blake2b(body, digest_size=16).hexdigest()
-    headers = {"ETag": f'"{tag}"', "Cache-Control": "private, no-cache"}
-    if tag in _etag_values(request.headers.get("if-none-match")):
+    etag = hashlib.blake2b(body, digest_size=16).hexdigest()
+    headers = {"ETag": f'"{etag}"', "Cache-Control": "private, no-cache"}
+    if etag in _etag_values(request.headers.get("if-none-match")):
         return Response(status_code=304, headers=headers)
     return Response(content=body, media_type="application/json", headers=headers)
 
@@ -962,7 +986,6 @@ class BatchTransformIn(BaseModel):
     page_ids: list[int] = Field(..., min_length=1, max_length=10000)
     operation: Literal["rotate", "deskew", "reset"]
     angle: Literal[90, 180, 270] | None = None
-    on_annotated: Literal["skip", "overwrite"] = "skip"
 
     @model_validator(mode="after")
     def _validate_angle(self) -> BatchTransformIn:
@@ -978,27 +1001,23 @@ def _transform_single_page(
     *,
     operation: Literal["rotate", "deskew", "reset"],
     angle: Literal[90, 180, 270] | None,
-    on_annotated: Literal["skip", "overwrite"],
 ) -> Literal["transformed", "skipped", "noop"]:
     """Apply one batch transform operation to `page`.
 
-    Checks `writer.count_blocks(page_id)` before mutating any image files and
-    preserves original scans as immutable on disk.
+    A page with annotation blocks is always skipped: transforming it would misplace them.
+    Original scans on disk are never modified.
     """
     from ..services import images as imgmod
 
     page_id = int(page["id"])
     with annotationstore.writing() as writer:
         n_blocks = writer.count_blocks(page_id)
-    if n_blocks > 0 and on_annotated == "skip":
+    if n_blocks > 0:
         return "skipped"
 
     if operation == "rotate":
         assert angle is not None
         pagesvc.rotate_page_master(page, angle)
-        if n_blocks > 0 and on_annotated == "overwrite":
-            with annotationstore.writing() as writer:
-                writer.delete_page_blocks(page_id)
         pagesvc.clear_candidate(page_id)
         _invalidate_page_cache(page_id)
         return "transformed"
@@ -1014,9 +1033,6 @@ def _transform_single_page(
         noop = abs(detected_angle) < 0.3
         if noop and pagesvc._active_transform_path(page_id) is None:  # noqa: SLF001
             return "noop"
-        if n_blocks > 0 and on_annotated == "overwrite":
-            with annotationstore.writing() as writer:
-                writer.delete_page_blocks(page_id)
         _invalidate_page_cache(page_id)
         if noop:
             active_meta = pagesvc.read_transform_meta(page_id)
@@ -1051,9 +1067,6 @@ def _transform_single_page(
     )
     if not has_transform:
         return "noop"
-    if n_blocks > 0 and on_annotated == "overwrite":
-        with annotationstore.writing() as writer:
-            writer.delete_page_blocks(page_id)
     active_meta = pagesvc.read_transform_meta(page_id)
     _drop_transform(page_id)
     pagesvc.restore_original_dimensions(page, active_meta)
@@ -1102,7 +1115,6 @@ def _run_batch_transform(
                         page,
                         operation=payload.operation,
                         angle=payload.angle,
-                        on_annotated=payload.on_annotated,
                     )
                     if outcome == "transformed":
                         transformed_ids.append(page_id)
@@ -1172,7 +1184,6 @@ def start_batch_transform(
         project_id,
         operation=payload.operation,
         angle=payload.angle,
-        on_annotated=payload.on_annotated,
         total=len(unique_ids),
         transformed_ids=[],
         skipped_ids=[],

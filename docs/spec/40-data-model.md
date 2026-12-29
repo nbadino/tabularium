@@ -71,6 +71,11 @@
   through the API, which requires `pages=unassign|delete` (see `docs/COLLECTIONS.md`).
   `collections.cover_page_id` (migration 22, nullable, `ON DELETE SET NULL`) is the page shown
   for the collection; it must belong to the collection and is cleared when that page moves out.
+- `page_tags(id, project_id, name, color, created_at, updated_at)` and
+  `page_tag_assignments(page_id, tag_id, created_at)` (v39, owned by `adapters/page_tags.py`):
+  project-scoped color-coded page labels with case-insensitive unique names per project and
+  many-to-many page assignments (`ON DELETE CASCADE` on both `pages(id)` and `page_tags(id)`).
+  Kept separate from `block_tags` (v32), which stores inline text-span annotations on blocks.
 - `page_work` (migration 19): per-page annotator, reviewer, state
   (`annotation`/`pending`/`changes_requested`/`approved`) and optimistic version. An `approved`
   page goes back to `changes_requested` (and `pages.status='review'`) through a review that
