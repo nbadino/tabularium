@@ -287,6 +287,24 @@ def test_paddle_build_replays_persisted_manual_split_and_explicit_override(tmp_p
             [page_ids[0], page_ids[2]]
         )
 
+        # A page that is no longer approved stays out, even though the saved split lists it.
+        with connect() as conn:
+            conn.execute("UPDATE pages SET status='annotated' WHERE id=?", (page_ids[2],))
+        p_filtered = client.post(
+            f"/api/projects/{pid}/datasets/build-paddle", json={"approved_only": True}
+        )
+        assert p_filtered.status_code == 200, p_filtered.text
+        filtered = {
+            split: json.loads(
+                Path(p_filtered.json()["files"][f"layout_{split}"]).read_text(encoding="utf-8")
+            )
+            for split in ("train", "val")
+        }
+        assert [img["id"] for img in filtered["train"]["images"]] == [page_ids[0]]
+        assert [img["id"] for img in filtered["val"]["images"]] == [page_ids[1]]
+        with connect() as conn:
+            conn.execute("UPDATE pages SET status='approved' WHERE id=?", (page_ids[2],))
+
         # Explicit manual override on build-paddle
         p_override = client.post(
             f"/api/projects/{pid}/datasets/build-paddle",

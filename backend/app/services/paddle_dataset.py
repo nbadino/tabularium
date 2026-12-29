@@ -85,26 +85,16 @@ def _cell_samples(grid: dict, bbox: tuple[int, int, int, int]) -> list[dict]:
     return samples
 
 
-def _persisted_split(project_id: int) -> tuple[set[int], set[int]] | None:
-    """Return `(train_ids, val_ids)` persisted in `dataset/report.json`, if present."""
+def _persisted_manual_validation(project_id: int) -> set[int] | None:
+    """The validation pages of the last canonical build, when they were chosen by hand."""
     report_path = builder._project_dir(project_id) / "dataset" / "report.json"  # noqa: SLF001
-    if not report_path.exists():
-        return None
     try:
         rep = json.loads(report_path.read_text(encoding="utf-8"))
-        pages_rep = rep.get("pages")
-        if (
-            isinstance(pages_rep, dict)
-            and isinstance(pages_rep.get("train_ids"), list)
-            and isinstance(pages_rep.get("val_ids"), list)
-        ):
-            return (
-                {int(pid) for pid in pages_rep["train_ids"]},
-                {int(pid) for pid in pages_rep["val_ids"]},
-            )
-    except (TypeError, ValueError, OSError):
+        if rep["split"]["mode"] != "manual":
+            return None
+        return {int(pid) for pid in rep["pages"]["val_ids"]}
+    except (KeyError, TypeError, ValueError, OSError):
         return None
-    return None
 
 
 def _split(
@@ -151,14 +141,19 @@ def _split(
             raise builder.ManualSplitError("manual_split_empty_train")
         return train_ids & known, val_ids & known
 
-    persisted = _persisted_split(project_id)
-    if persisted is not None:
-        protected_gold = builder.gold_page_ids(project_id)
-        train_ids, val_ids = persisted
-        return (train_ids - protected_gold) & known, (val_ids - protected_gold) & known
-
+    # An automatic split is recomputed below with this request's own filters. A manual one is
+    # replayed through `compute_split`, so `approved_only`, the gold and pages annotated since
+    # that build are handled as in the canonical dataset.
+    persisted_val = _persisted_manual_validation(project_id)
     train_ids, val_ids = builder.compute_split(
-        project_id, ratio, seed, "page", approved_only=approved_only, page_data=page_data
+        project_id,
+        ratio,
+        seed,
+        "page",
+        approved_only=approved_only,
+        page_data=page_data,
+        split_mode="auto" if persisted_val is None else "manual",
+        validation_page_ids=persisted_val,
     )
     return train_ids & known, val_ids & known
 
