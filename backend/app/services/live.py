@@ -169,3 +169,35 @@ class LiveHub:
 
 
 hub = LiveHub()
+
+
+def notify_annotations_changed(
+    page_id: int | None,
+    revision: int | None,
+    action: str,
+    actor: dict | None = None,
+) -> None:
+    """Tell the page's other clients that the annotations changed.
+
+    Never raises: a lost live event must not fail the write that produced it. The client ignores
+    the echo of its own change by comparing the revision, so there is no need to filter out the
+    author here.
+    """
+    if page_id is None or revision is None:
+        return
+    try:
+        pid = int(page_id)
+        rev = int(revision)
+        user = actor or {}
+        hub.publish(
+            pid,
+            {
+                "type": "annotations_changed",
+                "page_id": pid,
+                "revision": rev,
+                "action": action,
+                "author": {"id": user.get("id"), "username": user.get("username")},
+            },
+        )
+    except Exception:  # noqa: BLE001
+        pass
