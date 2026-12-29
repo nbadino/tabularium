@@ -1743,6 +1743,7 @@ export function Drawer({
     initialFocusRef,
     fallbackFocusRef,
   })
+  const backdropDismiss = useBackdropDismiss(onClose, closeOnBackdrop && !closeDisabled)
 
   return createPortal(
     <div
@@ -1752,13 +1753,7 @@ export function Drawer({
       }`}
     >
       {showBackdrop && (
-        <div
-          className="fixed inset-0 bg-black/15"
-          aria-hidden="true"
-          onMouseDown={() => {
-            if (closeOnBackdrop && !closeDisabled) onClose()
-          }}
-        />
+        <div className="fixed inset-0 bg-black/15" aria-hidden="true" {...backdropDismiss} />
       )}
       <aside
         ref={dialogRef}
