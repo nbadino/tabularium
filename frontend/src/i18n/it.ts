@@ -2826,8 +2826,7 @@ export const it = {
       'La scansione riporta proprio questi numeri e la somma non torna nemmeno lì: la cella resta com’è stampata e la somma smette di contare come errore. Se cambi uno dei suoi numeri torna da controllare.',
     loadFailed: 'Griglia non caricata dal server.',
     saveFailed: 'Salvataggio non riuscito.',
-    saveFailedWith:
-      'Salvataggio non riuscito: {msg}. Attendi che l’autosave registri il blocco, poi riprova.',
+    discardAndClose: 'Scarta e chiudi',
     mergeConflict:
       'L’area selezionata contiene celle già unite. Passa a «Seleziona cella», separale, poi riprova l’unione.',
     notMerged: 'La cella selezionata non è unita: non c’è nulla da separare.',
