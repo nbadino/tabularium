@@ -30,7 +30,7 @@ import SelectionActionBar from './components/SelectionActionBar'
 import ViewportControls from './components/ViewportControls'
 import { type OverlayRect, withAlpha } from './consensus'
 import { shouldIgnoreShortcut } from './shortcutGuard'
-import type { DisplayBlock, SplitAxis, Tool } from './types'
+import type { DisplayBlock, SplitAxis, Tool, UpdateBlockOptions } from './types'
 import { isInteractiveTarget, useKeyboardPan } from './useKeyboardPan'
 import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
 import { useViewport } from './useViewport'
@@ -51,7 +51,7 @@ interface StudioCanvasProps {
   colorFor: (label: string) => string
   onSelect: (id: string | null, opts?: { toggle?: boolean; range?: boolean }) => void
   onAddBlock: (input: { kind: 'rect' | 'polygon'; points: Pt[]; label: string }) => void
-  onUpdateBlock: (id: string, points: Pt[]) => void
+  onUpdateBlock: (id: string, points: Pt[], opts?: UpdateBlockOptions) => void
   onMoveBlocks?: (ids: string[], dx: number, dy: number) => void
   onDeleteBlock: (id: string) => void
   onDeleteBlocks?: (ids: string[]) => void
