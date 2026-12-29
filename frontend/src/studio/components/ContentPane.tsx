@@ -13,8 +13,18 @@
  * The rules live behind their own button.
  */
 
+import type { RefObject } from 'react'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { IconCheck, IconDown, IconKeyboard, IconMerge, IconTrash, IconUp } from '../../app/icons'
+import {
+  IconCheck,
+  IconDown,
+  IconKeyboard,
+  IconMerge,
+  IconMinus,
+  IconPlus,
+  IconTrash,
+  IconUp,
+} from '../../app/icons'
 import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { Menu, Modal, Module, Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
@@ -659,7 +669,7 @@ interface BlockRowProps {
   onRedetectNow?: (serverId: number) => void
   activeFontSize: number
   textDirection: TextDirection
-  activeTextareaRef: React.MutableRefObject<ActiveTextareaTarget | null>
+  activeTextareaRef: RefObject<ActiveTextareaTarget | null>
   sourceLabel?: (source: string) => string
   commentsExpanded: boolean
   onToggleComments: (blockId: string, current: boolean) => void
@@ -1268,7 +1278,7 @@ export default function ContentPane({
               disabled={activeFontSize <= FONT_SIZE_MIN}
               onClick={() => setFontSize(activeFontSize - 1)}
             >
-              <span aria-hidden="true">A-</span>
+              <IconMinus size={11} />
             </button>
             <span
               className="mono px-1.5 text-[11px] text-[color:var(--color-ink)]"
@@ -1284,7 +1294,7 @@ export default function ContentPane({
               disabled={activeFontSize >= FONT_SIZE_MAX}
               onClick={() => setFontSize(activeFontSize + 1)}
             >
-              <span aria-hidden="true">A+</span>
+              <IconPlus size={11} />
             </button>
           </div>
           <div

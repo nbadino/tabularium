@@ -1,6 +1,7 @@
 /**
  * Compact modal dialog for moving one or more selected pages to a 1-based target position.
  */
+import type { SubmitEvent } from 'react'
 import { useId, useState } from 'react'
 import { useI18n } from '../i18n'
 import { Field, Modal } from './ui'
@@ -28,7 +29,7 @@ export default function MovePositionDialog({
   const valid =
     value.trim() !== '' && Number.isInteger(parsed) && parsed >= 1 && parsed <= totalPages
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!valid || busy) return
     onSubmit(parsed)
