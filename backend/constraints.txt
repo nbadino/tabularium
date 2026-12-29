@@ -55,7 +55,7 @@ cryptography==51.0.1
     #   -r requirements.txt
 et-xmlfile==2.0.0
     # via openpyxl
-fastapi==0.168.4
+fastapi==0.168.5
     # via
     #   -c /dev/fd/11
     #   -r requirements.txt
@@ -185,7 +185,7 @@ pydantic-core==2.50.5
     #   pydantic
 pypdfium2==5.16.0
     # via -r requirements.txt
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via
     #   -c /dev/fd/11
     #   -r requirements.txt
