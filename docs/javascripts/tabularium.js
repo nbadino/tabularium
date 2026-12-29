@@ -150,7 +150,13 @@
         }
       }
       for (const btn of stepList.querySelectorAll('button[data-cell]')) {
-        btn.classList.toggle('is-active', btn.dataset.cell === lit)
+        const isActive = btn.dataset.cell === lit
+        btn.classList.toggle('is-active', isActive)
+        if (isActive) {
+          btn.setAttribute('aria-current', 'step')
+        } else {
+          btn.removeAttribute('aria-current')
+        }
       }
     }
 

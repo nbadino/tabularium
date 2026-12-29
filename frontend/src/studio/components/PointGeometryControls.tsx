@@ -2,6 +2,7 @@ import { IconDown, IconNext, IconPrev, IconUp } from '../../app/icons'
 import { Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import type { NormPt } from '../usePageTransform'
+import NumericDraftInput from './NumericDraftInput'
 
 export interface GeometryPointItem {
   id: string
@@ -44,9 +45,7 @@ export default function PointGeometryControls({
   const xPct = Math.round(active.x * 100)
   const yPct = Math.round(active.y * 100)
 
-  const commitAxis = (axis: 'x' | 'y', raw: string) => {
-    if (raw.trim() === '') return
-    const parsed = Number(raw)
+  const commitAxis = (axis: 'x' | 'y', parsed: number) => {
     if (!Number.isFinite(parsed)) return
     const nextVal = parsed / 100
     onSetPoint(active.id, axis === 'x' ? [nextVal, active.y] : [active.x, nextVal])
@@ -122,28 +121,28 @@ export default function PointGeometryControls({
       <div className="inline-flex items-center gap-1 border-l border-[color:var(--color-rule)] pl-1.5">
         <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
           <span>{t('annotate.transformPointX')}</span>
-          <input
-            type="number"
+          <NumericDraftInput
             min={0}
             max={100}
             step={1}
             disabled={disabled}
             value={xPct}
-            onChange={(e) => commitAxis('x', e.target.value)}
+            resetKey={active.id}
+            onCommit={(nextVal) => commitAxis('x', nextVal)}
             aria-label={t('annotate.transformPointX')}
             className={inputClass}
           />
         </label>
         <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
           <span>{t('annotate.transformPointY')}</span>
-          <input
-            type="number"
+          <NumericDraftInput
             min={0}
             max={100}
             step={1}
             disabled={disabled}
             value={yPct}
-            onChange={(e) => commitAxis('y', e.target.value)}
+            resetKey={active.id}
+            onCommit={(nextVal) => commitAxis('y', nextVal)}
             aria-label={t('annotate.transformPointY')}
             className={inputClass}
           />

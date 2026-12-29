@@ -9,6 +9,7 @@ import Layout from './app/Layout'
 import { LegacyRedirect } from './app/LegacyRedirect'
 import { LiveAnnouncer } from './app/LiveAnnouncer'
 import { LEGACY_PATHS } from './app/legacyRoutes'
+import { ROUTES } from './app/routes'
 
 const RecognizePage = lazy(() => import('./pages/RecognizePage'))
 const ResultsPage = lazy(() => import('./pages/ResultsPage'))
@@ -105,7 +106,7 @@ export default function App() {
             <ConfirmProvider>
               <Routes>
                 <Route
-                  path="table/:blockId"
+                  path={ROUTES.tableWorkspace.routePath}
                   element={
                     <RouteErrorBoundary>
                       <TableWorkspacePage />
@@ -114,33 +115,54 @@ export default function App() {
                 />
                 <Route path="tabella/:blockId" element={<LegacyRedirect />} />
                 <Route element={<Layout />}>
-                  <Route index element={<Navigate to="/projects" replace />} />
-                  <Route path="projects" element={<ProjectsPage />} />
-                  <Route path="projects/:id">
+                  <Route index element={<Navigate to={ROUTES.projects.pattern} replace />} />
+                  <Route path={ROUTES.projects.routePath} element={<ProjectsPage />} />
+                  <Route path={ROUTES.projectDetail.routePath}>
                     <Route index element={<ProjectDetailPage />} />
-                    <Route path="recognitions" element={<RecognizePage />} />
-                    <Route path="recognitions/:runId" element={<ResultsPage />} />
-                    <Route path="studio" element={<AnnotationPage />} />
-                    <Route path="review" element={<ReviewQueuePage />} />
-                    <Route path="search" element={<SearchPage />} />
-                    <Route path="tables" element={<TableSeriesPage />} />
-                    <Route path="advanced" element={<ProjectAdvancedPage />} />
-                    <Route path="fine-tuning" element={<FineTuningPage />} />
-                    <Route path="fine-tuning/data" element={<DatasetPage />} />
-                    <Route path="fine-tuning/train" element={<TrainingPage />} />
-                    <Route path="fine-tuning/evaluate" element={<EvaluationPage />} />
-                    <Route path="fine-tuning/compare" element={<BenchmarkPage />} />
+                    <Route
+                      path={ROUTES.projectRecognitions.routePath}
+                      element={<RecognizePage />}
+                    />
+                    <Route
+                      path={ROUTES.projectRecognitionRun.routePath}
+                      element={<ResultsPage />}
+                    />
+                    <Route path={ROUTES.projectStudio.routePath} element={<AnnotationPage />} />
+                    <Route path={ROUTES.projectReview.routePath} element={<ReviewQueuePage />} />
+                    <Route path={ROUTES.projectSearch.routePath} element={<SearchPage />} />
+                    <Route path={ROUTES.projectTables.routePath} element={<TableSeriesPage />} />
+                    <Route
+                      path={ROUTES.projectAdvanced.routePath}
+                      element={<ProjectAdvancedPage />}
+                    />
+                    <Route path={ROUTES.projectFineTuning.routePath} element={<FineTuningPage />} />
+                    <Route
+                      path={ROUTES.projectFineTuningData.routePath}
+                      element={<DatasetPage />}
+                    />
+                    <Route
+                      path={ROUTES.projectFineTuningTrain.routePath}
+                      element={<TrainingPage />}
+                    />
+                    <Route
+                      path={ROUTES.projectFineTuningEvaluate.routePath}
+                      element={<EvaluationPage />}
+                    />
+                    <Route
+                      path={ROUTES.projectFineTuningCompare.routePath}
+                      element={<BenchmarkPage />}
+                    />
                   </Route>
                   <Route path="progetti/*" element={<LegacyRedirect />} />
                   {LEGACY_PATHS.map((path) => (
                     <Route key={path} path={path.slice(1)} element={<LegacyRedirect />} />
                   ))}
-                  <Route path="models" element={<ModelsHubPage />} />
-                  <Route path="playground" element={<PlaygroundPage />} />
-                  <Route path="settings" element={<SettingsPage />} />
-                  <Route path="about" element={<AboutPage />} />
+                  <Route path={ROUTES.models.routePath} element={<ModelsHubPage />} />
+                  <Route path={ROUTES.playground.routePath} element={<PlaygroundPage />} />
+                  <Route path={ROUTES.settings.routePath} element={<SettingsPage />} />
+                  <Route path={ROUTES.about.routePath} element={<AboutPage />} />
                   <Route
-                    path="users"
+                    path={ROUTES.users.routePath}
                     element={
                       <AdminRoute>
                         <UsersPage />
