@@ -215,9 +215,7 @@ export function CommandPalette() {
       >
         <IconSearch size={12} />
         {t('commands.open')}
-        <kbd className="mono ml-auto hidden sm:inline rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-1 text-[11px] text-[color:var(--color-ink-3)]">
-          {IS_MAC ? '⌘K' : 'Ctrl K'}
-        </kbd>
+        <kbd className="kbd ml-auto hidden sm:inline-flex">{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
       {open &&
         createPortal(
@@ -265,9 +263,7 @@ export function CommandPalette() {
                   placeholder={t('commands.placeholder')}
                   className="h-12 min-w-0 flex-1 rounded-[var(--radius-sm)] bg-transparent text-[15px] placeholder:text-[color:var(--color-ink-3)]"
                 />
-                <kbd className="mono shrink-0 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-1.5 text-[11px] text-[color:var(--color-ink-3)]">
-                  Esc
-                </kbd>
+                <kbd className="kbd shrink-0">Esc</kbd>
               </div>
               <ul
                 ref={listRef}
@@ -279,7 +275,7 @@ export function CommandPalette() {
                 {results.length === 0 && (
                   <li
                     role="status"
-                    className="px-3 py-5 text-center text-[12px] text-[color:var(--color-ink-3)]"
+                    className="px-3 py-5 text-center text-xs text-[color:var(--color-ink-3)]"
                   >
                     {t('commands.empty')}
                   </li>
@@ -293,12 +289,12 @@ export function CommandPalette() {
                     aria-selected={i === current}
                     onMouseMove={() => i !== current && setActive(i)}
                     onClick={() => runAt(i)}
-                    className={`flex cursor-pointer items-baseline justify-between gap-4 rounded-[var(--radius-md)] px-3 py-2 text-[13px] ${
+                    className={`flex cursor-pointer items-baseline justify-between gap-4 rounded-[var(--radius-md)] px-3 py-2 text-sm ${
                       i === current ? 'bg-[color:var(--color-sig-wash)]' : ''
                     }`}
                   >
                     <span className="truncate">{c.label}</span>
-                    <span className="shrink-0 truncate text-[11px] text-[color:var(--color-ink-3)]">
+                    <span className="shrink-0 truncate text-2xs text-[color:var(--color-ink-3)]">
                       {c.kind}
                     </span>
                   </li>

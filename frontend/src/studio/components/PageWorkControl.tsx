@@ -228,7 +228,7 @@ export default function PageWorkControl({
                   </Badge>
                 </div>
                 {assigned && (
-                  <dl className="grid grid-cols-2 gap-2 text-[13px]">
+                  <dl className="grid grid-cols-2 gap-2 text-sm">
                     <dt>{t('work.annotator')}</dt>
                     <dd>{work.assignee_name ?? t('work.unassigned')}</dd>
                     <dt>{t('work.reviewer')}</dt>
@@ -236,14 +236,14 @@ export default function PageWorkControl({
                   </dl>
                 )}
                 {work.note && (
-                  <p className="whitespace-pre-wrap border-l-2 border-[color:var(--color-warn)] pl-2 text-[13px]">
+                  <p className="whitespace-pre-wrap border-l-2 border-[color:var(--color-warn)] pl-2 text-sm">
                     {work.note}
                   </p>
                 )}
                 {work.can_review && (
                   <>
                     {work.changed_since_submission && (
-                      <p className="text-[12px] text-[color:var(--color-warn)]">
+                      <p className="text-xs text-[color:var(--color-warn)]">
                         {t('work.changedSinceSubmission')}
                       </p>
                     )}
@@ -278,16 +278,16 @@ export default function PageWorkControl({
                   </Field>
                 )}
                 {!work.can_review && work.state === 'pending' && (
-                  <p className="text-[13px]">
+                  <p className="text-sm">
                     {t('work.waiting', { name: work.reviewer_name ?? t('work.reviewer') })}
                   </p>
                 )}
                 {!assigned && !work.can_assign && (
-                  <p className="text-[13px]">{t('work.unassignedHint')}</p>
+                  <p className="text-sm">{t('work.unassignedHint')}</p>
                 )}
                 {work.can_assign && (
                   <details open={!assigned}>
-                    <summary className="cursor-pointer text-[13px] font-semibold">
+                    <summary className="cursor-pointer text-sm font-semibold">
                       {t('work.assignment')}
                     </summary>
                     <div className="mt-3 space-y-3">

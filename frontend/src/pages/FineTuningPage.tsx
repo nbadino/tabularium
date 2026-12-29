@@ -171,7 +171,7 @@ export default function FineTuningPage() {
       )}
       {projectId === '' && (
         <Module tab={t('ux.nextStep')} quiet>
-          <p className="mb-3 text-[13px]">{t('ux.pickRefineProject')}</p>
+          <p className="mb-3 text-sm">{t('ux.pickRefineProject')}</p>
           <Link className="btn no-underline" to="/projects">
             {t('nav.projects')}
           </Link>
@@ -186,7 +186,7 @@ export default function FineTuningPage() {
           >
             <div className="min-w-0 flex-1 basis-64">
               <h2 className="text-[18px] font-bold">{t(next.title)}</h2>
-              <p className="mt-1 max-w-[85ch] text-[13px] text-[color:var(--color-ink-2)]">
+              <p className="mt-1 max-w-[85ch] text-sm text-[color:var(--color-ink-2)]">
                 {t(next.body)}
               </p>
             </div>

@@ -234,7 +234,7 @@ export function ExportPagePicker({
           disabled={disabled}
           aria-pressed={mode === 'all'}
           onClick={() => onModeChange('all')}
-          className={`flex-1 rounded-[var(--radius-sm)] px-2.5 py-1 text-[12px] font-medium transition-colors ${
+          className={`flex-1 rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium transition-colors ${
             mode === 'all'
               ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[color:var(--color-ink)] shadow-xs'
               : 'text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
@@ -247,7 +247,7 @@ export function ExportPagePicker({
           disabled={disabled || pages.length === 0}
           aria-pressed={mode === 'custom'}
           onClick={() => onModeChange('custom')}
-          className={`flex-1 rounded-[var(--radius-sm)] px-2.5 py-1 text-[12px] font-medium transition-colors ${
+          className={`flex-1 rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium transition-colors ${
             mode === 'custom'
               ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[color:var(--color-ink)] shadow-xs'
               : 'text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
@@ -260,7 +260,7 @@ export function ExportPagePicker({
       {mode === 'custom' && (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] tabular-nums text-[color:var(--color-ink-2)]">
+            <span className="text-xs tabular-nums text-[color:var(--color-ink-2)]">
               {t('project.export.selectedPagesCount', {
                 selected: selectedCount,
                 total: pages.length,
@@ -272,7 +272,7 @@ export function ExportPagePicker({
               aria-expanded={pickerOpen}
               aria-controls={pickerOpen ? pickerListId : undefined}
               onClick={onTogglePicker}
-              className="rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-2.5 py-1 text-[12px] font-medium text-[color:var(--color-ink)] transition-colors hover:bg-[color:var(--color-fill)]"
+              className="rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-2.5 py-1 text-xs font-medium text-[color:var(--color-ink)] transition-colors hover:bg-[color:var(--color-fill)]"
             >
               {pickerOpen ? t('project.export.hidePages') : t('project.export.choosePages')}
             </button>
@@ -311,7 +311,7 @@ export function ExportPagePicker({
                   return (
                     <label
                       key={page.id}
-                      className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-[12px] text-[color:var(--color-ink)] hover:bg-[color:var(--color-fill)]"
+                      className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-xs text-[color:var(--color-ink)] hover:bg-[color:var(--color-fill)]"
                     >
                       <input
                         type="checkbox"
@@ -359,13 +359,13 @@ export function ExportContentFilters({
 
   return (
     <div className="space-y-3 border-t border-[color:var(--color-rule)] pt-4">
-      <div className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+      <div className="text-sm font-semibold text-[color:var(--color-ink)]">
         {t('project.export.contentFilters')}
       </div>
 
       {/* Region types */}
       <div className="space-y-1.5">
-        <div id={regionTypesId} className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+        <div id={regionTypesId} className="text-xs font-medium text-[color:var(--color-ink-2)]">
           {t('project.export.regionTypes')}
         </div>
         <div role="group" aria-labelledby={regionTypesId} className="flex flex-wrap gap-1.5">
@@ -378,7 +378,7 @@ export function ExportContentFilters({
                 disabled={disabled}
                 aria-pressed={active}
                 onClick={() => onToggleLabel(label)}
-                className={`rounded-[var(--radius-sm)] border px-2 py-1 text-[12px] transition-colors ${
+                className={`rounded-[var(--radius-sm)] border px-2 py-1 text-xs transition-colors ${
                   active
                     ? 'border-[color:var(--color-ink)] bg-[color:var(--color-fill)] font-medium text-[color:var(--color-ink)]'
                     : 'border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
@@ -395,10 +395,7 @@ export function ExportContentFilters({
       {inlineTagsSupported ? (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span
-              id={inlineTagsId}
-              className="text-[12px] font-medium text-[color:var(--color-ink-2)]"
-            >
+            <span id={inlineTagsId} className="text-xs font-medium text-[color:var(--color-ink-2)]">
               {t('project.export.inlineTags')}
             </span>
             <div role="group" aria-labelledby={inlineTagsId} className="segmented">
@@ -481,10 +478,10 @@ export function ExportDocxOptions({
 
   return (
     <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
-      <legend className="w-full border-t border-[color:var(--color-rule)] p-0 pt-4 text-[13px] font-semibold text-[color:var(--color-ink)]">
+      <legend className="w-full border-t border-[color:var(--color-rule)] p-0 pt-4 text-sm font-semibold text-[color:var(--color-ink)]">
         {t('project.export.docxLayout')}
       </legend>
-      <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[color:var(--color-ink)]">
+      <label className="flex cursor-pointer items-center gap-2 text-sm text-[color:var(--color-ink)]">
         <input
           type="checkbox"
           checked={pageBreaks}
@@ -493,7 +490,7 @@ export function ExportDocxOptions({
         />
         <span>{t('project.export.docxPageBreaks')}</span>
       </label>
-      <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[color:var(--color-ink)]">
+      <label className="flex cursor-pointer items-center gap-2 text-sm text-[color:var(--color-ink)]">
         <input
           type="checkbox"
           checked={lineBreaks}
@@ -502,7 +499,7 @@ export function ExportDocxOptions({
         />
         <span>{t('project.export.docxLineBreaks')}</span>
       </label>
-      <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[color:var(--color-ink)]">
+      <label className="flex cursor-pointer items-center gap-2 text-sm text-[color:var(--color-ink)]">
         <input
           type="checkbox"
           checked={includePageHeaders}

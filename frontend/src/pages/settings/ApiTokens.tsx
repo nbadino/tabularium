@@ -90,7 +90,7 @@ export default function ApiTokens() {
 
   return (
     <Module tab={t('account.tokens')}>
-      <p className="mb-3 max-w-[72ch] text-[12px] text-[color:var(--color-ink-2)]">
+      <p className="mb-3 max-w-[72ch] text-xs text-[color:var(--color-ink-2)]">
         {t('account.tokensIntro')}{' '}
         <a href={GUIDE} target="_blank" rel="noreferrer">
           {t('account.tokensDocs')}
@@ -143,7 +143,7 @@ export default function ApiTokens() {
       </form>
       {made && (
         <div role="status" className="mt-3 border-l-2 border-[color:var(--color-warn)] pl-2">
-          <p className="text-[12px] font-semibold">{t('account.tokenCreated')}</p>
+          <p className="text-xs font-semibold">{t('account.tokenCreated')}</p>
           <div className="mt-1 flex gap-2">
             <input
               className="fld mono min-w-0 flex-1"
@@ -163,10 +163,10 @@ export default function ApiTokens() {
           {items.map((token) => (
             <li
               key={token.id}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[color:var(--color-rule)] py-2 text-[12px]"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[color:var(--color-rule)] py-2 text-xs"
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-semibold">{token.name}</span>
+                <span className="block truncate text-sm font-semibold">{token.name}</span>
                 <span className="text-[color:var(--color-ink-2)]">
                   {t(token.scope === 'read' ? 'account.tokenRead' : 'account.tokenWrite')}
                   {' · '}

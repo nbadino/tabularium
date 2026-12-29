@@ -263,7 +263,7 @@ export default function TransformDrawer(p: TransformDrawerProps) {
         </>
       }
       headerAux={
-        <span className="rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--color-ink-2)]">
+        <span className="rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-0.5 text-2xs font-medium text-[color:var(--color-ink-2)]">
           {t('annotate.transformActive', { engine: activeLabel(p.state?.active ?? null, t) })}
         </span>
       }
@@ -274,7 +274,7 @@ export default function TransformDrawer(p: TransformDrawerProps) {
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Quick rotate group */}
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-medium text-[color:var(--color-ink-2)]">
+            <span className="text-2xs font-medium text-[color:var(--color-ink-2)]">
               {t('annotate.rotateQuick')}
             </span>
             <div
@@ -411,17 +411,15 @@ export default function TransformDrawer(p: TransformDrawerProps) {
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-auto bg-[color:var(--color-table)] p-4 md:grid-cols-2">
         {/* Left frame: Original (+ optional interactive overlay) */}
         <div className="flex min-h-0 flex-col">
-          <div className="mb-1.5 flex items-center justify-between px-0.5 text-[12px]">
+          <div className="mb-1.5 flex items-center justify-between px-0.5 text-xs">
             <span className="font-semibold text-[color:var(--color-ink)]">
               {showPoints ? t('annotate.transformMovePoints') : t('annotate.transformOriginal')}
             </span>
-            <span className="mono text-[11px] text-[color:var(--color-ink-2)]">{p.pageLabel}</span>
+            <span className="mono text-2xs text-[color:var(--color-ink-2)]">{p.pageLabel}</span>
           </div>
           <div className="relative flex min-h-[240px] flex-1 items-center justify-center overflow-hidden border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] p-3">
             {p.busy === 'loading' && !originalUrl ? (
-              <span className="text-[12px] text-[color:var(--color-ink-2)]">
-                {t('common.loading')}
-              </span>
+              <span className="text-xs text-[color:var(--color-ink-2)]">{t('common.loading')}</span>
             ) : originalUrl ? (
               <InteractiveScanFrame
                 imageUrl={originalUrl}
@@ -448,19 +446,19 @@ export default function TransformDrawer(p: TransformDrawerProps) {
 
         {/* Right frame: Proposal */}
         <div className="flex min-h-0 flex-col">
-          <div className="mb-1.5 flex items-center justify-between px-0.5 text-[12px]">
+          <div className="mb-1.5 flex items-center justify-between px-0.5 text-xs">
             <span className="font-semibold text-[color:var(--color-ink)]">
               {t('annotate.transformCandidate')}
             </span>
             {p.state?.candidate && (
-              <span className="mono rounded border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-1.5 py-0.5 text-[11px] text-[color:var(--color-sig-text)]">
+              <span className="mono rounded border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-1.5 py-0.5 text-2xs text-[color:var(--color-sig-text)]">
                 {candidateBadge(p.state.candidate, t)}
               </span>
             )}
           </div>
           <div className="relative flex min-h-[240px] flex-1 items-center justify-center overflow-hidden border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] p-3">
             {p.busy === 'generating' || p.busy === 'rotating' ? (
-              <span className="text-[12px] text-[color:var(--color-ink-2)]" role="status">
+              <span className="text-xs text-[color:var(--color-ink-2)]" role="status">
                 {p.busy === 'rotating'
                   ? t('annotate.rotateBusy')
                   : t('annotate.transformGenerating')}
@@ -475,7 +473,7 @@ export default function TransformDrawer(p: TransformDrawerProps) {
                 />
               </div>
             ) : (
-              <p className="max-w-[28ch] text-center text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="max-w-[28ch] text-center text-xs text-[color:var(--color-ink-2)]">
                 {t('annotate.transformEmptyProposal')}
               </p>
             )}

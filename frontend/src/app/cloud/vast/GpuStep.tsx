@@ -41,7 +41,7 @@ export function GpuStep({ gpus, offers, server, accountDone, done: gpuDone, busy
           {gpus.waitingId !== null && (
             <div>
               <Progress indeterminate label={t('cloud.control.vastGuide.gpuStarting')} />
-              <p className="mt-1 text-[11px]">
+              <p className="mt-1 text-2xs">
                 {t('cloud.control.vastGuide.gpuStartingBody', { id: String(gpus.waitingId) })}
               </p>
             </div>
@@ -73,19 +73,19 @@ export function GpuStep({ gpus, offers, server, accountDone, done: gpuDone, busy
                         </span>
                         <InstanceStatus instance={inst} />
                         {inst.dph_total != null && (
-                          <span className="mono text-[11px] font-semibold text-[color:var(--color-ink)]">
+                          <span className="mono text-2xs font-semibold text-[color:var(--color-ink)]">
                             ${inst.dph_total.toFixed(3)}/h
                           </span>
                         )}
                         {inst.cost_estimate && (
-                          <span className="mono text-[11px]">
+                          <span className="mono text-2xs">
                             {t('cloud.control.costSoFar', {
                               cost: inst.cost_estimate.estimated_usd.toFixed(2),
                             })}
                           </span>
                         )}
                       </div>
-                      <div className="mono mt-0.5 text-[11px] text-[color:var(--color-ink-3)]">
+                      <div className="mono mt-0.5 text-2xs text-[color:var(--color-ink-3)]">
                         ID {inst.id}
                         {gpus.endpointOf(inst) &&
                           ` · SSH ${gpus.endpointOf(inst)!.host}:${gpus.endpointOf(inst)!.port}`}
@@ -131,7 +131,7 @@ export function GpuStep({ gpus, offers, server, accountDone, done: gpuDone, busy
           )}
           {gpus.items.length > 0 ? (
             <details>
-              <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+              <summary className="cursor-pointer text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                 {t('cloud.control.vastGuide.rentAnother')}
               </summary>
               <OfferSearch offers={offers} busy={busy} />
@@ -140,7 +140,7 @@ export function GpuStep({ gpus, offers, server, accountDone, done: gpuDone, busy
             gpus.loaded && <OfferSearch offers={offers} busy={busy} />
           )}
           {gpus.needsDirect && (
-            <p className="text-[11px] text-[color:var(--color-warn)]">
+            <p className="text-2xs text-[color:var(--color-warn)]">
               {t('cloud.control.vastGuide.proxyHint')}
             </p>
           )}

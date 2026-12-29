@@ -45,9 +45,7 @@ export function ManualPanel({ adapterId, modelLabel, onSaved }: ProviderPanelPro
   return (
     <ProviderSection tab={t('cloud.control.tabManual')}>
       <div className="space-y-3">
-        <p className="text-[12px] text-[color:var(--color-ink-2)]">
-          {t('cloud.control.manualBody')}
-        </p>
+        <p className="text-xs text-[color:var(--color-ink-2)]">{t('cloud.control.manualBody')}</p>
         {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">

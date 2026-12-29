@@ -115,12 +115,12 @@ export default function DataSection({ isAdmin }: SectionProps) {
       )}
 
       <Module tab={t('settings.backup')} aux={integrityBadge}>
-        <p className="max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">
+        <p className="max-w-[70ch] text-xs text-[color:var(--color-ink-2)]">
           {t('settings.backupHint')}
         </p>
 
         {integrity && !integrity.ok && integrity.messages.length > 0 && (
-          <pre className="mono mt-2 max-h-32 overflow-auto border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-[11px] whitespace-pre-wrap">
+          <pre className="mono mt-2 max-h-32 overflow-auto border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-2xs whitespace-pre-wrap">
             {integrity.messages.join('\n')}
           </pre>
         )}
@@ -144,12 +144,9 @@ export default function DataSection({ isAdmin }: SectionProps) {
         <Module tab={t('settings.backupList')} quiet flush>
           <div className="divide-y divide-[color:var(--color-rule)]">
             {(state?.items ?? []).map((item) => (
-              <div
-                key={item.name}
-                className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]"
-              >
+              <div key={item.name} className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
                 <span className="mono truncate">{item.name}</span>
-                <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                <span className="mono text-2xs text-[color:var(--color-ink-3)]">
                   {new Intl.NumberFormat(undefined, {
                     style: 'unit',
                     unit: item.size >= 1_048_576 ? 'megabyte' : 'kilobyte',
@@ -157,7 +154,7 @@ export default function DataSection({ isAdmin }: SectionProps) {
                   }).format(item.size / (item.size >= 1_048_576 ? 1_048_576 : 1024))}
                 </span>
                 <time
-                  className="text-[11px] text-[color:var(--color-ink-3)]"
+                  className="text-2xs text-[color:var(--color-ink-3)]"
                   dateTime={item.modified_at}
                 >
                   {formatDateTime(item.modified_at, locale)}
@@ -183,12 +180,12 @@ export default function DataSection({ isAdmin }: SectionProps) {
               </div>
             ))}
             {state != null && state.items.length === 0 && (
-              <p className="px-3 py-2 text-[12px] text-[color:var(--color-ink-3)]">
+              <p className="px-3 py-2 text-xs text-[color:var(--color-ink-3)]">
                 {t('settings.backupEmpty')}
               </p>
             )}
             {state == null && (
-              <p className="px-3 py-2 text-[12px] text-[color:var(--color-ink-3)]">
+              <p className="px-3 py-2 text-xs text-[color:var(--color-ink-3)]">
                 {loadError == null ? t('common.loading') : t('settings.backupUnavailable')}
               </p>
             )}

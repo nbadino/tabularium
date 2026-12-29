@@ -714,7 +714,7 @@ function AnnotationStudio() {
       )}
       {/* The page list carries the review's name and the way back: without it, they go here. */}
       {reviewScope && !allPanes && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-2 py-1 text-[11px]">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-2 py-1 text-2xs">
           <b>{reviewScope.label}</b>
           <Link to={reviewScope.backTo} className="btn btn-sm no-underline">
             {reviewScope.backLabel}

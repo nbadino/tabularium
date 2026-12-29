@@ -1303,7 +1303,7 @@ export default function UniverSheet({
         function VerifyButtons() {
           const value = useSyncExternalStore(subscribe, () => active.value)
           const base =
-            'flex h-6 w-6 items-center justify-center border text-[13px] leading-none disabled:opacity-40'
+            'flex h-6 w-6 items-center justify-center border text-sm leading-none disabled:opacity-40'
           return (
             <div className="flex shrink-0 items-center gap-1 border-l border-[color:var(--color-rule)] px-2">
               <button
@@ -1512,7 +1512,7 @@ export default function UniverSheet({
 
   if (failed) {
     return (
-      <p className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3 text-[12px] text-[color:var(--color-ink-2)]">
+      <p className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3 text-xs text-[color:var(--color-ink-2)]">
         {t('table.univerFailed')}
       </p>
     )
@@ -1530,7 +1530,7 @@ export default function UniverSheet({
         role="status"
         aria-live="polite"
         data-testid="sheet-cell-status"
-        className="shrink-0 border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2.5 py-1 text-[11px] text-[color:var(--color-ink-2)]"
+        className="shrink-0 border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2.5 py-1 text-2xs text-[color:var(--color-ink-2)]"
       >
         {activeStatus}
       </div>

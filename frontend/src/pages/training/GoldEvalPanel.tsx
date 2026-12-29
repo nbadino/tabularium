@@ -41,8 +41,8 @@ export function GoldEvalPanel({
     if (plan.state === 'planned') {
       return (
         <section aria-label={t('training.gold.title')} className="mb-4 space-y-1">
-          <p className="text-[13px] font-semibold">{t('training.gold.title')}</p>
-          <p className="text-[12px]">
+          <p className="text-sm font-semibold">{t('training.gold.title')}</p>
+          <p className="text-xs">
             {t('training.gold.planned', {
               tables: plan.tables ?? 0,
               pages: plan.pages ?? 0,
@@ -54,8 +54,8 @@ export function GoldEvalPanel({
     }
     return (
       <section aria-label={t('training.gold.title')} className="mb-4 space-y-1">
-        <p className="text-[13px] font-semibold">{t('training.gold.title')}</p>
-        <p className="text-[12px] text-[color:var(--color-ink-3)]">
+        <p className="text-sm font-semibold">{t('training.gold.title')}</p>
+        <p className="text-xs text-[color:var(--color-ink-3)]">
           {t(`training.gold.reasons.${plan.reason ?? 'not_declared'}`)}
         </p>
       </section>
@@ -65,10 +65,10 @@ export function GoldEvalPanel({
   const env = record.environment
   return (
     <section aria-label={t('training.gold.title')} className="mb-4 space-y-2">
-      <p className="text-[13px] font-semibold">{t('training.gold.title')}</p>
+      <p className="text-sm font-semibold">{t('training.gold.title')}</p>
       {record.state === 'running' && (
         <>
-          <p role="status" className="text-[12px]">
+          <p role="status" className="text-xs">
             {record.phase === 'upload' || !record.total
               ? t('training.gold.uploading')
               : t('training.gold.running', {
@@ -94,12 +94,12 @@ export function GoldEvalPanel({
         </>
       )}
       {record.state === 'failed' && (
-        <div role="alert" className="text-[12px] text-[color:var(--color-warn)]">
+        <div role="alert" className="text-xs text-[color:var(--color-warn)]">
           <p>{t('training.gold.failed')}</p>
           {record.error && (
             <details className="mt-1">
               <summary className="cursor-pointer font-semibold">{t('training.showLogs')}</summary>
-              <pre className="mono mt-2 overflow-auto whitespace-pre-wrap text-[11px]">
+              <pre className="mono mt-2 overflow-auto whitespace-pre-wrap text-2xs">
                 {record.error}
               </pre>
             </details>
@@ -109,7 +109,7 @@ export function GoldEvalPanel({
       {record.state === 'finished' && aggregate && (
         <>
           {record.complete === false && (
-            <p className="text-[12px] text-[color:var(--color-warn)]">
+            <p className="text-xs text-[color:var(--color-warn)]">
               {t('training.gold.incomplete', {
                 done: record.completed ?? 0,
                 total: record.total ?? aggregate.tables,
@@ -130,7 +130,7 @@ export function GoldEvalPanel({
               </div>
             ))}
           </div>
-          <p className="text-[11px] text-[color:var(--color-ink-3)]">
+          <p className="text-2xs text-[color:var(--color-ink-3)]">
             {t('training.gold.scope', {
               tables: aggregate.tables,
               pages: aggregate.pages,
@@ -139,10 +139,7 @@ export function GoldEvalPanel({
             })}
           </p>
           {env && (
-            <p
-              className="mono text-[11px] text-[color:var(--color-ink-3)]"
-              title={env.image_digest}
-            >
+            <p className="mono text-2xs text-[color:var(--color-ink-3)]" title={env.image_digest}>
               {t('training.gold.environment')}: {env.image} ({env.image_digest.slice(0, 19)}) ·
               torch {env.torch ?? '?'} · transformers {env.transformers ?? '?'}
               {env.gpu ? ` · ${env.gpu}` : ''}
@@ -150,12 +147,12 @@ export function GoldEvalPanel({
           )}
           {record.pages && record.pages.length > 0 && (
             <details>
-              <summary className="w-fit cursor-pointer text-[12px]">
+              <summary className="w-fit cursor-pointer text-xs">
                 {t('training.gold.perTable')}
               </summary>
               <DataTable
                 caption={t('training.gold.perTable')}
-                className="mt-1 w-full text-left text-[11px]"
+                className="mt-1 w-full text-left text-2xs"
               >
                 <thead>
                   <tr className="text-[color:var(--color-ink-3)]">

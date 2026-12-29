@@ -156,10 +156,10 @@ const PageSidebar = memo(function PageSidebar({
       <div className="border-b border-[color:var(--color-rule)] p-2">
         {reviewScope && (
           <div className="mb-2 rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2">
-            <div className="text-[12px] font-semibold">{reviewScope.label}</div>
+            <div className="text-xs font-semibold">{reviewScope.label}</div>
             <Link
               to={reviewScope.backTo}
-              className="mt-1 inline-block text-[11px] font-semibold no-underline"
+              className="mt-1 inline-block text-2xs font-semibold no-underline"
             >
               {reviewScope.backLabel}
             </Link>
@@ -170,7 +170,7 @@ const PageSidebar = memo(function PageSidebar({
             <div className="flex items-baseline justify-between">
               <span className="lbl">{t('sidebar.project')}</span>
               {!reviewScope && (
-                <Link to="/projects" className="text-[11px] text-[color:var(--color-ink-2)]">
+                <Link to="/projects" className="text-2xs text-[color:var(--color-ink-2)]">
                   {t('sidebar.manageProjects')}
                 </Link>
               )}
@@ -253,7 +253,7 @@ const PageSidebar = memo(function PageSidebar({
             <IconPrev size={11} />
             <span>{t('common.prev')}</span>
           </button>
-          <span className="mono flex-1 text-center text-[11px] text-[color:var(--color-ink-2)]">
+          <span className="mono flex-1 text-center text-2xs text-[color:var(--color-ink-2)]">
             {index >= 0
               ? `${index + 1} / ${visiblePages.length}`
               : needle
@@ -276,9 +276,7 @@ const PageSidebar = memo(function PageSidebar({
 
       <ul ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         {projectId === '' && (
-          <li className="p-2 text-[12px] text-[color:var(--color-ink-2)]">
-            {t('sidebar.noProject')}
-          </li>
+          <li className="p-2 text-xs text-[color:var(--color-ink-2)]">{t('sidebar.noProject')}</li>
         )}
         {projectId !== '' &&
           pages.length === 0 &&
@@ -300,12 +298,10 @@ const PageSidebar = memo(function PageSidebar({
             </li>
           ))}
         {projectId !== '' && pages.length === 0 && !loading && (
-          <li className="p-2 text-[12px] text-[color:var(--color-ink-2)]">
-            {t('sidebar.noPages')}
-          </li>
+          <li className="p-2 text-xs text-[color:var(--color-ink-2)]">{t('sidebar.noPages')}</li>
         )}
         {projectId !== '' && pages.length > 0 && visiblePages.length === 0 && (
-          <li className="p-2 text-[12px] text-[color:var(--color-ink-2)]">
+          <li className="p-2 text-xs text-[color:var(--color-ink-2)]">
             {t(activeScope === 'all' ? 'sidebar.noPageMatches' : 'work.emptyQueue')}
           </li>
         )}
@@ -344,7 +340,7 @@ const PageSidebar = memo(function PageSidebar({
                       {cleanRelPath(p.rel_path)}
                     </span>
                   )}
-                  <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
+                  <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs">
                     {p.status === 'new' && (p.drafts ?? 0) > 0 ? (
                       <span className="font-semibold text-[color:var(--color-warn)]">
                         {t('home.draftsBadge', { n: p.drafts ?? 0 })}

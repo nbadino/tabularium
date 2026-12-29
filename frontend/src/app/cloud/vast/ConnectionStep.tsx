@@ -33,7 +33,7 @@ export function ConnectionStep({ gpus, server, tunnel, serverDone }: ConnectionS
       {serverDone &&
         (tunnel.ready ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="mono text-[11px]">{localUrl}</span>
+            <span className="mono text-2xs">{localUrl}</span>
             <Link to="/recognize" className="btn btn-primary no-underline">
               {t('modelsHub.goRecognize')}
             </Link>
@@ -49,7 +49,7 @@ export function ConnectionStep({ gpus, server, tunnel, serverDone }: ConnectionS
         ) : tunnel.state.running ? (
           <div>
             <Progress indeterminate label={t('cloud.control.connectionChecking')} />
-            <p className="mt-1 text-[11px]">
+            <p className="mt-1 text-2xs">
               {t('cloud.control.endpointVerifying', { url: localUrl })}
             </p>
           </div>

@@ -95,7 +95,7 @@ export default function SelectionActionBar({
       data-testid="selection-action-bar"
       className={containerClass}
     >
-      <span className="mono whitespace-nowrap px-1 text-[11px] font-medium text-[color:var(--color-ink)]">
+      <span className="mono whitespace-nowrap px-1 text-2xs font-medium text-[color:var(--color-ink)]">
         {t('annotate.selectedCount', { n: count })}
       </span>
       <span aria-hidden="true" className="h-4 w-px shrink-0 bg-[color:var(--color-rule)]" />
@@ -170,7 +170,7 @@ export default function SelectionActionBar({
           }}
           ariaLabel={t('annotate.bulkClassAria')}
           title={t('annotate.bulkClassAria')}
-          className="fld !h-7 !w-auto !py-0 text-[12px]"
+          className="fld !h-7 !w-auto !py-0 text-xs"
           options={classOptions}
         />
       )}

@@ -175,7 +175,7 @@ function Caret() {
 function Chunks({ chunks, streaming }: { chunks: Chunk[]; streaming: boolean }) {
   const last = chunks.length - 1
   return (
-    <div className="space-y-2 text-[13px] leading-relaxed">
+    <div className="space-y-2 text-sm leading-relaxed">
       {chunks.map((chunk, i) => {
         const tail = streaming && i === last
         switch (chunk.kind) {
@@ -205,7 +205,7 @@ function Chunks({ chunks, streaming }: { chunks: Chunk[]; streaming: boolean }) 
             return (
               <pre
                 key={i}
-                className="mono stream-in whitespace-pre-wrap break-words text-[11px] leading-relaxed"
+                className="mono stream-in whitespace-pre-wrap break-words text-2xs leading-relaxed"
               >
                 {chunk.text}
                 {tail && <Caret />}
@@ -235,7 +235,7 @@ function Elapsed({ startedAt }: { startedAt: number }) {
   }, [])
   const s = Math.max(0, Math.round((now - startedAt) / 1000))
   return (
-    <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+    <span className="mono text-2xs text-[color:var(--color-ink-3)]">
       {String(Math.floor(s / 60)).padStart(2, '0')}:{String(s % 60).padStart(2, '0')}
     </span>
   )
@@ -303,17 +303,17 @@ export default function LiveStream({ working, text, phase }: LiveStreamProps) {
           <span className="lbl !mb-0">{t('content.streamTitle')}</span>
         </button>
         {phaseLabel && (
-          <span className="text-[11px] text-[color:var(--color-ink-3)]">{phaseLabel}</span>
+          <span className="text-2xs text-[color:var(--color-ink-3)]">{phaseLabel}</span>
         )}
         {working && (
           <>
-            <span className="text-[11px] text-[color:var(--color-ink-2)]">
+            <span className="text-2xs text-[color:var(--color-ink-2)]">
               {working.blocks > 0
                 ? tn('content.blocksSoFar', working.blocks, { last: working.last ?? '—' })
                 : t('content.blocksSoFarNone')}
             </span>
             <span className="ml-auto flex items-center gap-2">
-              <span className="text-[11px] text-[color:var(--color-ink-3)]">{working.engine}</span>
+              <span className="text-2xs text-[color:var(--color-ink-3)]">{working.engine}</span>
               <Elapsed startedAt={working.startedAt} />
             </span>
           </>
@@ -332,7 +332,7 @@ export default function LiveStream({ working, text, phase }: LiveStreamProps) {
           {chunks.length > 0 ? (
             <Chunks chunks={chunks} streaming={live} />
           ) : (
-            <p className="m-0 text-[12px] text-[color:var(--color-ink-3)]">
+            <p className="m-0 text-xs text-[color:var(--color-ink-3)]">
               {t('content.streamWaiting')}
               <Caret />
             </p>

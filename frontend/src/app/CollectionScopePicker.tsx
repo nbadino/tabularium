@@ -52,7 +52,7 @@ export default function CollectionScopePicker({
   ) => (
     <label
       key={key}
-      className="flex items-center gap-2 border-b border-[color:var(--color-rule)] px-2 py-1 text-[12px] last:border-b-0"
+      className="flex items-center gap-2 border-b border-[color:var(--color-rule)] px-2 py-1 text-xs last:border-b-0"
     >
       <input type="checkbox" checked={checked} onChange={onToggle} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -62,7 +62,7 @@ export default function CollectionScopePicker({
   return (
     <fieldset className="mb-3">
       <legend className="lbl">{t('scope.legend')}</legend>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <label className="flex items-center gap-2">
           <input
             type="radio"
@@ -71,7 +71,7 @@ export default function CollectionScopePicker({
             onChange={() => onChange({ ...value, kind: 'project' })}
           />
           {t('scope.wholeProject')}
-          <span className="mono text-[12px] text-[color:var(--color-ink-2)]">
+          <span className="mono text-xs text-[color:var(--color-ink-2)]">
             {tn('scope.verified', verifiedCount(overview.total.by_status))}
           </span>
         </label>
@@ -107,7 +107,7 @@ export default function CollectionScopePicker({
         </div>
       )}
       {scopeIsEmpty(value) && (
-        <p role="alert" className="mt-1 text-[12px] text-[color:var(--color-sig-text)]">
+        <p role="alert" className="mt-1 text-xs text-[color:var(--color-sig-text)]">
           {t('scope.empty')}
         </p>
       )}
