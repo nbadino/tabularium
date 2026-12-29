@@ -1846,7 +1846,7 @@ def test_teleocr_cloud_provision_installs_official_architecture_plugin():
 
     glm = cm.build_provision_recipe("glm-ocr")
     assert glm["vllm_version"] == "0.19.0"
-    assert glm["transformers_version"] == "5.3.1"
+    assert glm["transformers_version"] == "5.3.0"
     assert "glmocr[selfhosted]" in glm["pip_extra"]
     assert glm["native_remote_port"] == 8890
     assert glm["native_gateway_b64"]

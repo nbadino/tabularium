@@ -46,6 +46,13 @@ Notable changes to Tabularium. The format follows
 - Modal: the API key, the serving settings and the fine-tuned checkpoint chosen in the app now reach the
   container. Before, the endpoint answered anyone who knew its address, and publishing a fine-tuned
   model served the base one. **Deploy again any Modal endpoint you already have.**
+- MonkeyOCRv2 on Modal starts again: its image installed a video library built for CUDA 13 on CUDA 12.9.
+- GLM-OCR installs again, on Vast.ai and on Modal: the recipe asked for a Transformers version that was
+  never published, together with a vLLM that refuses it.
+- Qwen3-VL-8B on Modal uses an L40S GPU (about $2 an hour): on the L4 it ran out of memory and restarted
+  for ever, while billing.
+- The Modal panel says that MinerU2.5, GLM-OCR and TeleOCR cannot read pages there yet. It used to say that
+  MinerU2.5 did.
 
 ## [0.10.0] - 2026-12-23
 

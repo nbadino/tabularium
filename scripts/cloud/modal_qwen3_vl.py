@@ -11,10 +11,9 @@ Requirements verified on the Hugging Face model card and on the GitHub repo Qwen
   - generalist VLM, not specialised in documents: the dedicated Tabularium parser is not
     implemented yet, this template makes it reachable/deployable but not yet usable by the
     structured prefill.
-  - the BF16 checkpoint does not fit in an 8GB consumer GPU (see the local note in
-    `model_adapters.py`): on Modal L4 (24 GB) there is a comfortable margin, so here BF16 is
-    used directly instead of the official FP8 variant (``Qwen/Qwen3-VL-8B-Instruct-FP8``, useful
-    only to stay under 12 GB).
+  - the BF16 checkpoint takes about 17 GB. An L4 (24 GB) leaves 1.1 GiB for the KV cache and the
+    32768-token context needs 4.5: vLLM refuses to start (measured 2026-12-29). Hence the L40S
+    (48 GB). The FP8 variant (``Qwen/Qwen3-VL-8B-Instruct-FP8``) is untested here.
   - `--limit-mm-per-prompt` limits the images per request (JSON syntax valid in current vLLM
     releases).
 
@@ -45,7 +44,7 @@ from modal_common import (  # noqa: E402
 
 APP_NAME = "tabularium-qwen3-vl"
 MODEL_ID = os.environ.get("TABULARIUM_MODAL_MODEL", "Qwen/Qwen3-VL-8B-Instruct")
-GPU = os.environ.get("TABULARIUM_MODAL_GPU", "L4")
+GPU = os.environ.get("TABULARIUM_MODAL_GPU", "L40S")
 PORT = 8888
 VLLM_VERSION = os.environ.get("TABULARIUM_VLLM_VERSION", "0.28.0")
 

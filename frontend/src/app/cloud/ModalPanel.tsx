@@ -187,9 +187,14 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
             {t('cloud.control.modalMonkeyPerformance')}
           </p>
         )}
-        {template === 'mineru' && (
-          <p className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-xs text-[color:var(--color-ink-2)]">
-            {t('cloud.control.modalMineruCaveat')}
+        {['mineru', 'glm-ocr', 'teleocr'].includes(template) && (
+          <p className="border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] p-2 text-xs text-[color:var(--color-warn)]">
+            {t('cloud.control.modalNoPageReading')}
+          </p>
+        )}
+        {template === 'qwen3-vl' && (
+          <p className="border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] p-2 text-xs text-[color:var(--color-warn)]">
+            {t('cloud.control.modalQwenGpu')}
           </p>
         )}
 

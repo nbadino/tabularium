@@ -259,6 +259,11 @@ Operational notes:
   $1.10/h), **not a T4**: vLLM runs in bfloat16 and refuses GPUs with compute
   capability below 8.0 (T4 = 7.5, V100 = 7.0). Valid serverless options are
   Ampere or newer.
+  Qwen3-VL-8B is the exception: it does not fit on an L4 and uses an **L40S**
+  (≈ $2/h active).
+- **Models that cannot read pages on Modal yet**: MinerU2.5, GLM-OCR and TeleOCR.
+  Their server starts, but the vendor's page service runs only on Vast.ai (and,
+  for MinerU2.5, on a Mac).
 - **Cold start**: the first deploy/load takes a few minutes, then the container
   stays warm. To save money when idle, use `MIN_CONTAINERS=0` and accept the
   restart delay.

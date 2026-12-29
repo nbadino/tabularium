@@ -496,12 +496,14 @@ if [ "$RECIPE_ADAPTER" = "teleocr" ]; then
 else
   PYTHON_PACKAGES+=("pillow==12.3.0" "pydantic==2.13.5" "timm==1.0.29" "einops==0.8.2")
 fi
-if [ -n "$TRANSFORMERS_VERSION" ]; then
-  PYTHON_PACKAGES+=("transformers==${TRANSFORMERS_VERSION}")
-else
-  echo ">> Transformers not pinned by the recipe: vLLM will resolve the compatible version."
-fi
 "$PY_BIN" -m pip install --quiet "${PYTHON_PACKAGES[@]}"
+if [ -n "$TRANSFORMERS_VERSION" ]; then
+  # On its own: GLM-OCR needs Transformers 5, which the metadata of its vLLM (0.19) refuses,
+  # so one install of both has no solution.
+  "$PY_BIN" -m pip install --quiet "transformers==${TRANSFORMERS_VERSION}"
+else
+  echo ">> Transformers not pinned by the recipe: vLLM resolved the compatible version."
+fi
 
 fi
 
