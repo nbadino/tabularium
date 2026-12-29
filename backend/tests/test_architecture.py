@@ -92,6 +92,7 @@ def test_services_reach_the_database_only_through_adapters() -> None:
 def test_domain_modules_are_actually_used() -> None:
     # A pure module nobody imports is dead weight pretending to be an architecture.
     assert sorted(path.stem for path in DOMAIN.glob("*.py") if path.name != "__init__.py") == [
+        "audit",
         "consensus",
         "iiif",
         "inference",
@@ -102,6 +103,7 @@ def test_domain_modules_are_actually_used() -> None:
         "table_headers",
         "table_series",
         "table_similarity",
+        "values",
         "vram",
     ]
 

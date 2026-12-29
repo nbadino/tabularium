@@ -12,6 +12,8 @@ import re
 from .. import config
 from ..adapters import store
 from . import vault
+from .url_security import is_http_url, is_loopback_url
+from .users import ROLES
 
 _SETTINGS_KEY = "app_settings"
 _DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
@@ -31,6 +33,9 @@ def _defaults() -> dict:
         "oidc_scopes": "openid profile email",
         "oidc_allowed_domains": [],
         "oidc_button_label": "SSO",
+        "oidc_groups_claim": "groups",
+        "oidc_group_role_map": {},
+        "oidc_sync_roles_on_login": False,
     }
 
 
@@ -59,6 +64,9 @@ def save_app_settings(updates: dict) -> dict:
         "oidc_scopes",
         "oidc_allowed_domains",
         "oidc_button_label",
+        "oidc_groups_claim",
+        "oidc_group_role_map",
+        "oidc_sync_roles_on_login",
     }
     for key in known:
         if key in updates:
@@ -78,9 +86,11 @@ def save_app_settings(updates: dict) -> dict:
         vault.delete("oidc")
 
     issuer = str(settings["oidc_issuer"]).strip().rstrip("/")
-    if issuer and not issuer.startswith(("https://", "http://")):
-        raise ValueError("the OIDC issuer must be an https URL")
-    if issuer.startswith("http://") and "localhost" not in issuer and "127.0.0.1" not in issuer:
+    if issuer and not is_http_url(issuer):
+        raise ValueError(
+            "the OIDC issuer must be a valid https URL without credentials, query, or fragment"
+        )
+    if issuer.startswith("http://") and not is_loopback_url(issuer):
         raise ValueError("OIDC requires https (http is allowed only on localhost)")
     settings["oidc_issuer"] = issuer
     settings["oidc_client_id"] = str(settings["oidc_client_id"]).strip()[:200]
@@ -102,6 +112,31 @@ def save_app_settings(updates: dict) -> dict:
             raise ValueError(f"invalid OIDC domain: {item}")
         cleaned.append(domain)
     settings["oidc_allowed_domains"] = sorted(set(cleaned))
+
+    settings["oidc_groups_claim"] = (str(settings["oidc_groups_claim"] or "").strip() or "groups")[
+        :120
+    ]
+    raw_map = settings["oidc_group_role_map"]
+    if not isinstance(raw_map, dict):
+        raise ValueError("oidc_group_role_map must be a mapping")
+    cleaned_map: dict[str, str] = {}
+    seen_groups: set[str] = set()
+    for raw_group, raw_role in raw_map.items():
+        group = str(raw_group).strip()
+        if not group:
+            continue
+        if len(group) > 200:
+            raise ValueError(f"invalid OIDC group name: {group}")
+        lowered = group.lower()
+        if lowered in seen_groups:
+            raise ValueError(f"duplicate OIDC group mapping: {group}")
+        role = str(raw_role).strip().lower()
+        if role not in ROLES:
+            raise ValueError(f"invalid OIDC mapped role: {raw_role}")
+        seen_groups.add(lowered)
+        cleaned_map[group] = role
+    settings["oidc_group_role_map"] = cleaned_map
+    settings["oidc_sync_roles_on_login"] = bool(settings["oidc_sync_roles_on_login"])
 
     settings["oidc_enabled"] = bool(settings["oidc_enabled"])
     if settings["oidc_enabled"] and not (settings["oidc_issuer"] and settings["oidc_client_id"]):

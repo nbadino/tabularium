@@ -230,6 +230,33 @@ export async function apiDownloadFile(
   return { blob: new Blob(parts as BlobPart[], { type }), filename }
 }
 
+/** Fetches an authenticated binary response alongside its HTTP headers (e.g. crop scope). */
+export async function apiFetchBlob(
+  path: string,
+  options?: ApiRequestOptions,
+): Promise<{ blob: Blob; headers: Headers }> {
+  const url = joinPath(path)
+  let res: Response
+  try {
+    res = await fetch(url, {
+      headers: { 'Accept-Language': getLocale() },
+      signal: options?.signal,
+    })
+  } catch (e) {
+    if (options?.signal?.aborted || (e instanceof Error && e.name === 'AbortError')) {
+      throw e
+    }
+    throw new ApiError('GET', path, null, e instanceof Error ? e.message : String(e))
+  }
+  if (!res.ok) {
+    if (res.status === 401 && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('tabularium:unauthorized'))
+    }
+    throw new ApiError('GET', path, res.status, await res.text())
+  }
+  return { blob: await res.blob(), headers: res.headers }
+}
+
 async function api<T>(
   method: string,
   path: string,

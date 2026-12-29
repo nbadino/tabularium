@@ -151,9 +151,24 @@ describe('ProjectDetailPage — Shift-click range selection, assignee filter, an
     expect(screen.getByText('3 pages selected')).toBeInTheDocument()
 
     // Pick annotator & reviewer in bulk toolbar and save.
-    const annotatorSelects = screen.getAllByLabelText('Annotator')
-    fireEvent.change(annotatorSelects[annotatorSelects.length - 1], { target: { value: '2' } })
-    fireEvent.change(screen.getByLabelText('Reviewer'), { target: { value: '3' } })
+    const annotatorSelects = screen.getAllByRole('combobox', { name: 'Annotator' })
+    const bulkAnnotator = annotatorSelects[annotatorSelects.length - 1]
+    fireEvent.click(bulkAnnotator)
+    const annotatorListId = bulkAnnotator.getAttribute('aria-controls')!
+    fireEvent.click(
+      document
+        .getElementById(annotatorListId)!
+        .querySelector<HTMLButtonElement>('[role="option"][data-value="2"]')!,
+    )
+
+    const reviewerSelect = screen.getByRole('combobox', { name: 'Reviewer' })
+    fireEvent.click(reviewerSelect)
+    const reviewerListId = reviewerSelect.getAttribute('aria-controls')!
+    fireEvent.click(
+      document
+        .getElementById(reviewerListId)!
+        .querySelector<HTMLButtonElement>('[role="option"][data-value="3"]')!,
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Save assignment' }))
 
     await waitFor(() =>
@@ -206,8 +221,14 @@ describe('ProjectDetailPage — Shift-click range selection, assignee filter, an
     expect(screen.getByText('3 pages selected')).toBeInTheDocument()
 
     // Filter by assignee -> only p01 and p02 remain.
-    const filterSelect = screen.getAllByLabelText('Annotator')[0]
-    fireEvent.change(filterSelect, { target: { value: '2' } })
+    const filterSelect = screen.getAllByRole('combobox', { name: 'Annotator' })[0]
+    fireEvent.click(filterSelect)
+    const filterListId = filterSelect.getAttribute('aria-controls')!
+    fireEvent.click(
+      document
+        .getElementById(filterListId)!
+        .querySelector<HTMLButtonElement>('[role="option"][data-value="2"]')!,
+    )
     await waitFor(() => expect(screen.queryByLabelText('Select p03.png')).not.toBeInTheDocument())
     expect(screen.getByLabelText('Select p01.png')).toBeInTheDocument()
     expect(screen.getByLabelText('Select p02.png')).toBeInTheDocument()

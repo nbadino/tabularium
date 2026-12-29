@@ -1360,7 +1360,7 @@
     box-shadow: 0 6px 16px -10px rgb(17 17 17 / 0.28);
   }
 
-  /* Full-canvas workspace routes (/progetti/:id/studio, /tabella/:blockId) lock to the viewport
+  /* Full-canvas workspace routes (/projects/:id/studio, /table/:blockId) lock to the viewport
      on desktop, but unlock to natural document scrolling at <=640px width or <=480px height
      (WCAG 2.2 SC 1.4.10 Reflow, W3C technique C34). */
   .app-shell-canvas {

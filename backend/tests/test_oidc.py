@@ -313,3 +313,486 @@ def test_self_service_email_paths_are_unconfirmed(monkeypatch) -> None:
             conn.execute("SELECT email_confirmed FROM users WHERE username='eve'").fetchone()[0]
             == 0
         )
+
+
+def _login_local(client: TestClient, username: str, password: str = "a-long-password-1") -> None:
+    res = client.post("/api/auth/login", json={"username": username, "password": password})
+    assert res.status_code == 200, res.text
+
+
+def _full_discovery(issuer: str = ISSUER, **overrides) -> dict:
+    doc = {
+        "issuer": issuer,
+        "authorization_endpoint": f"{issuer}/authorize",
+        "token_endpoint": f"{issuer}/token",
+        "userinfo_endpoint": f"{issuer}/userinfo",
+        "code_challenge_methods_supported": ["S256"],
+        "scopes_supported": ["openid", "profile", "email", "groups"],
+    }
+    doc.update(overrides)
+    return doc
+
+
+def test_connection_ok_and_bypasses_discovery_cache(monkeypatch) -> None:
+    oidc._DISCOVERY[ISSUER] = (9e12, {"authorization_endpoint": "https://stale.example/auth"})
+    calls: list[str] = []
+
+    def _fake_get(url: str, timeout: float = 10.0, follow_redirects: bool = False) -> _Response:
+        calls.append(url)
+        assert timeout == 10.0
+        assert follow_redirects is False
+        return _Response(_full_discovery())
+
+    monkeypatch.setattr(oidc.httpx, "get", _fake_get)
+    setup = oidc.setup_from_settings(
+        {
+            "oidc_enabled": True,
+            "oidc_issuer": f"{ISSUER}/",
+            "oidc_client_id": "cid",
+            "oidc_scopes": "openid profile email",
+        }
+    )
+    res = oidc.test_connection(setup)
+    assert calls == [f"{ISSUER}/.well-known/openid-configuration"]
+    assert res["ok"] is True
+    assert res["issuer"] == ISSUER
+    assert res["authorization_endpoint"] == f"{ISSUER}/authorize"
+    assert res["token_endpoint"] == f"{ISSUER}/token"
+    assert res["userinfo_endpoint"] == f"{ISSUER}/userinfo"
+    assert res["pkce_s256_supported"] is True
+    assert res["scopes_supported"] == ["openid", "profile", "email", "groups"]
+    assert res["warnings"] == []
+    assert res["error_code"] is None
+    assert "client_secret" not in res
+    oidc._DISCOVERY.pop(ISSUER, None)
+
+
+def test_connection_flags_missing_userinfo_and_warnings(monkeypatch) -> None:
+    monkeypatch.setattr(
+        oidc.httpx,
+        "get",
+        lambda url, timeout=10.0, follow_redirects=False: _Response(
+            _full_discovery(
+                issuer="https://other.example.org/",
+                userinfo_endpoint=None,
+                code_challenge_methods_supported=["plain"],
+                scopes_supported=["openid", "profile"],
+            )
+        ),
+    )
+    setup = oidc.OidcSetup(
+        enabled=True,
+        issuer=ISSUER,
+        client_id="cid",
+        client_secret="super-secret-value",
+        scopes="openid profile email",
+        allowed_domains=(),
+        button_label="SSO",
+        default_role="editor",
+    )
+    res = oidc.test_connection(setup)
+    assert res["ok"] is False
+    assert res["error_code"] == "oidc_discovery"
+    assert "userinfo_endpoint" in str(res["detail"])
+    assert res["pkce_s256_supported"] is False
+    assert any("S256" in w for w in res["warnings"])
+    assert any("email" in w for w in res["warnings"])
+    assert any("does not match" in w for w in res["warnings"])
+    assert "super-secret-value" not in json.dumps(res)
+
+
+def test_connection_handles_unreachable_issuer_and_invalid_scheme(monkeypatch) -> None:
+    import httpx
+
+    def _boom(url: str, timeout: float = 10.0, follow_redirects: bool = False) -> _Response:
+        raise httpx.ConnectError("connection refused")
+
+    monkeypatch.setattr(oidc.httpx, "get", _boom)
+    unreachable = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=True,
+            issuer=ISSUER,
+            client_id="cid",
+            client_secret="top-secret",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert unreachable["ok"] is False
+    assert unreachable["error_code"] == "oidc_discovery"
+    assert "top-secret" not in json.dumps(unreachable)
+
+    bad_scheme = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=False,
+            issuer="file:///etc/passwd",
+            client_id="cid",
+            client_secret="top-secret",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert bad_scheme["ok"] is False
+    assert bad_scheme["error_code"] == "oidc_discovery"
+
+    empty = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=False,
+            issuer="",
+            client_id="",
+            client_secret="",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert empty["ok"] is False
+    assert empty["error_code"] == "oidc_discovery"
+
+
+def test_connection_rejects_redirect(monkeypatch) -> None:
+    monkeypatch.setattr(
+        oidc.httpx,
+        "get",
+        lambda url, timeout=10.0, follow_redirects=False: _Response({}, status=302),
+    )
+    res = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=True,
+            issuer=ISSUER,
+            client_id="cid",
+            client_secret="",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert res["ok"] is False
+    assert res["error_code"] == "oidc_discovery"
+    assert "redirect" in str(res["detail"])
+
+
+def test_oidc_test_endpoint_requires_admin_supports_draft_and_hides_secret(monkeypatch) -> None:
+    from app.services import users as usersvc
+
+    monkeypatch.setattr(config, "AUTH_MODE", "on")
+    _configure(oidc_issuer=ISSUER, oidc_client_secret="super-vault-secret")
+    with connect() as conn:
+        usersvc.create_user(conn, "admin", "a-long-password-1", role="admin", email_confirmed=True)
+        usersvc.create_user(
+            conn, "editor", "a-long-password-1", role="editor", email_confirmed=True
+        )
+
+    seen_urls: list[str] = []
+    draft_issuer = "https://draft-idp.example.org"
+
+    def _fake_get(url: str, timeout: float = 10.0, follow_redirects: bool = False) -> _Response:
+        seen_urls.append(url)
+        return _Response(_full_discovery(issuer=draft_issuer))
+
+    monkeypatch.setattr(oidc.httpx, "get", _fake_get)
+
+    editor_client = TestClient(app)
+    _login_local(editor_client, "editor")
+    assert editor_client.post("/api/settings/oidc/test", json={}).status_code == 403
+
+    admin_client = TestClient(app)
+    _login_local(admin_client, "admin")
+    resp = admin_client.post(
+        "/api/settings/oidc/test",
+        json={"issuer": f"{draft_issuer}/", "client_id": "draft-cid", "scopes": "openid email"},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert seen_urls == [f"{draft_issuer}/.well-known/openid-configuration"]
+    assert body["ok"] is True
+    assert body["issuer"] == draft_issuer
+    assert "super-vault-secret" not in resp.text
+    # Saved issuer must remain unchanged after a draft probe.
+    assert settingssvc.get_app_settings()["oidc_issuer"] == ISSUER
+
+
+def test_group_role_settings_reject_invalid_roles(monkeypatch) -> None:
+    from app.services import users as usersvc
+
+    monkeypatch.setattr(config, "AUTH_MODE", "on")
+    with connect() as conn:
+        usersvc.create_user(conn, "admin", "a-long-password-1", role="admin", email_confirmed=True)
+    client = TestClient(app)
+    _login_local(client, "admin")
+
+    bad = client.put("/api/settings", json={"oidc_group_role_map": {"staff": "superadmin"}})
+    assert bad.status_code == 422
+
+    with pytest.raises(ValueError, match="role"):
+        settingssvc.save_app_settings({"oidc_group_role_map": {"staff": "owner"}})
+
+    ok = client.put(
+        "/api/settings",
+        json={
+            "oidc_groups_claim": "roles",
+            "oidc_group_role_map": {"Team-Admins": "admin", "Researchers": "editor"},
+            "oidc_sync_roles_on_login": True,
+        },
+    )
+    assert ok.status_code == 200, ok.text
+    data = ok.json()
+    assert data["oidc_groups_claim"] == "roles"
+    assert data["oidc_group_role_map"] == {"Team-Admins": "admin", "Researchers": "editor"}
+    assert data["oidc_sync_roles_on_login"] is True
+
+
+def test_extract_groups_and_resolve_role_precedence_and_fallback() -> None:
+    assert oidc.extract_groups({"groups": ["  Admins ", "", 123, None, "Viewers"]}, "groups") == [
+        "Admins",
+        "Viewers",
+    ]
+    assert oidc.extract_groups({"roles": "editors, Print Admins ,viewers"}, "roles") == [
+        "editors",
+        "Print Admins",
+        "viewers",
+    ]
+    assert oidc.extract_groups({"groups": {"nested": True}}, "groups") == []
+
+    setup = oidc.OidcSetup(
+        enabled=True,
+        issuer=ISSUER,
+        client_id="cid",
+        client_secret="",
+        scopes="openid",
+        allowed_domains=(),
+        button_label="SSO",
+        default_role="viewer",
+        groups_claim="eduPersonAffiliation",
+        group_role_map={"faculty": "editor", "sysadmins": "admin", "students": "viewer"},
+    )
+    # Highest-privilege role wins case-insensitively.
+    assert (
+        oidc.resolve_role(setup, {"eduPersonAffiliation": ["Students", "FACULTY", "SysAdmins"]})
+        == "admin"
+    )
+    assert oidc.resolve_role(setup, {"eduPersonAffiliation": "students, faculty"}) == "editor"
+    # Unknown group falls back to default_role.
+    assert oidc.resolve_role(setup, {"eduPersonAffiliation": ["guests"]}) == "viewer"
+    assert oidc.resolve_role(setup, {}) == "viewer"
+
+
+def test_oidc_callback_maps_group_role_and_sync_preserves_last_active_admin(
+    monkeypatch, caplog
+) -> None:
+    import logging
+
+    from app.services import users as usersvc
+
+    monkeypatch.setattr(config, "AUTH_MODE", "on")
+    _configure(
+        default_new_user_role="viewer",
+        oidc_groups_claim="roles",
+        oidc_group_role_map={"admins": "admin", "editors": "editor"},
+        oidc_sync_roles_on_login=True,
+    )
+    _fake_provider(
+        monkeypatch,
+        {"sub": "1", "email": "boss@uni.it", "email_verified": True, "roles": "admins, editors"},
+    )
+    boss = TestClient(app)
+    _, state = _start(boss)
+    assert (
+        boss.get(f"/api/auth/oidc/callback?code=abc&state={state}", follow_redirects=False).headers[
+            "location"
+        ]
+        == "/"
+    )
+    assert boss.get("/api/auth/me").json()["role"] == "admin"
+
+    # Next login with only 'editors' would demote the sole active admin: refused + warning logged.
+    _fake_provider(
+        monkeypatch,
+        {"sub": "1", "email": "boss@uni.it", "email_verified": True, "roles": ["editors"]},
+    )
+    with caplog.at_level(logging.WARNING, logger="app.services.users"):
+        _, state = _start(boss)
+        boss.get(f"/api/auth/oidc/callback?code=abc&state={state}", follow_redirects=False)
+    assert boss.get("/api/auth/me").json()["role"] == "admin"
+    assert any("last active admin" in rec.message for rec in caplog.records)
+
+    # An inactive second admin does not unlock demotion of the last active admin.
+    with connect() as conn:
+        usersvc.create_user(conn, "dormant_admin", "a-long-password-1", role="admin", active=False)
+    _, state = _start(boss)
+    boss.get(f"/api/auth/oidc/callback?code=abc&state={state}", follow_redirects=False)
+    assert boss.get("/api/auth/me").json()["role"] == "admin"
+
+    # Once a second active admin exists, sync may demote the first admin to editor.
+    with connect() as conn:
+        usersvc.create_user(conn, "backup_admin", "a-long-password-1", role="admin", active=True)
+    _, state = _start(boss)
+    boss.get(f"/api/auth/oidc/callback?code=abc&state={state}", follow_redirects=False)
+    assert boss.get("/api/auth/me").json()["role"] == "editor"
+
+
+def test_http_issuer_bypass_with_localhost_in_path_is_rejected() -> None:
+    with pytest.raises(ValueError, match="https"):
+        settingssvc.save_app_settings({"oidc_issuer": "http://evil.example.org/localhost"})
+
+
+@pytest.mark.parametrize(
+    "bad_issuer",
+    [
+        "https://",
+        "http://",
+        "https://user:pass@idp.example.org",
+        "https://user@idp.example.org",
+        "https://idp.example.org?foo=bar",
+        "https://idp.example.org?",
+        "https://idp.example.org#fragment",
+        "https://idp.example.org#",
+        "https://idp.example.org:99999",
+    ],
+)
+def test_malformed_query_fragment_and_credentialed_issuers_rejected(
+    monkeypatch, bad_issuer: str
+) -> None:
+    from app.services import users as usersvc
+
+    monkeypatch.setattr(config, "AUTH_MODE", "on")
+    with connect() as conn:
+        usersvc.create_user(conn, "admin", "a-long-password-1", role="admin", email_confirmed=True)
+
+    with pytest.raises(ValueError, match="https"):
+        settingssvc.save_app_settings({"oidc_issuer": bad_issuer})
+
+    client = TestClient(app)
+    _login_local(client, "admin")
+    resp = client.put("/api/settings", json={"oidc_issuer": bad_issuer})
+    assert resp.status_code == 422
+
+    called = False
+
+    def _unexpected_get(url: str, timeout: float = 10.0, follow_redirects: bool = False):
+        nonlocal called
+        called = True
+        return _Response(_full_discovery())
+
+    monkeypatch.setattr(oidc.httpx, "get", _unexpected_get)
+    result = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=False,
+            issuer=bad_issuer,
+            client_id="cid",
+            client_secret="",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert result["ok"] is False
+    assert result["error_code"] == "oidc_discovery"
+    assert called is False
+
+
+@pytest.mark.parametrize(
+    "blocked_issuer",
+    [
+        "http://169.254.169.254",
+        "https://169.254.169.254",
+        "http://169.254.169.254/latest/meta-data",
+        "http://[fe80::1]",
+        "http://[::ffff:169.254.169.254]",
+        "http://metadata.google.internal",
+        "http://metadata.google.internal.",
+        "http://2852039166",
+        "http://[fd00:ec2::254]",
+    ],
+)
+def test_connection_blocks_link_local_and_metadata_issuers(
+    monkeypatch, blocked_issuer: str
+) -> None:
+    called = False
+
+    def _unexpected_get(url: str, timeout: float = 10.0, follow_redirects: bool = False):
+        nonlocal called
+        called = True
+        return _Response(_full_discovery())
+
+    monkeypatch.setattr(oidc.httpx, "get", _unexpected_get)
+    result = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=False,
+            issuer=blocked_issuer,
+            client_id="cid",
+            client_secret="",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert result["ok"] is False
+    assert result["error_code"] == "oidc_discovery"
+    assert "link-local" in str(result["detail"])
+    assert called is False
+
+
+def test_connection_allows_private_lan_idp_and_blocks_dns_resolved_link_local(monkeypatch) -> None:
+    import socket
+
+    private_issuer = "https://10.20.30.40"
+    monkeypatch.setattr(
+        oidc.httpx,
+        "get",
+        lambda url, timeout=10.0, follow_redirects=False: _Response(
+            _full_discovery(issuer=private_issuer)
+        ),
+    )
+    ok_res = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=False,
+            issuer=private_issuer,
+            client_id="cid",
+            client_secret="",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert ok_res["ok"] is True
+
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, type=0: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", port))
+        ],
+    )
+    called = False
+
+    def _unexpected_get(url: str, timeout: float = 10.0, follow_redirects: bool = False):
+        nonlocal called
+        called = True
+        return _Response(_full_discovery())
+
+    monkeypatch.setattr(oidc.httpx, "get", _unexpected_get)
+    dns_blocked = oidc.test_connection(
+        oidc.OidcSetup(
+            enabled=False,
+            issuer="https://alias.example.org",
+            client_id="cid",
+            client_secret="",
+            scopes="openid",
+            allowed_domains=(),
+            button_label="SSO",
+            default_role="editor",
+        )
+    )
+    assert dns_blocked["ok"] is False
+    assert dns_blocked["error_code"] == "oidc_discovery"
+    assert called is False

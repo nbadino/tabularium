@@ -28,7 +28,7 @@ from ..adapters import pages as pagestore
 from ..db import connect
 from ..domain import iiif
 from ..errors import AppError
-from . import content_identity
+from . import bibliographic_metadata, content_identity
 from . import images as imgmod
 from . import scan as scanmod
 from .i18n import msg
@@ -233,6 +233,7 @@ def run_import(
     on_progress=None,
 ) -> dict[str, Any]:
     """Download and register pages `first`…`last` (from 1) of the manifest."""
+    bibliographic_metadata.merge_from_iiif(project_id, manifest)
     cancel = cancel or threading.Event()
     chosen = list(enumerate(manifest.canvases, 1))[first - 1 : last]
     present = pagestore.iiif_canvases(project_id)

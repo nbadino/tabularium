@@ -483,6 +483,8 @@ _IT: dict[str, str] = {
     "transform_preview_kind_invalid": "tipo di anteprima trasformazione non valido",
     "transform_preview_missing": "anteprima della trasformazione non disponibile",
     "validation_error": "i dati inviati non rispettano il formato atteso",
+    "value_manual_not_numeric": "il valore manuale per la colonna {column} ({type}) deve essere numerico",
+    "value_rule_invalid_unit": "unità non supportata per la regola: {unit}",
     "vllm_endpoint_unreachable": "vLLM non raggiungibile ({url})",
     "xml_too_large": "file XML troppo grande",
     "xml_unsafe_path": "percorso non sicuro nell’archivio ZIP",
@@ -496,6 +498,16 @@ _IT: dict[str, str] = {
     "xml_no_matching_page": "nessuna pagina corrispondente nel progetto",
     "xml_mets_unsafe_path": "percorso METS non sicuro ignorato: {name}",
     "export_no_pages": "nessuna pagina annotata corrisponde a questa selezione",
+    "audit_not_found": "audit di qualità non trovato",
+    "audit_cell_not_found": "cella dell’audit non trovata",
+    "audit_already_closed": "questo audit di qualità è già chiuso",
+    "audit_cell_already_read": "questa cella è già stata letta alla cieca e non può essere sovrascritta",
+    "audit_incomplete": "leggi tutte le celle e risolvi ogni discrepanza prima di chiudere l’audit",
+    "audit_empty_series": "la serie selezionata non contiene celle da campionare",
+    "audit_invalid_stratify": "modalità di stratificazione non valida",
+    "audit_invalid_verdict": "esito di risoluzione non valido",
+    "audit_cell_changed": "la cella è stata modificata dopo l’estrazione: chiudi la discrepanza senza applicare la correzione",
+    "audit_cell_not_disagreement": "questa cella non presenta una discrepanza da risolvere",
 }
 
 _EN: dict[str, str] = {
@@ -943,6 +955,8 @@ _EN: dict[str, str] = {
     "transform_preview_kind_invalid": "invalid transform preview kind",
     "transform_preview_missing": "transform preview not available",
     "validation_error": "the submitted data does not match the expected format",
+    "value_manual_not_numeric": "the manual value for column {column} ({type}) must be numeric",
+    "value_rule_invalid_unit": "unsupported unit for value rule: {unit}",
     "vllm_endpoint_unreachable": "vLLM unreachable ({url})",
     "xml_too_large": "XML file is too large",
     "xml_unsafe_path": "unsafe path inside ZIP archive",
@@ -956,6 +970,16 @@ _EN: dict[str, str] = {
     "xml_no_matching_page": "no matching page in project",
     "xml_mets_unsafe_path": "unsafe METS path ignored: {name}",
     "export_no_pages": "no annotated pages match this selection",
+    "audit_not_found": "quality audit not found",
+    "audit_cell_not_found": "audit cell not found",
+    "audit_already_closed": "this quality audit is already closed",
+    "audit_cell_already_read": "this cell has already been read blind and cannot be overwritten",
+    "audit_incomplete": "read every cell and settle all disagreements before closing the audit",
+    "audit_empty_series": "the selected series has no cells to sample",
+    "audit_invalid_stratify": "unsupported stratification mode",
+    "audit_invalid_verdict": "invalid settlement verdict",
+    "audit_cell_changed": "the cell was edited after the draw: settle the disagreement without applying the correction",
+    "audit_cell_not_disagreement": "this cell is not a disagreement to settle",
 }
 
 _FR: dict[str, str] = {
@@ -1403,6 +1427,8 @@ _FR: dict[str, str] = {
     "transform_preview_kind_invalid": "type d’aperçu de transformation invalide",
     "transform_preview_missing": "aperçu de transformation indisponible",
     "validation_error": "les données envoyées ne respectent pas le format attendu",
+    "value_manual_not_numeric": "la valeur manuelle pour la colonne {column} ({type}) doit être numérique",
+    "value_rule_invalid_unit": "unité non prise en charge pour la règle : {unit}",
     "vllm_endpoint_unreachable": "vLLM inaccessible ({url})",
     "xml_too_large": "fichier XML trop volumineux",
     "xml_unsafe_path": "chemin non sûr dans l’archive ZIP",
@@ -1416,6 +1442,16 @@ _FR: dict[str, str] = {
     "xml_no_matching_page": "aucune page correspondante dans le projet",
     "xml_mets_unsafe_path": "chemin METS non sûr ignoré : {name}",
     "export_no_pages": "aucune page annotée ne correspond à cette sélection",
+    "audit_not_found": "audit de qualité introuvable",
+    "audit_cell_not_found": "cellule d’audit introuvable",
+    "audit_already_closed": "cet audit de qualité est déjà clôturé",
+    "audit_cell_already_read": "cette cellule a déjà été lue à l’aveugle et ne peut pas être écrasée",
+    "audit_incomplete": "lisez toutes les cellules et tranchez chaque désaccord avant de clôturer l’audit",
+    "audit_empty_series": "la série sélectionnée ne contient aucune cellule à échantillonner",
+    "audit_invalid_stratify": "mode de stratification non pris en charge",
+    "audit_invalid_verdict": "verdict de résolution invalide",
+    "audit_cell_changed": "la cellule a été modifiée après le tirage : tranchez le désaccord sans appliquer la correction",
+    "audit_cell_not_disagreement": "cette cellule ne présente pas de désaccord à trancher",
 }
 
 CATALOG: dict[str, dict[str, str]] = {"it": _IT, "en": _EN, "fr": _FR}

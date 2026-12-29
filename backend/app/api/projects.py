@@ -30,6 +30,8 @@ from ..schemas import (
     ProjectList,
     ProjectMemberIn,
     ProjectMemberOut,
+    ProjectMetadataIn,
+    ProjectMetadataOut,
     ProjectOut,
     ProjectOwnerIn,
     ScanReportOut,
@@ -45,6 +47,7 @@ from ..schemas import (
     VirtualKeyboardOut,
 )
 from ..services import auth as authsvc
+from ..services import bibliographic_metadata as metadata_svc
 from ..services import collections as collectionsvc
 from ..services import content_identity, domain_profiles, project_export
 from ..services import corpus as corpusmod
@@ -461,6 +464,26 @@ def put_study_protocol(
         history.append(protocol)
         settings["study_protocol"] = protocol
     return StudyProtocolOut(**protocol)
+
+
+@router.get("/api/projects/{project_id}/metadata", response_model=ProjectMetadataOut)
+def get_project_metadata(
+    project_id: int,
+    _auth: ResourceRead,
+) -> ProjectMetadataOut:
+    """Return the project's bibliographic metadata from `settings_json`."""
+    return metadata_svc.load_metadata(_settings_or_404(project_id))
+
+
+@router.put("/api/projects/{project_id}/metadata", response_model=ProjectMetadataOut)
+def put_project_metadata(
+    project_id: int,
+    payload: ProjectMetadataIn,
+    _auth: ResourceWrite,
+) -> ProjectMetadataOut:
+    """Save the project's bibliographic metadata into `settings_json`."""
+    with _editing_settings(project_id) as settings:
+        return metadata_svc.save_metadata(settings, payload)
 
 
 @router.post("/api/projects/{project_id}/gold-set")

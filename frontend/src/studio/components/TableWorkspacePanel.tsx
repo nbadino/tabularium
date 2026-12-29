@@ -11,7 +11,7 @@ import {
   IconUndo,
   IconWarn,
 } from '../../app/icons'
-import { LoadingGrid, Menu, WarnNotice } from '../../app/ui'
+import { ErrorNotice, LoadingGrid, Menu, WarnNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { apiGet, apiPost } from '../../lib/api'
 import { API_BASE } from '../../lib/endpoints'
@@ -53,6 +53,7 @@ import {
   type GridConsensus,
   nextDisputedCell,
 } from '../consensus'
+import { hasNestedDialog, isEditableTarget } from '../shortcutGuard'
 import KnownHeaderDialog from './KnownHeaderDialog'
 import SplitColumnDialog from './SplitColumnDialog'
 import Splitter from './Splitter'
@@ -192,6 +193,8 @@ export function TableWorkspacePanel({
   pageImageSize,
   onSaveTable,
   flushRef,
+  closeFailureCount = 0,
+  onDiscardAndClose,
   canEdit = true,
 }: {
   serverId: number
@@ -211,14 +214,25 @@ export function TableWorkspacePanel({
    * the view (the second window) calls it first.
    */
   flushRef?: RefObject<(() => Promise<void>) | null>
+  /** Incremented by a host modal when a close-flush attempt fails, to focus the error and show discard. */
+  closeFailureCount?: number
+  /** Invoked when the user explicitly chooses to discard unsaved edits and close the host modal. */
+  onDiscardAndClose?: () => void
   /** Whether the user can modify project-level settings like the virtual keyboard. */
   canEdit?: boolean
 }) {
   const { t, tn } = useI18n()
   const confirm = useConfirm()
   const [grid, setGrid] = useState<TableGrid | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<unknown>(null)
+  const [reloading, setReloading] = useState(false)
+  const [saveError, setSaveError] = useState<unknown>(null)
+  const [closeSaveFailed, setCloseSaveFailed] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const loadRequestId = useRef(0)
+  const saveErrorRef = useRef<HTMLDivElement>(null)
+  const lastHandledCloseFailureRef = useRef(0)
+  const discardedRef = useRef(false)
   const [knownHeaders, setKnownHeaders] = useState<KnownTableHeader[]>([])
   const [headerDialog, setHeaderDialog] = useState<{
     mode: 'save' | 'apply'
@@ -249,6 +263,9 @@ export function TableWorkspacePanel({
 
   const [sheetFallbackRevision, setSheetFallbackRevision] = useState(0)
   const [splitAt, setSplitAt] = useState<number | null>(null)
+  const isChildDialogOpen = splitAt !== null || headerDialog !== null || keyboardDialogOpen
+  const isChildDialogOpenRef = useRef(isChildDialogOpen)
+  isChildDialogOpenRef.current = isChildDialogOpen
   /**
    * The history is a sequence of complete snapshots: text, merges and the `source`/`verified`
    * metadata go back together. Univer receives every snapshot without being remounted, so scroll
@@ -577,17 +594,13 @@ export function TableWorkspacePanel({
     // editable element even when nothing is typed: ask it whether a cell is being
     // edited (the key would confirm the old text), and leave other fields alone.
     const onKey = (event: KeyboardEvent) => {
+      if (isChildDialogOpenRef.current || hasNestedDialog(workspace.current)) return
       if (!event.altKey || event.ctrlKey || event.metaKey) return
       const digitFromCode = /^Digit([1-9])$/.exec(event.code)?.[1]
       const digitFromKey = !event.code && /^[1-9]$/.test(event.key) ? event.key : null
       const digit = digitFromCode ?? digitFromKey
       if (event.code !== 'KeyN' && event.code !== 'KeyV' && !digit) return
-      const target = event.target
-      if (
-        target instanceof HTMLElement &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')
-      )
-        return
+      if (isEditableTarget(event.target)) return
       if (keysRef.current.editing()) return
       if (digit) {
         if (!keysRef.current.applyChoice(Number(digit) - 1)) return
@@ -640,19 +653,12 @@ export function TableWorkspacePanel({
   useEffect(() => {
     if (!hasFailingSums) return
     const onKey = (event: KeyboardEvent) => {
+      if (isChildDialogOpenRef.current || hasNestedDialog(workspace.current)) return
       if (!event.altKey || event.ctrlKey || event.metaKey) return
       const isKeyS =
         event.code === 'KeyS' || (!event.code && (event.key === 's' || event.key === 'S'))
       if (!isKeyS) return
-      const target = event.target
-      if (
-        target instanceof HTMLElement &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      )
-        return
+      if (isEditableTarget(event.target)) return
       if (sumKeysRef.current.editing()) return
       event.preventDefault()
       event.stopPropagation()
@@ -697,10 +703,12 @@ export function TableWorkspacePanel({
     commitModelChange({ ...current, misprints: on ? [...rest, key] : rest }, false)
   }
 
-  useEffect(() => {
-    setError(null)
-    apiGet<TableGridOut>(`/blocks/${serverId}/table`)
+  const reloadGrid = useCallback(() => {
+    const reqId = ++loadRequestId.current
+    setReloading(true)
+    void apiGet<TableGridOut>(`/blocks/${serverId}/table`)
       .then((out) => {
+        if (loadRequestId.current !== reqId) return
         const model = out.grid ?? emptyGrid(3, 4)
         historyPast.current = []
         historyFuture.current = []
@@ -711,10 +719,26 @@ export function TableWorkspacePanel({
         )
         gridRef.current = model
         savedRef.current = univerGridSignature(model)
+        setLoadError(null)
         setGrid(model)
       })
-      .catch(() => setError(t('table.loadFailed')))
-  }, [serverId, t, version])
+      .catch((err) => {
+        if (loadRequestId.current !== reqId) return
+        setLoadError(err)
+      })
+      .finally(() => {
+        if (loadRequestId.current === reqId) setReloading(false)
+      })
+  }, [serverId])
+
+  useEffect(() => {
+    void version
+    setLoadError(null)
+    reloadGrid()
+    return () => {
+      loadRequestId.current += 1
+    }
+  }, [reloadGrid, version])
 
   // All the writes go through the same queue: an old response cannot overwrite the new
   // correction. Flush also waits for the saves in flight.
@@ -730,9 +754,11 @@ export function TableWorkspacePanel({
             await onSaveTable(serverId, model)
             savedRef.current = signature
             setSaveVersion((v) => v + 1)
+            setSaveError(null)
+            setCloseSaveFailed(false)
             setNotice(null)
           } catch (error) {
-            setNotice(t('table.saveFailedWith', { msg: describeError(error).messaggio }))
+            setSaveError(error)
             throw error
           } finally {
             if (pendingSave.current?.promise === operation) pendingSave.current = null
@@ -743,7 +769,7 @@ export function TableWorkspacePanel({
       saveQueue.current = operation
       return operation
     },
-    [onSaveTable, serverId, t],
+    [onSaveTable, serverId],
   )
 
   // Autosave with the blocks' debounce. It holds for the Univer surface, which notifies the model
@@ -768,6 +794,28 @@ export function TableWorkspacePanel({
     while (dirty()) await doSave(gridRef.current!)
   }
   useEffect(() => {
+    if (closeFailureCount === 0) {
+      lastHandledCloseFailureRef.current = 0
+      return
+    }
+    if (closeFailureCount > lastHandledCloseFailureRef.current && saveError != null) {
+      lastHandledCloseFailureRef.current = closeFailureCount
+      setCloseSaveFailed(true)
+      saveErrorRef.current?.focus()
+    }
+  }, [closeFailureCount, saveError])
+
+  const discardAndClose = useCallback(() => {
+    discardedRef.current = true
+    if (gridRef.current) {
+      savedRef.current = univerGridSignature(gridRef.current)
+    }
+    setSaveError(null)
+    setCloseSaveFailed(false)
+    onDiscardAndClose?.()
+  }, [onDiscardAndClose])
+
+  useEffect(() => {
     if (flushRef) flushRef.current = () => flushLatest.current()
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (dirty() || sheetRef.current?.isEditing()) e.preventDefault()
@@ -776,7 +824,7 @@ export function TableWorkspacePanel({
     return () => {
       window.removeEventListener('beforeunload', onBeforeUnload)
       if (flushRef) flushRef.current = null
-      void flushLatest.current().catch(() => {})
+      if (!discardedRef.current) void flushLatest.current().catch(() => {})
     }
   }, [flushRef])
 
@@ -875,13 +923,9 @@ export function TableWorkspacePanel({
   }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (isChildDialogOpenRef.current || hasNestedDialog(workspace.current)) return
       if (!event.altKey || event.ctrlKey || event.metaKey) return
-      const target = event.target
-      if (
-        target instanceof HTMLElement &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
-      )
-        return
+      if (isEditableTarget(event.target)) return
       // Preserve consensus Alt+N / Alt+V and failing-sum Alt+S shortcuts when not editing
       if (
         vkShortcutRef.current.hasConsensus &&
@@ -1130,7 +1174,9 @@ export function TableWorkspacePanel({
     modalClose?.focus()
   }, [])
 
-  if (error && !grid) return <p className="text-[12px] text-[color:var(--color-ink-2)]">{error}</p>
+  if (loadError != null && !grid) {
+    return <ErrorNotice error={loadError} onRetry={reloadGrid} retrying={reloading} />
+  }
   if (!grid) {
     // The shape of the view that is arriving — bar, actions, page and sheet — so when the data
     // arrives nothing jumps: every piece appears in its place.
@@ -1783,6 +1829,33 @@ export function TableWorkspacePanel({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {saveError != null && (
+        <div
+          ref={saveErrorRef}
+          tabIndex={-1}
+          data-testid="table-save-error"
+          className="outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--color-ink)]"
+        >
+          <ErrorNotice
+            error={saveError}
+            onRetry={() => void flushLatest.current().catch(() => {})}
+            retrying={saving}
+            actions={
+              closeSaveFailed && onDiscardAndClose ? (
+                <button
+                  type="button"
+                  onClick={discardAndClose}
+                  disabled={saving}
+                  className="btn btn-sm btn-danger"
+                >
+                  {t('table.discardAndClose')}
+                </button>
+              ) : undefined
+            }
+          />
         </div>
       )}
 

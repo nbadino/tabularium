@@ -40,7 +40,9 @@ def list_table_series(
 
 
 @router.get(
-    "/api/projects/{project_id}/table-series/{series_id}", response_model=TableSeriesPreview
+    "/api/projects/{project_id}/table-series/{series_id}",
+    response_model=TableSeriesPreview,
+    response_model_exclude_unset=True,
 )
 def preview_table_series(
     project_id: int,
@@ -67,6 +69,7 @@ def export_table_series(
     fmt: Annotated[Literal["xlsx", "parquet", "csv"], Query(alias="format")] = "xlsx",
     continuations: bool = True,
     verified_only: bool = False,
+    include_rules: bool = True,
 ) -> FileResponse:
     handle, name = tempfile.mkstemp(suffix=f".{fmt}", prefix="tabularium-series-")
     os.close(handle)
@@ -80,6 +83,7 @@ def export_table_series(
             continuations=continuations,
             verified_only=verified_only,
             base_url=os.environ.get("TABULARIUM_PUBLIC_URL", "").strip() or str(request.base_url),
+            include_rules=include_rules,
         )
     except BaseException:
         path.unlink(missing_ok=True)
