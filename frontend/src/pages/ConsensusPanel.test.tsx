@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
@@ -105,6 +105,14 @@ describe('ConsensusRunTray', () => {
     expect(progress).toHaveTextContent('OCRia-1 2/2')
     const adopt = screen.getByTestId('adopt-run')
     expect(adopt).toHaveTextContent('solo le pagine già lette')
+    const modelCombo = within(adopt).getByRole('combobox')
+    expect(modelCombo).toHaveTextContent('Gemini 4 Argon')
+    fireEvent.click(modelCombo)
+    const listbox = await screen.findByRole('listbox', {
+      name: modelCombo.getAttribute('aria-label') ?? '',
+    })
+    fireEvent.click(within(listbox).getByRole('option', { name: 'OCRia-1' }))
+    expect(modelCombo).toHaveTextContent('OCRia-1')
   })
 
   it('always offers a button to the Studio, on the first compared page with cells left', async () => {

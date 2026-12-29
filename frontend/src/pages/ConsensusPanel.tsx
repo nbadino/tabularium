@@ -14,7 +14,7 @@ import { Link } from 'react-router'
 import { useConfirm } from '../app/confirm'
 import type { SavedModel } from '../app/models/SavedModelsSection'
 import { projectPath } from '../app/projectPaths'
-import { Badge, ErrorNotice } from '../app/ui'
+import { Badge, ErrorNotice, Select } from '../app/ui'
 import { useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
 import { canUseSavedModel } from '../lib/defaultEngine'
@@ -564,21 +564,19 @@ export function ConsensusRunTray({
           data-testid="adopt-run"
         >
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label={t('consensus.adoptRunLabel')}
+            <Select
+              ariaLabel={t('consensus.adoptRunLabel')}
               className="fld !w-auto min-w-44"
-              value={base || run.models[0]?.key}
-              onChange={(e) => {
-                setBase(e.target.value)
+              value={base || run.models[0]?.key || ''}
+              onChange={(v) => {
+                setBase(v)
                 clearAdopted()
               }}
-            >
-              {run.models.map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
+              options={run.models.map((m) => ({
+                value: m.key,
+                label: m.name,
+              }))}
+            />
             <button
               type="button"
               className="btn btn-sm"

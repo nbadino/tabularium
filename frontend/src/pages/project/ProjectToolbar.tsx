@@ -1,3 +1,4 @@
+import { Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 
 interface ProjectToolbarProps {
@@ -67,23 +68,20 @@ export function ProjectToolbar({
         />
       </div>
       {showWorkUi && (
-        <label className="inline-flex items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]">
+        <div className="inline-flex items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]">
           <span>{t('work.filterAssignee')}</span>
-          <select
-            aria-label={t('work.filterAssignee')}
+          <Select
+            ariaLabel={t('work.filterAssignee')}
             className="fld !w-auto !py-1 !text-xs"
             value={assigneeFilter}
-            onChange={(e) => onAssigneeFilterChange(e.target.value)}
-          >
-            <option value="">{t('work.filterAll')}</option>
-            <option value="__unassigned">{t('work.unassigned')}</option>
-            {assigneeOptions.map(([uid, uname]) => (
-              <option key={uid} value={String(uid)}>
-                {uname}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={onAssigneeFilterChange}
+            options={[
+              { value: '', label: t('work.filterAll') },
+              { value: '__unassigned', label: t('work.unassigned') },
+              ...assigneeOptions.map(([uid, uname]) => ({ value: String(uid), label: uname })),
+            ]}
+          />
+        </div>
       )}
       <div className="ml-auto flex flex-wrap items-center gap-2">
         {canEdit && (

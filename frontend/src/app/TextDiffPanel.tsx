@@ -7,7 +7,7 @@ import {
   type DiffSegment,
   type TextDiffBlock,
 } from '../lib/textDiff'
-import { Module } from './ui'
+import { Module, Select } from './ui'
 
 export type DiffViewMode = 'inline' | 'side-by-side'
 export type DiffSortBy = 'order' | 'worst-cer'
@@ -251,28 +251,32 @@ export function TextDiffPanel({
       </label>
 
       {errorsOnly && (
-        <select
-          aria-label={t('diff.minCerLabel')}
+        <Select
+          size="compact"
+          ariaLabel={t('diff.minCerLabel')}
           value={String(minCer)}
-          onChange={(e) => setMinCer(Number(e.target.value))}
-          className="h-7 rounded-[var(--radius-sm)] border border-[color:var(--color-rule-field)] bg-[color:var(--color-sheet)] px-2 text-2xs text-[color:var(--color-ink)]"
-        >
-          <option value="0">{t('diff.minCerAny')}</option>
-          <option value="0.05">{t('diff.minCer5')}</option>
-          <option value="0.1">{t('diff.minCer10')}</option>
-          <option value="0.2">{t('diff.minCer20')}</option>
-        </select>
+          onChange={(v) => setMinCer(Number(v))}
+          className="fld !w-auto"
+          options={[
+            { value: '0', label: t('diff.minCerAny') },
+            { value: '0.05', label: t('diff.minCer5') },
+            { value: '0.1', label: t('diff.minCer10') },
+            { value: '0.2', label: t('diff.minCer20') },
+          ]}
+        />
       )}
 
-      <select
-        aria-label={t('diff.sortLabel')}
+      <Select
+        size="compact"
+        ariaLabel={t('diff.sortLabel')}
         value={sortBy}
-        onChange={(e) => setSortBy(e.target.value as DiffSortBy)}
-        className="h-7 rounded-[var(--radius-sm)] border border-[color:var(--color-rule-field)] bg-[color:var(--color-sheet)] px-2 text-2xs text-[color:var(--color-ink)]"
-      >
-        <option value="order">{t('diff.sortReadingOrder')}</option>
-        <option value="worst-cer">{t('diff.sortWorstCer')}</option>
-      </select>
+        onChange={(v) => setSortBy(v as DiffSortBy)}
+        className="fld !w-auto"
+        options={[
+          { value: 'order', label: t('diff.sortReadingOrder') },
+          { value: 'worst-cer', label: t('diff.sortWorstCer') },
+        ]}
+      />
     </div>
   )
 
