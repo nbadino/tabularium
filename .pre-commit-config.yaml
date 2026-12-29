@@ -6,6 +6,8 @@ repos:
         args: [--unsafe]
       - id: end-of-file-fixer
       - id: trailing-whitespace
+        # Two trailing spaces are a line break in Markdown.
+        args: [--markdown-linebreak-ext=md]
       - id: check-merge-conflict
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
@@ -29,3 +31,13 @@ repos:
     rev: v0.12.0.1
     hooks:
       - id: shellcheck
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: https://github.com/AleksaC/hadolint-py
+    rev: v2.18.0
+    hooks:
+      - id: hadolint

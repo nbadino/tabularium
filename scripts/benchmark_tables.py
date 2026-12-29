@@ -442,7 +442,9 @@ def summarize(cnt: dict) -> dict:
 
 def score(gold: dict, predictions: dict) -> dict:
     """``predictions``: {page_id(str): {"tables": [grid, …], …}}."""
-    total, per_page, errors = _empty_counts(), [], []
+    total = _empty_counts()
+    per_page: list[dict[str, object]] = []
+    errors: list[dict[str, object]] = []
     for gp in gold["pages"]:
         pred = predictions.get(str(gp["page_id"])) or {}
         preds = list(pred.get("tables") or [])

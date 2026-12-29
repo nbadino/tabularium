@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 import requests
 from _e2e_browser import chrome_session, get_base_url
@@ -137,7 +138,7 @@ def seed_project(root: Path) -> int:
 
     # Seed blocks across several pages so Search, TableSeries, and Studio have scrollable content.
     for page in pages[:6]:
-        items = [
+        items: list[dict[str, Any]] = [
             {
                 "label": "Table",
                 "kind": "rect",
