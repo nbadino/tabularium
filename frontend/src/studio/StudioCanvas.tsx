@@ -934,9 +934,9 @@ const StudioCanvas = memo(function StudioCanvas({
         isEditingPolygon &&
         selectedBlock &&
         interactionTool === 'select' &&
-        !e.ctrlKey &&
         !e.metaKey &&
-        !e.altKey
+        // Italian and French layouts type brackets with Option (alt) or AltGr (ctrl+alt).
+        (!e.ctrlKey || e.altKey)
       ) {
         e.preventDefault()
         const isPrev = e.key === '['

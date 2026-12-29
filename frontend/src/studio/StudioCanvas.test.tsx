@@ -212,6 +212,17 @@ describe('StudioCanvas accessibility', () => {
     fireEvent.keyDown(lighttable, { key: ']' })
     expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
 
+    // Italian and French layouts type brackets with Option (macOS) or AltGr (Windows, Linux).
+    fireEvent.keyDown(lighttable, { key: ']', altKey: true })
+    expect(screen.getByText(/2 \/ 4/)).toBeInTheDocument()
+    fireEvent.keyDown(lighttable, { key: '[', altKey: true, ctrlKey: true })
+    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+
+    // Browser shortcuts such as Cmd+[ are left alone.
+    fireEvent.keyDown(lighttable, { key: ']', metaKey: true })
+    fireEvent.keyDown(lighttable, { key: ']', ctrlKey: true })
+    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+
     // Tab and Shift+Tab must still not be prevented while a vertex is active.
     const tabWhileActive = createEvent.keyDown(lighttable, { key: 'Tab' })
     fireEvent(lighttable, tabWhileActive)
