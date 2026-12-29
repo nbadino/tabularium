@@ -2,10 +2,17 @@
 # checkout the recipe's `main.py` runs from, with the PaddleDetection plugin the layout
 # module trains through (PaddleX installation guide: `pip install -e ".[base]"`, then
 # `paddlex --install PaddleDetection`). Same CUDA base as train-paddle.
-FROM paddlepaddle/paddle:3.3.0-gpu-cuda12.6-cudnn9.5
+FROM paddlepaddle/paddle:3.3.0-gpu-cuda12.6-cudnn9.5@sha256:bb84347b6365c2980347cf784fc8be3eaa903472f5c40129cb65aaa634ebd776
 ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates python3-venv libgl1 libglib2.0-0 libgomp1 rsync && rm -rf /var/lib/apt/lists/*
-RUN git clone --depth 1 -b release/3.7 https://github.com/PaddlePaddle/PaddleX.git /opt/tabularium/PaddleX
+# Pinned commit on PaddleX release/3.7.
+ARG PADDLEX_REPO=https://github.com/PaddlePaddle/PaddleX.git
+ARG PADDLEX_REF=d4505dd6ae878c7ce73d0d35e5dddd57095e625d
+RUN mkdir -p /opt/tabularium/PaddleX \
+    && cd /opt/tabularium/PaddleX \
+    && git init -q && git remote add origin "${PADDLEX_REPO}" \
+    && git fetch -q --depth 1 origin "${PADDLEX_REF}" \
+    && git checkout -q FETCH_HEAD
 # --system-site-packages: the base image's paddlepaddle-gpu is the CUDA build to keep.
 RUN python3 -m venv --system-site-packages /opt/tabularium/venv
 ENV PATH=/opt/tabularium/venv/bin:$PATH
