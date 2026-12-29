@@ -6,7 +6,7 @@ import ipaddress
 import socket
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import requests
 import requests.adapters
@@ -61,6 +61,86 @@ def is_loopback_url(value: str) -> bool:
         return _unwrap_ip(host).is_loopback
     except ValueError:
         return False
+
+
+_METADATA_HOSTNAMES = frozenset(
+    {
+        "metadata.google.internal",
+        "metadata.goog",
+        "metadata",
+    }
+)
+_METADATA_IPS = frozenset(
+    {
+        ipaddress.ip_address("100.100.100.200"),
+        ipaddress.ip_address("fd00:ec2::254"),
+    }
+)
+
+
+def is_http_url(value: str) -> bool:
+    """True when `value` is an http(s) URL with a hostname and no credentials, query, or fragment."""
+    raw = (value or "").strip()
+    if not raw.startswith(("https://", "http://")):
+        return False
+    parsed = urlparse(raw)
+    try:
+        _ = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme in {"https", "http"}
+        and bool(parsed.hostname)
+        and parsed.username is None
+        and parsed.password is None
+        and not parsed.query
+        and not parsed.fragment
+        and "?" not in raw
+        and "#" not in raw
+    )
+
+
+def is_link_local_or_metadata_url(value: str) -> bool:
+    """True when `value` targets a link-local address or cloud metadata endpoint."""
+    parsed = urlparse((value or "").strip())
+    host = unquote(parsed.hostname or "").rstrip(".").lower()
+    if not host:
+        return False
+    if host in _METADATA_HOSTNAMES or host.endswith(".metadata.google.internal"):
+        return True
+    ip: ipaddress.IPv4Address | ipaddress.IPv6Address | None = None
+    try:
+        ip = _unwrap_ip(host)
+    except ValueError:
+        try:
+            ip = ipaddress.IPv4Address(socket.inet_aton(host))
+        except OSError:
+            ip = None
+    if ip is None:
+        return False
+    return ip.is_link_local or ip in _METADATA_IPS
+
+
+def resolves_to_link_local_or_metadata(value: str) -> bool:
+    """Resolve `value`'s hostname via DNS and return True if any IP is link-local or metadata."""
+    parsed = urlparse((value or "").strip())
+    host = unquote(parsed.hostname or "").rstrip(".").lower()
+    if not host:
+        return False
+    try:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        addrinfo = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (OSError, ValueError):
+        return False
+    for item in addrinfo:
+        addr = item[4][0]
+        try:
+            ip = _unwrap_ip(addr)
+        except ValueError:
+            continue
+        if ip.is_link_local or ip in _METADATA_IPS:
+            return True
+    return False
 
 
 def resolve_endpoint(

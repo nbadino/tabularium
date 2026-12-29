@@ -46,8 +46,24 @@ export interface InstanceSettings {
   oidc_scopes: string
   oidc_allowed_domains: string[]
   oidc_button_label: string
+  oidc_groups_claim: string
+  oidc_group_role_map: Record<string, 'admin' | 'editor' | 'viewer'>
+  oidc_sync_roles_on_login: boolean
   /** The secret itself never arrives: only whether one is stored. */
   oidc_client_secret_set: boolean
+}
+
+export interface OidcTestResult {
+  ok: boolean
+  issuer: string
+  authorization_endpoint: string | null
+  token_endpoint: string | null
+  userinfo_endpoint: string | null
+  pkce_s256_supported: boolean | null
+  scopes_supported: string[]
+  warnings: string[]
+  error_code: string | null
+  detail: string | null
 }
 
 export interface HealthResponse {
