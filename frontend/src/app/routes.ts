@@ -165,7 +165,8 @@ export const CANONICAL_ROUTES: readonly CanonicalRoute[] = [
 ]
 
 export function normalizePathname(pathname: string): string {
-  return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
+  if (pathname.length <= 1) return pathname
+  return pathname.replace(/\/+$/, '') || '/'
 }
 
 export function matchCanonicalRoute(pathname: string): CanonicalRoute | null {
@@ -181,6 +182,22 @@ export function matchCanonicalRoute(pathname: string): CanonicalRoute | null {
 /** Returns true when `pathname` corresponds to a full-viewport canvas workspace route. */
 export function isCanvasWorkspacePath(pathname: string): boolean {
   return matchCanonicalRoute(pathname)?.canvasWorkspace ?? false
+}
+
+/** Canonical and legacy Italian admin-protected route prefixes. */
+export const ADMIN_PROTECTED_PREFIXES = [
+  ROUTES.settings.pattern,
+  ROUTES.users.pattern,
+  '/impostazioni',
+  '/utenti',
+] as const
+
+/** True on canonical or legacy Italian admin-protected paths (`/settings`, `/users`, `/impostazioni`, `/utenti`). */
+export function isAdminProtectedPath(pathname: string): boolean {
+  const normalized = normalizePathname(pathname)
+  return ADMIN_PROTECTED_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
+  )
 }
 
 /** Instantiates dynamic route parameters with concrete sample IDs for tests. */

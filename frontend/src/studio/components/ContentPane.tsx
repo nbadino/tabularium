@@ -106,16 +106,23 @@ function TableBlockEditor({
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const [closeFailureCount, setCloseFailureCount] = useState(0)
   const flushRef = useRef<(() => Promise<void>) | null>(null)
   const close = useCallback(() => {
     void (async () => {
       try {
         await flushRef.current?.()
+        setCloseFailureCount(0)
         setOpen(false)
       } catch {
-        /* The panel shows the error and stays open to retry. */
+        /* The panel focuses the inline save error notice and offers Retry or Discard and close. */
+        setCloseFailureCount((count) => count + 1)
       }
     })()
+  }, [])
+  const discardAndClose = useCallback(() => {
+    setCloseFailureCount(0)
+    setOpen(false)
   }, [])
 
   if (!serverId) {
@@ -172,6 +179,8 @@ function TableBlockEditor({
               projectId={projectId ?? null}
               version={tableVersion}
               flushRef={flushRef}
+              closeFailureCount={closeFailureCount}
+              onDiscardAndClose={discardAndClose}
               pageImageUrl={pageImageUrl ?? null}
               pageId={pageId ?? null}
               pageImageSize={pageImageSize ?? null}
