@@ -145,6 +145,7 @@ export const it = {
       review: 'Revisionata',
       approve: 'Approvata',
       restore: 'Ripristinata',
+      bulk_replace: 'Sostituzione in blocco',
     },
   },
 
@@ -401,6 +402,30 @@ export const it = {
       other: 'Applicate {replacements} sostituzioni in {count} blocchi su {pages} pag.',
     },
     tableBadge: 'Tabella',
+    stalePreviewNotice:
+      'I parametri sono cambiati rispetto all’ultima anteprima. Aggiorna l’anteprima prima di applicare.',
+    refreshPreview: 'Aggiorna anteprima',
+    confirmApplyTitle: {
+      one: 'Applicare 1 sostituzione?',
+      other: 'Applicare {count} sostituzioni?',
+    },
+    confirmApplyMessage: {
+      one: 'Verrà aggiornato 1 blocco su {pages}. Prima della modifica verrà salvata un’istantanea di revisione per ogni pagina coinvolta, così potrai ripristinarla dalla cronologia della pagina.',
+      other:
+        'Verranno aggiornati {count} blocchi su {pages}. Prima della modifica verrà salvata un’istantanea di revisione per ogni pagina coinvolta, così potrai ripristinarla dalla cronologia della pagina.',
+    },
+    confirmApplyAction: 'Applica sostituzioni',
+    confirmDeleteTitle: {
+      one: 'Eliminare 1 corrispondenza?',
+      other: 'Eliminare {count} corrispondenze?',
+    },
+    confirmDeleteMessage: {
+      one: 'Il campo di sostituzione è vuoto: il testo trovato verrà eliminato.\n\nVerrà aggiornato 1 blocco su {pages}. Prima della modifica verrà salvata un’istantanea di revisione per ogni pagina coinvolta, così potrai ripristinarla dalla cronologia della pagina.',
+      other:
+        'Il campo di sostituzione è vuoto: il testo trovato verrà eliminato.\n\nVerranno aggiornati {count} blocchi su {pages}. Prima della modifica verrà salvata un’istantanea di revisione per ogni pagina coinvolta, così potrai ripristinarla dalla cronologia della pagina.',
+    },
+    confirmDeleteAction: 'Elimina testo trovato',
+    conflictPagesLabel: 'Pagine in conflitto:',
   },
 
   deposit: {
@@ -5009,6 +5034,12 @@ export const it = {
     save: 'Salva tastiera',
     saving: 'Salvataggio…',
     cancel: 'Annulla',
+    unsavedChanges: 'Modifiche non salvate',
+    discardConfirmTitle: 'Scartare le modifiche alla tastiera?',
+    discardConfirmMessage:
+      'Hai modifiche non salvate alla tastiera virtuale del progetto. Chiudendo ora verranno perse.',
+    discardConfirmAccept: 'Scarta modifiche',
+    discardConfirmCancel: 'Continua a modificare',
     readOnlyHint:
       'Accesso in sola lettura: puoi usare ed esportare questa tastiera, ma solo editor e proprietari possono modificarla.',
     keyCount: '{count} / {max} tasti',
@@ -5018,6 +5049,10 @@ export const it = {
     newGroupPlaceholder: 'Nome del nuovo gruppo…',
     addGroup: 'Aggiungi gruppo',
     renameGroupAria: 'Nome del gruppo',
+    directionAria: 'Direzione del gruppo',
+    directionLtr: 'LTR',
+    directionRtl: 'RTL',
+    rtlBadge: 'RTL',
     moveGroupUp: 'Sposta gruppo su',
     moveGroupDown: 'Sposta gruppo giù',
     deleteGroup: 'Elimina gruppo',

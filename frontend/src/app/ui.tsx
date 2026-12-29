@@ -157,6 +157,7 @@ export function ErrorNotice({
   retrying = false,
   retryLabel,
   actions,
+  children,
 }: {
   error: unknown
   onDismiss?: () => void
@@ -164,6 +165,7 @@ export function ErrorNotice({
   retrying?: boolean
   retryLabel?: string
   actions?: ReactNode
+  children?: ReactNode
 }) {
   const { t } = useI18n()
   const e = describeError(error)
@@ -203,6 +205,7 @@ export function ErrorNotice({
       </div>
       <div className="mod-body">
         <p className="text-[13px] text-[color:var(--color-ink)]">{e.messaggio}</p>
+        {children}
         <p className="mt-1.5 text-[12px] text-[color:var(--color-ink-2)]">
           <b className="font-semibold text-[color:var(--color-ink)]">{t('errors.whatToDo')}</b>
           {e.suggerimento}
