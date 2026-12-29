@@ -73,10 +73,8 @@ function SideBySideView({
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <div className="min-w-0 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2.5 py-2">
-        <div className="mb-1 text-[11px] font-semibold text-[color:var(--color-ink-2)]">
-          {gtLabel}
-        </div>
-        <div className="mono whitespace-pre-wrap break-words text-[12px] leading-relaxed text-[color:var(--color-ink)]">
+        <div className="mb-1 text-2xs font-semibold text-[color:var(--color-ink-2)]">{gtLabel}</div>
+        <div className="mono whitespace-pre-wrap break-words text-xs leading-relaxed text-[color:var(--color-ink)]">
           {gtParts.length === 0 ? (
             <span className="italic text-[color:var(--color-ink-3)]">{emptyLabel}</span>
           ) : (
@@ -93,10 +91,10 @@ function SideBySideView({
         </div>
       </div>
       <div className="min-w-0 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2.5 py-2">
-        <div className="mb-1 text-[11px] font-semibold text-[color:var(--color-ink-2)]">
+        <div className="mb-1 text-2xs font-semibold text-[color:var(--color-ink-2)]">
           {hypLabel}
         </div>
-        <div className="mono whitespace-pre-wrap break-words text-[12px] leading-relaxed text-[color:var(--color-ink)]">
+        <div className="mono whitespace-pre-wrap break-words text-xs leading-relaxed text-[color:var(--color-ink)]">
           {hypParts.length === 0 ? (
             <span className="italic text-[color:var(--color-ink-3)]">{emptyLabel}</span>
           ) : (
@@ -172,11 +170,11 @@ export function TextDiffPanel({
       : t('diff.filteredCount', { shown: filteredAndSorted.length, total: blocks.length })
 
   const controls = (
-    <div className="flex flex-wrap items-center gap-2 text-[12px]">
+    <div className="flex flex-wrap items-center gap-2 text-xs">
       <span
         role="status"
         aria-atomic="true"
-        className="mono rounded-[var(--radius-sm)] bg-[color:var(--color-fill)] px-2 py-0.5 text-[11px] text-[color:var(--color-ink-2)]"
+        className="mono rounded-[var(--radius-sm)] bg-[color:var(--color-fill)] px-2 py-0.5 text-2xs text-[color:var(--color-ink-2)]"
       >
         {countLabel}
       </span>
@@ -219,7 +217,7 @@ export function TextDiffPanel({
         </button>
       </div>
 
-      <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-[color:var(--color-ink)]">
+      <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[color:var(--color-ink)]">
         <input
           type="checkbox"
           checked={errorsOnly}
@@ -260,7 +258,7 @@ export function TextDiffPanel({
 
   const body = (
     <div className="rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-1.5 text-[11px] text-[color:var(--color-ink-2)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-1.5 text-2xs text-[color:var(--color-ink-2)]">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
             <del className="diff-del px-1">abc</del>
@@ -275,7 +273,7 @@ export function TextDiffPanel({
       </div>
 
       {computedRows.length === 0 ? (
-        <p role="status" className="px-3 py-4 text-[12px] text-[color:var(--color-ink-2)]">
+        <p role="status" className="px-3 py-4 text-xs text-[color:var(--color-ink-2)]">
           {t('diff.noMatches')}
         </p>
       ) : (
@@ -285,14 +283,14 @@ export function TextDiffPanel({
             return (
               <li
                 key={index}
-                className="grid gap-3 px-3.5 py-3 text-[12px] hover:bg-[color:var(--color-fill)]/50 lg:grid-cols-12 lg:items-start"
+                className="grid gap-3 px-3.5 py-3 text-xs hover:bg-[color:var(--color-fill)]/50 lg:grid-cols-12 lg:items-start"
               >
                 <div className="flex flex-wrap items-center gap-1.5 lg:col-span-3">
                   <span className="font-semibold text-[color:var(--color-ink)]">
                     {labelName(block.label || 'Text')}
                   </span>
                   <span
-                    className={`mono rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-medium ${
+                    className={`mono rounded-[var(--radius-sm)] px-1.5 py-0.5 text-2xs font-medium ${
                       hasError
                         ? 'bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]'
                         : 'bg-[color:var(--color-ok-wash)] text-[color:var(--color-ok)]'
@@ -300,13 +298,13 @@ export function TextDiffPanel({
                   >
                     CER {formatMetric(block.cer, 3)}
                   </span>
-                  <span className="mono rounded-[var(--radius-sm)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] text-[color:var(--color-ink-2)]">
+                  <span className="mono rounded-[var(--radius-sm)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-2xs text-[color:var(--color-ink-2)]">
                     WER {formatMetric(block.wer, 2)}
                   </span>
                 </div>
                 <div className="min-w-0 lg:col-span-9">
                   {viewMode === 'inline' ? (
-                    <div className="mono text-[13px] text-[color:var(--color-ink)]">
+                    <div className="mono text-sm text-[color:var(--color-ink)]">
                       <InlineDiffView segments={diff.segments} emptyLabel={t('diff.emptyText')} />
                     </div>
                   ) : (
@@ -318,7 +316,7 @@ export function TextDiffPanel({
                     />
                   )}
                   {diff.fallbackUsed && (
-                    <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                    <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
                       {t('diff.fallbackNotice')}
                     </p>
                   )}
@@ -331,7 +329,7 @@ export function TextDiffPanel({
 
       {remaining > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3.5 py-2">
-          <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+          <span className="mono text-2xs text-[color:var(--color-ink-2)]">
             {t('diff.filteredCount', {
               shown: shown.length,
               total: filteredAndSorted.length,

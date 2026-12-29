@@ -92,7 +92,7 @@ export function VastPanel({ adapterId, modelLabel }: ProviderPanelProps) {
       tab={t('cloud.control.tabVast')}
       aux={
         gpus.selected?.is_running && gpus.selected.dph_total != null ? (
-          <span className="mono text-[11px] font-semibold">
+          <span className="mono text-2xs font-semibold">
             {t('cloud.control.vastGuide.billing', { price: gpus.selected.dph_total.toFixed(3) })}
           </span>
         ) : undefined

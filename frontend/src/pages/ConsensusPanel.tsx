@@ -293,7 +293,7 @@ export function ConsensusLauncher({
       {error != null && <ErrorNotice error={error} onDismiss={clearError} />}
 
       {profiles.length === 0 ? (
-        <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('consensus.noProfiles')}</p>
+        <p className="text-xs text-[color:var(--color-ink-2)]">{t('consensus.noProfiles')}</p>
       ) : (
         <ul className="space-y-2" data-testid="compare-model-list">
           {profiles.map((profile) => {
@@ -301,7 +301,7 @@ export function ConsensusLauncher({
             return (
               <li key={profile.id}>
                 <label
-                  className={`flex items-center justify-between gap-2.5 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-3 py-2 text-[13px] transition-colors ${
+                  className={`flex items-center justify-between gap-2.5 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-3 py-2 text-sm transition-colors ${
                     ready
                       ? 'cursor-pointer hover:border-[color:var(--color-rule-strong)]'
                       : 'opacity-70'
@@ -336,7 +336,7 @@ export function ConsensusLauncher({
       )}
 
       <div>
-        <Link to={modelsUrl} className="text-[12px] font-medium hover:underline">
+        <Link to={modelsUrl} className="text-xs font-medium hover:underline">
           {t('recognition.manageModelsAndKeys')}
         </Link>
       </div>
@@ -351,7 +351,7 @@ export function ConsensusLauncher({
           {t('consensus.start', { n: pageIds.length })}
         </button>
         {!canStart && !isRunActive && (
-          <p className="mt-1.5 text-[11px] text-[color:var(--color-ink-3)]">
+          <p className="mt-1.5 text-2xs text-[color:var(--color-ink-3)]">
             {t('consensus.pickTwo')}
           </p>
         )}
@@ -403,11 +403,11 @@ export function ConsensusRunTray({
             </h2>
             <Badge tone={tone}>{t(`consensus.state.${run.state}`)}</Badge>
           </div>
-          <p className="mt-0.5 text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="mt-0.5 text-xs text-[color:var(--color-ink-2)]">
             {run.models.map((m) => m.name).join(' · ')}
           </p>
           {(ACTIVE.has(run.state) || run.failed > 0 || runPages.length > 0) && (
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[color:var(--color-ink-2)]">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-2xs text-[color:var(--color-ink-2)]">
               <span>
                 {t('consensus.progress', { done: run.succeeded + run.failed, total: run.total })}
               </span>
@@ -441,7 +441,7 @@ export function ConsensusRunTray({
             </div>
           )}
           {run.error && (
-            <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{run.error}</p>
+            <p className="mt-1 text-2xs text-[color:var(--color-sig-text)]">{run.error}</p>
           )}
         </div>
 
@@ -469,7 +469,7 @@ export function ConsensusRunTray({
       </div>
 
       {target && (
-        <p className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]/50 px-4 py-1.5 text-[11px] text-[color:var(--color-ink-2)]">
+        <p className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]/50 px-4 py-1.5 text-2xs text-[color:var(--color-ink-2)]">
           {t(
             openCount(target) > 0 ? 'consensus.checkInStudioHint' : 'consensus.checkInStudioDone',
             {
@@ -491,7 +491,7 @@ export function ConsensusRunTray({
             return (
               <li
                 key={page.page_id}
-                className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-2.5 text-[13px] transition-colors hover:bg-[color:var(--color-fill)]/60"
+                className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-2.5 text-sm transition-colors hover:bg-[color:var(--color-fill)]/60"
               >
                 <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
                   <Link
@@ -502,7 +502,7 @@ export function ConsensusRunTray({
                     {fileName}
                   </Link>
                   <span
-                    className="mono text-[12px] text-[color:var(--color-ink-3)]"
+                    className="mono text-xs text-[color:var(--color-ink-3)]"
                     title={run.models
                       .map(
                         (m) =>
@@ -513,18 +513,18 @@ export function ConsensusRunTray({
                     {run.models.map((m) => STATE_MARK[page.states[m.key] ?? 'queued']).join(' ')}
                   </span>
                   {page.agreement == null ? (
-                    <span className="text-[12px] text-[color:var(--color-ink-3)]">
+                    <span className="text-xs text-[color:var(--color-ink-3)]">
                       {Object.values(page.states).some((state) => state === 'failed')
                         ? t('consensus.pageFailed')
                         : t('consensus.pageWaiting')}
                     </span>
                   ) : (
                     <>
-                      <span className="text-[12px] text-[color:var(--color-ink-2)]">
+                      <span className="text-xs text-[color:var(--color-ink-2)]">
                         {t('consensus.agreement', { pct: Math.round(page.agreement * 100) })}
                       </span>
                       <span
-                        className={`text-[12px] ${
+                        className={`text-xs ${
                           left > 0
                             ? 'font-medium text-[color:var(--color-warn)]'
                             : 'text-[color:var(--color-ink-3)]'
@@ -543,12 +543,12 @@ export function ConsensusRunTray({
                 </div>
                 <Link
                   to={projectPath(run.project_id, 'studio', { consensus: 1, page: page.page_id })}
-                  className="text-[12px] font-medium no-underline hover:underline"
+                  className="text-xs font-medium no-underline hover:underline"
                 >
                   {t('consensus.openPage')}
                 </Link>
                 {Object.entries(page.errors).map(([key, message]) => (
-                  <span key={key} className="w-full text-[11px] text-[color:var(--color-sig-text)]">
+                  <span key={key} className="w-full text-2xs text-[color:var(--color-sig-text)]">
                     {`${run.models.find((m) => m.key === key)?.name ?? key}: ${message}`}
                   </span>
                 ))}
@@ -585,20 +585,17 @@ export function ConsensusRunTray({
             >
               {t('consensus.adoptAccept')}
             </button>
-            <span className="text-[11px] text-[color:var(--color-ink-3)]">
+            <span className="text-2xs text-[color:var(--color-ink-3)]">
               {t('consensus.adoptRunHint')}
             </span>
           </div>
           {ACTIVE.has(run.state) && (
-            <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+            <p className="mt-1 text-2xs text-[color:var(--color-ink-2)]">
               {t('consensus.adoptWhileRunning')}
             </p>
           )}
           {adopted && (
-            <p
-              className="mt-1 text-[11px] text-[color:var(--color-ink-2)]"
-              data-testid="adopt-result"
-            >
+            <p className="mt-1 text-2xs text-[color:var(--color-ink-2)]" data-testid="adopt-result">
               {tn('consensus.adoptWritten', adopted.written)}
               {adopted.human > 0 && ` · ${tn('consensus.adoptSkippedHuman', adopted.human)}`}
               {adopted.missing > 0 && ` · ${tn('consensus.adoptSkippedMissing', adopted.missing)}`}

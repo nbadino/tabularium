@@ -93,7 +93,7 @@ export default function DisplayControlsPopover({
           className="float-layer absolute right-0 top-full z-30 mt-1 max-h-[calc(100dvh-12.5rem)] w-[260px] max-w-[calc(100vw-1.5rem)] overflow-y-auto p-3.5 text-left"
         >
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[12px] font-semibold text-[color:var(--color-ink)]">
+            <span className="text-xs font-semibold text-[color:var(--color-ink)]">
               {t('display.title')}
             </span>
             <button
@@ -109,10 +109,10 @@ export default function DisplayControlsPopover({
           <div className="space-y-2">
             <div>
               <div className="flex items-center justify-between">
-                <label htmlFor={brightnessId} className="text-[12px] text-[color:var(--color-ink)]">
+                <label htmlFor={brightnessId} className="text-xs text-[color:var(--color-ink)]">
                   {t('display.brightness')}
                 </label>
-                <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                <span className="mono text-2xs text-[color:var(--color-ink-2)]">
                   {settings.brightness}%
                 </span>
               </div>
@@ -130,10 +130,10 @@ export default function DisplayControlsPopover({
 
             <div>
               <div className="flex items-center justify-between">
-                <label htmlFor={contrastId} className="text-[12px] text-[color:var(--color-ink)]">
+                <label htmlFor={contrastId} className="text-xs text-[color:var(--color-ink)]">
                   {t('display.contrast')}
                 </label>
-                <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                <span className="mono text-2xs text-[color:var(--color-ink-2)]">
                   {settings.contrast}%
                 </span>
               </div>
@@ -150,9 +150,7 @@ export default function DisplayControlsPopover({
             </div>
 
             <div className="flex items-center justify-between pt-0.5">
-              <span className="text-[12px] text-[color:var(--color-ink)]">
-                {t('display.invert')}
-              </span>
+              <span className="text-xs text-[color:var(--color-ink)]">{t('display.invert')}</span>
               <Switch
                 checked={settings.invert}
                 label={t('display.invert')}
@@ -166,7 +164,7 @@ export default function DisplayControlsPopover({
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[12px] text-[color:var(--color-ink)]">
+                    <span className="text-xs text-[color:var(--color-ink)]">
                       {t('display.overlays')}
                     </span>
                     <kbd className="mono rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1 py-0.5 text-2xs leading-none text-[color:var(--color-ink-2)]">
@@ -182,13 +180,10 @@ export default function DisplayControlsPopover({
 
                 <div className={settings.showOverlays ? '' : 'opacity-50'}>
                   <div className="flex items-center justify-between">
-                    <label
-                      htmlFor={opacityId}
-                      className="text-[12px] text-[color:var(--color-ink)]"
-                    >
+                    <label htmlFor={opacityId} className="text-xs text-[color:var(--color-ink)]">
                       {t('display.overlayOpacity')}
                     </label>
-                    <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                    <span className="mono text-2xs text-[color:var(--color-ink-2)]">
                       {settings.overlayOpacity}%
                     </span>
                   </div>
@@ -205,7 +200,7 @@ export default function DisplayControlsPopover({
                   />
                 </div>
 
-                <p className="mono pt-0.5 text-[11px] text-[color:var(--color-ink-3)]">
+                <p className="mono pt-0.5 text-2xs text-[color:var(--color-ink-3)]">
                   {t('display.peekHint')}
                 </p>
 
@@ -225,7 +220,7 @@ export default function DisplayControlsPopover({
                 <div className="border-t border-[color:var(--color-rule)]" />
 
                 <div>
-                  <div className="mb-1.5 text-[12px] text-[color:var(--color-ink)]">
+                  <div className="mb-1.5 text-xs text-[color:var(--color-ink)]">
                     {t('display.textDirection')}
                   </div>
                   <div

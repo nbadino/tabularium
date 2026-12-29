@@ -72,7 +72,7 @@ export function ActivityFeed({
         return (
           <div
             key={event.id}
-            className="grid gap-1 py-2 text-[12px] sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline sm:gap-3"
+            className="grid gap-1 py-2 text-xs sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline sm:gap-3"
           >
             <span className="min-w-0 break-words">
               <span className="font-semibold">{event.username || t('project.localActor')}</span>
@@ -96,7 +96,7 @@ export function ActivityFeed({
               )}
             </span>
             <time
-              className="mono text-[11px] text-[color:var(--color-ink-3)]"
+              className="mono text-2xs text-[color:var(--color-ink-3)]"
               dateTime={event.created_at}
             >
               {formatDateTime(event.created_at, locale)}
@@ -105,9 +105,7 @@ export function ActivityFeed({
         )
       })}
       {!items.length && (
-        <p className="py-2 text-[12px] text-[color:var(--color-ink-2)]">
-          {t('project.noActivity')}
-        </p>
+        <p className="py-2 text-xs text-[color:var(--color-ink-2)]">{t('project.noActivity')}</p>
       )}
     </div>
   )

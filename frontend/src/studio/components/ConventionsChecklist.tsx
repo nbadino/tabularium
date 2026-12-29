@@ -63,13 +63,11 @@ export default function ConventionsChecklist({
         <SkeletonLines lines={4} label={t('common.loading')} />
       ) : (
         <>
-          <p className="mb-2 text-[11px] text-[color:var(--color-ink-3)]">
-            {t('conventions.intro')}
-          </p>
+          <p className="mb-2 text-2xs text-[color:var(--color-ink-3)]">{t('conventions.intro')}</p>
           <ul className="space-y-1">
             {items.map((item) => (
               <li key={item.id}>
-                <label className="flex cursor-pointer items-start gap-1.5 text-[12px]">
+                <label className="flex cursor-pointer items-start gap-1.5 text-xs">
                   <input
                     type="checkbox"
                     checked={item.checked}

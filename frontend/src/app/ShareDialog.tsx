@@ -312,7 +312,7 @@ export default function ShareDialog({
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseMove={() => index !== activeCandidateIndex && setActiveCandidate(index)}
                   onClick={() => selectCandidate(candidate)}
-                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] disabled:opacity-50 ${
+                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs disabled:opacity-50 ${
                     index === activeCandidateIndex
                       ? 'bg-[color:var(--color-sig-wash)]'
                       : 'hover:bg-[color:var(--color-fill)]'
@@ -321,7 +321,7 @@ export default function ShareDialog({
                   <Avatar name={candidate.username} id={candidate.user_id} size={22} />
                   <span className="min-w-0 truncate font-semibold">{candidate.username}</span>
                   {candidate.email && (
-                    <span className="min-w-0 truncate text-[11px] text-[color:var(--color-ink-3)]">
+                    <span className="min-w-0 truncate text-2xs text-[color:var(--color-ink-3)]">
                       {candidate.email}
                     </span>
                   )}
@@ -329,7 +329,7 @@ export default function ShareDialog({
                 </button>
               ))}
               {!visibleCandidates.length && (
-                <p className="px-3 py-2 text-[12px] text-[color:var(--color-ink-3)]">
+                <p className="px-3 py-2 text-xs text-[color:var(--color-ink-3)]">
                   {candidates.length ? t('share.noMatches') : t('share.noCandidates')}
                 </p>
               )}
@@ -363,7 +363,7 @@ export default function ShareDialog({
             </button>
           </div>
           {!loading && !candidates.length && (
-            <p className="mt-2 text-[13px] text-[color:var(--color-ink-2)]">
+            <p className="mt-2 text-sm text-[color:var(--color-ink-2)]">
               {members.length <= 1 ? t('share.noOtherUsers') : t('share.noCandidates')}{' '}
               {isAdmin ? (
                 <Link
@@ -385,7 +385,7 @@ export default function ShareDialog({
       {loading && <SkeletonLines lines={4} label={t('common.loading')} />}
       <div className="divide-y divide-[color:var(--color-rule)] border-y border-[color:var(--color-rule)]">
         {members.map((member) => (
-          <div key={member.user_id} className="flex flex-wrap items-center gap-2 py-2 text-[12px]">
+          <div key={member.user_id} className="flex flex-wrap items-center gap-2 py-2 text-xs">
             <Avatar name={member.username} id={member.user_id} size={30} />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
@@ -395,14 +395,14 @@ export default function ShareDialog({
                 {!member.active && <Badge tone="warn">{t('share.inactive')}</Badge>}
               </div>
               {member.email && (
-                <span className="mono block truncate text-[11px] text-[color:var(--color-ink-3)]">
+                <span className="mono block truncate text-2xs text-[color:var(--color-ink-3)]">
                   {member.email}
                 </span>
               )}
             </div>
             <div className="ml-auto flex items-center gap-2">
               {member.role === 'owner' || !canManage ? (
-                <span className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+                <span className="text-xs font-medium text-[color:var(--color-ink-2)]">
                   {t(
                     member.role === 'owner'
                       ? 'share.roleOwner'
@@ -452,13 +452,11 @@ export default function ShareDialog({
           </div>
         ))}
         {!loading && !members.length && (
-          <p className="py-2 text-[12px] text-[color:var(--color-ink-2)]">
-            {t('project.noMembers')}
-          </p>
+          <p className="py-2 text-xs text-[color:var(--color-ink-2)]">{t('project.noMembers')}</p>
         )}
       </div>
       {owner && (
-        <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
+        <p className="mt-2 text-2xs text-[color:var(--color-ink-3)]">
           {t('share.ownerHint', { name: owner.username })}
         </p>
       )}
@@ -483,7 +481,7 @@ export default function ShareDialog({
                 <Notice tone="ok">{notice}</Notice>
               </div>
             )}
-            <p className="px-3 pt-3 text-[13px] text-[color:var(--color-ink-2)]">
+            <p className="px-3 pt-3 text-sm text-[color:var(--color-ink-2)]">
               {t(canManage ? 'team.sharingHint' : 'team.sharingReadOnly')}
             </p>
           </>

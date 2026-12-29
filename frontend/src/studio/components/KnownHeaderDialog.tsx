@@ -15,7 +15,7 @@ function HeaderPreview({ header }: { header: HeaderTemplate }) {
         {header.cells.map((cell) => (
           <div
             key={`${cell.r}:${cell.c}`}
-            className="flex min-h-8 items-center bg-[color:var(--color-panel)] px-1.5 py-1 text-[11px] font-semibold"
+            className="flex min-h-8 items-center bg-[color:var(--color-panel)] px-1.5 py-1 text-2xs font-semibold"
             style={{
               gridColumn: `${cell.c + 1} / span ${cell.colspan}`,
               gridRow: `${cell.r + 1} / span ${cell.rowspan}`,
@@ -142,13 +142,13 @@ export default function KnownHeaderDialog({
       <div className="flex w-full flex-col gap-3 p-4">
         {apiError != null && <ErrorNotice error={apiError} onDismiss={() => setApiError(null)} />}
         {error && (
-          <p className="border border-[color:var(--color-sig)] bg-[color:var(--color-fill)] p-2 text-[12px] text-[color:var(--color-sig-text)]">
+          <p className="border border-[color:var(--color-sig)] bg-[color:var(--color-fill)] p-2 text-xs text-[color:var(--color-sig-text)]">
             {error}
           </p>
         )}
         {mode === 'save' ? (
           <>
-            <label className="flex flex-col gap-1 text-[12px]">
+            <label className="flex flex-col gap-1 text-xs">
               <span className="lbl !mb-0">{t('knownHeader.name')}</span>
               <input
                 data-autofocus
@@ -161,7 +161,7 @@ export default function KnownHeaderDialog({
                 className="fld"
               />
             </label>
-            <p className="text-[11px] text-[color:var(--color-ink-3)]">
+            <p className="text-2xs text-[color:var(--color-ink-3)]">
               {t('knownHeader.selectionSize', {
                 rowsPart: tn('knownHeader.rowsCount', template?.rows ?? 0),
                 colsPart: tn('knownHeader.colsCount', template?.cols ?? 0),
@@ -170,11 +170,11 @@ export default function KnownHeaderDialog({
             {template && <HeaderPreview header={template} />}
           </>
         ) : headers.length === 0 ? (
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('knownHeader.empty')}</p>
+          <p className="text-xs text-[color:var(--color-ink-2)]">{t('knownHeader.empty')}</p>
         ) : (
           <>
             <div className="flex items-end gap-2">
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-[12px]">
+              <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs">
                 <span className="lbl !mb-0">{t('knownHeader.choose')}</span>
                 <Select
                   value={selectedId}
@@ -198,7 +198,7 @@ export default function KnownHeaderDialog({
               )}
             </div>
             {selected && <HeaderPreview header={selected} />}
-            <p className="text-[11px] text-[color:var(--color-ink-3)]">
+            <p className="text-2xs text-[color:var(--color-ink-3)]">
               {t('knownHeader.replaceHint')}
             </p>
           </>

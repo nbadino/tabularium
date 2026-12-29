@@ -26,10 +26,8 @@ export function AdvancedSsh({
     <Collapsible tab={t('cloud.control.vastGuide.advanced')} quiet defaultOpen={gpus.needsDirect}>
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <p className="text-[12px] font-semibold sm:col-span-2">
-            {t('cloud.control.directSshTitle')}
-          </p>
-          <p className="text-[12px] text-[color:var(--color-ink-2)] sm:col-span-2">
+          <p className="text-xs font-semibold sm:col-span-2">{t('cloud.control.directSshTitle')}</p>
+          <p className="text-xs text-[color:var(--color-ink-2)] sm:col-span-2">
             {t('cloud.control.directSshHint')}
           </p>
           <Field
@@ -79,10 +77,10 @@ export function AdvancedSsh({
           </div>
         </div>
         <div className="grid gap-3 border-t border-[color:var(--color-rule)] pt-3 sm:grid-cols-2">
-          <p className="text-[12px] font-semibold sm:col-span-2">
+          <p className="text-xs font-semibold sm:col-span-2">
             {t('cloud.control.manualTunnelTitle')}
           </p>
-          <p className="text-[12px] text-[color:var(--color-ink-2)] sm:col-span-2">
+          <p className="text-xs text-[color:var(--color-ink-2)] sm:col-span-2">
             {t('cloud.control.manualTunnelHint')}
           </p>
           <Field label={t('cloud.control.hostLabel')} hint={t('cloud.control.hostHint')}>

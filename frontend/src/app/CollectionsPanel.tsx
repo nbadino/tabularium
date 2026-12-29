@@ -102,7 +102,7 @@ export default function CollectionsPanel({
           type="button"
           aria-pressed={isActive}
           onClick={() => onSelect(filter)}
-          className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left text-[13px] text-[color:var(--color-ink)]"
+          className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left text-sm text-[color:var(--color-ink)]"
         >
           {cover}
           <span className="block min-w-0 flex-1">
@@ -112,10 +112,10 @@ export default function CollectionsPanel({
               >
                 {label}
               </span>
-              <span className="mono text-[12px] font-semibold tabular-nums">{count}</span>
+              <span className="mono text-xs font-semibold tabular-nums">{count}</span>
             </span>
             {detail && (
-              <span className="mt-0.5 block truncate text-[11px] leading-snug text-[color:var(--color-ink-2)]">
+              <span className="mt-0.5 block truncate text-2xs leading-snug text-[color:var(--color-ink-2)]">
                 {over === key ? t('collections.dropHere') : detail}
               </span>
             )}
@@ -131,7 +131,7 @@ export default function CollectionsPanel({
       aria-label={t('collections.title')}
       className="overflow-hidden rounded-[var(--radius-lg)] border border-[color:var(--color-rule)] self-start"
     >
-      <div className="bg-[color:var(--color-ink)] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-white">
+      <div className="bg-[color:var(--color-ink)] px-3 py-1.5 text-2xs font-semibold uppercase tracking-[0.05em] text-white">
         {t('collections.title')}
       </div>
       <ul>
@@ -181,7 +181,7 @@ export default function CollectionsPanel({
             ) : (
               <span
                 aria-hidden="true"
-                className="flex h-11 w-8 shrink-0 items-center justify-center border border-dashed border-[color:var(--color-rule-strong)] text-[12px] font-semibold uppercase text-[color:var(--color-ink-3)]"
+                className="flex h-11 w-8 shrink-0 items-center justify-center border border-dashed border-[color:var(--color-rule-strong)] text-xs font-semibold uppercase text-[color:var(--color-ink-3)]"
               >
                 {c.name.slice(0, 1)}
               </span>
@@ -202,7 +202,7 @@ export default function CollectionsPanel({
         <button
           type="button"
           onClick={onCreate}
-          className="block w-full border-t border-[color:var(--color-rule)] px-3 py-2 text-left text-[13px] text-[color:var(--color-sig-text)] hover:bg-[color:var(--color-fill)]"
+          className="block w-full border-t border-[color:var(--color-rule)] px-3 py-2 text-left text-sm text-[color:var(--color-sig-text)] hover:bg-[color:var(--color-fill)]"
         >
           + {t('collections.create')}
         </button>

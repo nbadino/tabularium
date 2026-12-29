@@ -153,11 +153,11 @@ const StudioHeader = memo(function StudioHeader({
         </div>
       )}
       <div className="flex min-w-0 items-baseline gap-2">
-        <h1 className={`${pageName ? 'mono ' : ''}max-w-[32ch] truncate text-[13px] font-semibold`}>
+        <h1 className={`${pageName ? 'mono ' : ''}max-w-[32ch] truncate text-sm font-semibold`}>
           {pageName ?? t('studio.title')}
         </h1>
         {pageName && index >= 0 && total > 0 && (
-          <span className="whitespace-nowrap text-[12px] text-[color:var(--color-ink-2)]">
+          <span className="whitespace-nowrap text-xs text-[color:var(--color-ink-2)]">
             {t('studio.position', { n: index + 1, total })}
           </span>
         )}
@@ -230,9 +230,9 @@ const StudioHeader = memo(function StudioHeader({
       </div>
       {shortcutsOpen && (
         <Modal title={t('studio.shortcutsTitle')} onClose={() => setShortcutsOpen(false)}>
-          <div className="space-y-3 p-3 text-[13px]">
+          <div className="space-y-3 p-3 text-sm">
             <fieldset className="rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2.5">
-              <legend className="px-1 text-[12px] font-semibold text-[color:var(--color-ink)]">
+              <legend className="px-1 text-xs font-semibold text-[color:var(--color-ink)]">
                 {t('studio.shortcutModeLegend')}
               </legend>
               <div className="mt-1 flex flex-col gap-1.5">
@@ -245,7 +245,7 @@ const StudioHeader = memo(function StudioHeader({
                 ).map(([value, label]) => (
                   <label
                     key={value}
-                    className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-[color:var(--color-ink)]"
+                    className="inline-flex cursor-pointer items-center gap-2 text-sm text-[color:var(--color-ink)]"
                   >
                     <input
                       type="radio"
@@ -258,7 +258,7 @@ const StudioHeader = memo(function StudioHeader({
                   </label>
                 ))}
               </div>
-              <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="mt-2 text-xs text-[color:var(--color-ink-2)]">
                 {t('studio.shortcutModeHint')}
               </p>
             </fieldset>

@@ -268,7 +268,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
 
             {accounts ? (
               <>
-                <label className="mt-3 flex items-center gap-2 text-[13px]">
+                <label className="mt-3 flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
                     className="h-4 w-4 accent-[color:var(--color-sig)]"
@@ -281,25 +281,25 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                   />
                   {t('settings.allowRegistration')}
                 </label>
-                <p className="mt-1 max-w-[70ch] text-[11px] text-[color:var(--color-ink-3)]">
+                <p className="mt-1 max-w-[70ch] text-2xs text-[color:var(--color-ink-3)]">
                   {t('settings.allowRegistrationHint')}
                 </p>
               </>
             ) : (
-              <p className="mt-3 max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="mt-3 max-w-[70ch] text-xs text-[color:var(--color-ink-2)]">
                 {t('settings.localNoAccounts')}
               </p>
             )}
 
             {accounts && (
               <fieldset className="mt-4 border-t border-[color:var(--color-rule)] pt-3">
-                <legend className="text-[12px] font-bold uppercase tracking-wide">
+                <legend className="text-xs font-bold uppercase tracking-wide">
                   {t('settings.oidcTitle')}
                 </legend>
-                <p className="mb-3 mt-1 max-w-[75ch] text-[11px] text-[color:var(--color-ink-2)]">
+                <p className="mb-3 mt-1 max-w-[75ch] text-2xs text-[color:var(--color-ink-2)]">
                   {t('settings.oidcIntro')}
                 </p>
-                <label className="flex items-center gap-2 text-[13px]">
+                <label className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
                     className="h-4 w-4 accent-[color:var(--color-sig)]"
@@ -361,7 +361,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                       />
                     </Field>
                     {settings.oidc_client_secret_set && (
-                      <label className="mt-1.5 flex items-center gap-2 text-[12px]">
+                      <label className="mt-1.5 flex items-center gap-2 text-xs">
                         <input
                           type="checkbox"
                           className="h-4 w-4 accent-[color:var(--color-sig)]"
@@ -421,7 +421,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                   <p
                     id={oidcErrorId}
                     role="alert"
-                    className="mt-2 text-[11px] text-[color:var(--color-sig-text)]"
+                    className="mt-2 text-2xs text-[color:var(--color-sig-text)]"
                   >
                     {t('settings.oidcIncomplete')}
                   </p>
@@ -595,7 +595,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
 
       {isAdmin && accounts && (
         <Module tab={t('settings.accounts')} quiet>
-          <p className="max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="max-w-[70ch] text-xs text-[color:var(--color-ink-2)]">
             {t('settings.accountsHint')}
           </p>
           <GuardedNavLink to="/users" className="btn mt-3">

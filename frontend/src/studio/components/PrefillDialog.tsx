@@ -78,10 +78,10 @@ export default function PrefillDialog({
     >
       <div className="space-y-3 p-3">
         {engineControl}
-        <p className="text-[13px] text-[color:var(--color-ink-2)]">
+        <p className="text-sm text-[color:var(--color-ink-2)]">
           {t('annotate.prefillDialogIntro')}
         </p>
-        <ul className="mono space-y-1 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-[12px] text-[color:var(--color-ink)]">
+        <ul className="mono space-y-1 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-xs text-[color:var(--color-ink)]">
           <li>
             {tn('annotate.prefillCountBlocks', summary.blocks)}{' '}
             {tn('annotate.prefillCountTables', summary.tables)}
@@ -102,27 +102,27 @@ export default function PrefillDialog({
                 className="mt-1 accent-[color:var(--color-sig)]"
               />
               <span>
-                <span className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+                <span className="text-sm font-semibold text-[color:var(--color-ink)]">
                   {m.label}
                 </span>
-                <span className="block text-[11px] text-[color:var(--color-ink-2)]">{m.hint}</span>
+                <span className="block text-2xs text-[color:var(--color-ink-2)]">{m.hint}</span>
               </span>
             </label>
           ))}
         </fieldset>
 
         {plan.blocks > 0 && (
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="text-xs text-[color:var(--color-ink-2)]">
             {tn('annotate.prefillPlan', plan.blocks)}
             {plan.tables > 0 && ' ' + tn('annotate.prefillPlanTables', plan.tables)}
           </p>
         )}
         {severity === 'human' && (
-          <p className="border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] p-2 text-[12px] text-[color:var(--color-warn)]">
+          <p className="border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] p-2 text-xs text-[color:var(--color-warn)]">
             {t('annotate.prefillHumanWarning')}
           </p>
         )}
-        <p className="text-[11px] text-[color:var(--color-ink-3)]">
+        <p className="text-2xs text-[color:var(--color-ink-3)]">
           <Badge tone="neutral">{t('annotate.prefillSafeBadge')}</Badge>{' '}
           {t('annotate.prefillSafeNote')}
         </p>

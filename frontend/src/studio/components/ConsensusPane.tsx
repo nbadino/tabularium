@@ -79,7 +79,7 @@ function CellKinds({ table }: { table: ConsensusTable }) {
   const { t, tn } = useI18n()
   const { digits, text, missing, convention } = table.kinds
   return (
-    <div className="space-y-0.5 text-[11px]" data-testid="cell-kinds">
+    <div className="space-y-0.5 text-2xs" data-testid="cell-kinds">
       <div className="flex flex-wrap gap-x-3">
         {digits > 0 && (
           <span className="font-semibold" style={{ color: BAND_COLOR.disagree }}>
@@ -127,16 +127,14 @@ function Readings({
   return (
     <div className="space-y-2" aria-label={t('consensus.readings')}>
       {mine != null && (
-        <p className="text-[11px] text-[color:var(--color-ink-3)]">
-          {t('consensus.diffAgainstMine')}
-        </p>
+        <p className="text-2xs text-[color:var(--color-ink-3)]">{t('consensus.diffAgainstMine')}</p>
       )}
       {present.map((model) => {
         const value = values[model.key]
         const isBase = mine == null && model.key === first?.key
         return (
           <div key={model.key} className="border-l-2 border-[color:var(--color-rule-strong)] pl-2">
-            <div className="text-[11px] font-semibold text-[color:var(--color-ink-2)]">
+            <div className="text-2xs font-semibold text-[color:var(--color-ink-2)]">
               {model.name}
               {isBase && (
                 <span className="ml-1 font-normal text-[color:var(--color-ink-3)]">
@@ -145,12 +143,12 @@ function Readings({
               )}
             </div>
             {value == null ? (
-              <div className="text-[12px] italic text-[color:var(--color-ink-3)]">
+              <div className="text-xs italic text-[color:var(--color-ink-3)]">
                 {t('consensus.noValue')}
               </div>
             ) : (
               <div
-                className="mono whitespace-pre-wrap break-words text-[12px]"
+                className="mono whitespace-pre-wrap break-words text-xs"
                 data-testid={`reading-${model.key}`}
               >
                 {isBase || base == null
@@ -224,10 +222,10 @@ function TableHeatmap({
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--color-ink-3)]">
+        <span className="text-2xs font-semibold uppercase tracking-wide text-[color:var(--color-ink-3)]">
           {t('consensus.tableCells')}
         </span>
-        <span className="text-[11px] text-[color:var(--color-ink-2)]" data-testid="disputed-count">
+        <span className="text-2xs text-[color:var(--color-ink-2)]" data-testid="disputed-count">
           {t('consensus.disputedCells', { n: disputed.length })}
         </span>
         {disputed.length > 0 && (
@@ -238,7 +236,7 @@ function TableHeatmap({
       </div>
       <CellKinds table={table} />
       <div className="max-h-[360px] overflow-auto border border-[color:var(--color-rule)]">
-        <table className="w-full border-collapse text-[11px]">
+        <table className="w-full border-collapse text-2xs">
           <tbody>
             {Array.from({ length: table.rows }, (_, r) => (
               <tr key={r}>
@@ -287,7 +285,7 @@ function TableHeatmap({
       {table.extra_rows.map((row) => (
         <div
           key={`${row.model}-${row.index}`}
-          className="border border-dashed border-[color:var(--color-sig)] p-1 text-[11px] text-[color:var(--color-sig-text)]"
+          className="border border-dashed border-[color:var(--color-sig)] p-1 text-2xs text-[color:var(--color-sig-text)]"
         >
           {t('consensus.extraRow', {
             name: nameOf(row.model),
@@ -301,19 +299,19 @@ function TableHeatmap({
           {},
         ),
       ).map(([model, n]) => (
-        <div key={model} className="text-[11px] text-[color:var(--color-sig-text)]">
+        <div key={model} className="text-2xs text-[color:var(--color-sig-text)]">
           {t('consensus.extraCols', { name: nameOf(model), n })}
         </div>
       ))}
       {selected && selected.kind !== 'same' && (
-        <p className="text-[11px] font-semibold" data-testid="cell-kind">
+        <p className="text-2xs font-semibold" data-testid="cell-kind">
           {cellTitle(selected, t)}
         </p>
       )}
       {selected ? (
         <Readings values={selected.values} models={models} />
       ) : (
-        <p className="text-[11px] text-[color:var(--color-ink-3)]">{t('consensus.cellHint')}</p>
+        <p className="text-2xs text-[color:var(--color-ink-3)]">{t('consensus.cellHint')}</p>
       )}
     </div>
   )
@@ -405,7 +403,7 @@ export function ClusterChip({
       onClick={onSelect}
       aria-pressed={selected}
       data-testid={`chip-${cluster.id}`}
-      className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[11px] font-semibold ${CHIP_CLASS[tone]} ${selected ? 'ring-2 ring-[color:var(--color-ink)]' : ''}`}
+      className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-2xs font-semibold ${CHIP_CLASS[tone]} ${selected ? 'ring-2 ring-[color:var(--color-ink)]' : ''}`}
     >
       {resolved ? `✓ ${t('consensus.legendResolved')} · ` : ''}
       {verdictTag(cluster, page, t)}
@@ -484,14 +482,14 @@ export function ClusterDetail({
 
   return (
     <div
-      className="mt-2 space-y-2 border-t border-[color:var(--color-rule)] pt-2 text-[12px]"
+      className="mt-2 space-y-2 border-t border-[color:var(--color-rule)] pt-2 text-xs"
       data-testid="cluster-detail"
     >
       <p className="font-semibold" style={{ color: verdictColor(cluster, resolved) }}>
         {headline}
       </p>
       {verdict.kind !== 'missing' && (
-        <ul className="space-y-0.5 text-[12px]" aria-label={t('consensus.aspects')}>
+        <ul className="space-y-0.5 text-xs" aria-label={t('consensus.aspects')}>
           <Aspect
             ok={
               isTable
@@ -545,7 +543,7 @@ export function ClusterDetail({
               className="space-y-1 border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] p-2"
               data-testid="add-table"
             >
-              <p className="text-[11px] text-[color:var(--color-ink-2)]">
+              <p className="text-2xs text-[color:var(--color-ink-2)]">
                 {t('consensus.addTableHint')}
               </p>
               <div className="flex flex-wrap gap-1">
@@ -567,12 +565,12 @@ export function ClusterDetail({
           <TableHeatmap key={cluster.id} cluster={cluster} models={models} />
         </>
       ) : isTable ? (
-        <p className="text-[11px] text-[color:var(--color-ink-2)]">{t('consensus.tableAction')}</p>
+        <p className="text-2xs text-[color:var(--color-ink-2)]">{t('consensus.tableAction')}</p>
       ) : (
         (verdict.kind !== 'agree' || mine.length === 0 || mineDiffers) && (
           <>
             {mineDiffers && (
-              <p className="text-[12px] font-semibold text-[color:var(--color-warn)]">
+              <p className="text-xs font-semibold text-[color:var(--color-warn)]">
                 {t('consensus.mineDiffers')}
               </p>
             )}
@@ -621,7 +619,7 @@ export function ClusterDetail({
           </div>
           {!isTable && (
             <ul
-              className="space-y-0.5 text-[11px] text-[color:var(--color-ink-3)]"
+              className="space-y-0.5 text-2xs text-[color:var(--color-ink-3)]"
               data-testid="use-preview"
             >
               {found.map((key) => (
@@ -682,13 +680,13 @@ export function ConsensusSummary({
   const open = counts.text + counts.missing + counts.structure
   return (
     <section
-      className="mb-3 space-y-2 border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] p-2.5 text-[12px]"
+      className="mb-3 space-y-2 border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] p-2.5 text-xs"
       aria-label={t('consensus.title')}
     >
       <div className="flex items-center gap-2">
-        <h2 className="text-[13px] font-semibold">{t('consensus.title')}</h2>
+        <h2 className="text-sm font-semibold">{t('consensus.title')}</h2>
         {page?.run_id != null && (
-          <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+          <span className="mono text-2xs text-[color:var(--color-ink-3)]">
             {t('consensus.run', { id: page.run_id })}
           </span>
         )}
@@ -741,9 +739,7 @@ export function ConsensusSummary({
             </p>
           ))}
           {!page?.comparison && (
-            <p className="text-[11px] text-[color:var(--color-ink-3)]">
-              {t('consensus.waitingHint')}
-            </p>
+            <p className="text-2xs text-[color:var(--color-ink-3)]">{t('consensus.waitingHint')}</p>
           )}
         </div>
       ) : (
@@ -756,7 +752,7 @@ export function ConsensusSummary({
 
       {page?.comparison && (
         <>
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="text-xs text-[color:var(--color-ink-2)]">
             {page.comparison.models.map(nameOf).join(' · ')}
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="open-count">
@@ -796,18 +792,15 @@ export function ConsensusSummary({
           </div>
           {Object.keys(page.comparison.conventions).length > 0 && (
             // Not a misreading: the same print written two ways, to be settled once per rule.
-            <p
-              className="text-[11px] text-[color:var(--color-ink-2)]"
-              data-testid="page-conventions"
-            >
+            <p className="text-2xs text-[color:var(--color-ink-2)]" data-testid="page-conventions">
               <span className="font-semibold">{t('consensus.pageConventions')}</span>{' '}
               {rulesText(page.comparison.conventions, t)}
             </p>
           )}
-          <p className="text-[11px] text-[color:var(--color-ink-3)]">
+          <p className="text-2xs text-[color:var(--color-ink-3)]">
             {t(actions?.canEdit ? 'consensus.workHint' : 'consensus.readOnly')}
           </p>
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[color:var(--color-ink-2)]">
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-2xs text-[color:var(--color-ink-2)]">
             <span className="inline-flex items-center gap-1">
               <span
                 className="inline-block h-2.5 w-2.5"
@@ -835,7 +828,7 @@ export function ConsensusSummary({
             )}
             <span>{t('consensus.legendDashed')}</span>
           </div>
-          <details className="text-[11px]">
+          <details className="text-2xs">
             <summary className="cursor-pointer text-[color:var(--color-ink-2)]">
               {t('consensus.moreOptions', { pct: pct(page.comparison.agreement) })}
             </summary>
@@ -905,7 +898,7 @@ export function ModelOnlyClusters({
       aria-label={t('consensus.modelOnly')}
       data-testid="model-only"
     >
-      <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--color-ink-3)]">
+      <h3 className="mb-1 text-2xs font-semibold uppercase tracking-wide text-[color:var(--color-ink-3)]">
         {t('consensus.modelOnly')}
       </h3>
       <ul className="space-y-2">
@@ -916,7 +909,7 @@ export function ModelOnlyClusters({
             className={`border border-dashed border-[color:var(--color-rule-strong)] p-2 ${cluster.id === selected ? 'bg-[color:var(--color-sig-wash)]' : ''}`}
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[12px] font-semibold">{labelName(cluster.label)}</span>
+              <span className="text-xs font-semibold">{labelName(cluster.label)}</span>
               <ClusterChip
                 cluster={cluster}
                 page={page}
@@ -957,7 +950,7 @@ export function ConsensusOffer({
   const nameOf = (key: string) => page.models.find((m) => m.key === key)?.name ?? key
   return (
     <section
-      className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] p-2.5 text-[12px]"
+      className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] p-2.5 text-xs"
       data-testid="consensus-offer"
     >
       <span className="min-w-0 flex-1">

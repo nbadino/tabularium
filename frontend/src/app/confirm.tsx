@@ -77,7 +77,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             </div>
           }
         >
-          <p className="max-w-[70ch] whitespace-pre-line text-[13px] text-[color:var(--color-ink)]">
+          <p className="max-w-[70ch] whitespace-pre-line text-sm text-[color:var(--color-ink)]">
             {request.message}
           </p>
         </Modal>

@@ -61,7 +61,7 @@ export default function MovePositionDialog({
       )}
       <form id={formId} onSubmit={handleSubmit} className="p-3">
         {currentPosition != null && (
-          <p className="mono mb-2 text-[12px] tabular-nums text-[color:var(--color-ink-2)]">
+          <p className="mono mb-2 text-xs tabular-nums text-[color:var(--color-ink-2)]">
             {t('reorder.currentPosition', { position: currentPosition })}
           </p>
         )}

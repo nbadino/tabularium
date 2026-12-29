@@ -74,7 +74,7 @@ function LogTail({ text }: { text: string }) {
   return (
     <pre
       ref={ref}
-      className="mono mt-1 max-h-40 overflow-auto whitespace-pre-wrap border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-[11px] leading-relaxed"
+      className="mono mt-1 max-h-40 overflow-auto whitespace-pre-wrap border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-2xs leading-relaxed"
     >
       {text}
     </pre>
@@ -368,7 +368,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   const eta = rate && rate > 0 && expected ? Math.max(0, expected - model.size_bytes) / rate : null
 
   const hfLine = (
-    <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-2xs">
       <span>
         {hf.state === 'connected'
           ? t('cloud.models.hfConnected', { username: hf.username || '' })
@@ -415,7 +415,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     <Module
       tab={`3 · ${t('modelsHub.step.configure')}`}
       aux={
-        <span className="text-[11px] font-semibold">
+        <span className="text-2xs font-semibold">
           {model.display_name} · {t('recognition.provider.local')} ·{' '}
           {localRuntimeLabel(model.local.runtime)}
         </span>
@@ -426,7 +426,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
       )}
       {notice && <Notice tone="warn">{notice}</Notice>}
       {model.vram_warning && (
-        <p className="mb-2 flex items-start gap-1 text-[11px] text-[color:var(--color-warn)]">
+        <p className="mb-2 flex items-start gap-1 text-2xs text-[color:var(--color-warn)]">
           <IconWarn size={12} />
           <span>{model.vram_warning}</span>
         </p>
@@ -484,7 +484,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
             </div>
           ) : model.installed ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="mono text-[11px]">{model.path ?? model.hf_repo}</span>
+              <span className="mono text-2xs">{model.path ?? model.hf_repo}</span>
               <button
                 type="button"
                 className="btn btn-sm"
@@ -501,7 +501,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
                 indeterminate={pct == null}
                 label={t('cloud.models.downloadProgressAria', { name: model.display_name })}
               />
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-3 text-[11px]">
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-3 text-2xs">
                 <span className="mono">
                   {expected
                     ? t('cloud.models.downloadedOf', {
@@ -560,17 +560,17 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
             </div>
           )}
           {model.error && (
-            <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{model.error}</p>
+            <p className="mt-1 text-2xs text-[color:var(--color-sig-text)]">{model.error}</p>
           )}
           {model.adapter_id === 'paddleocr-vl' &&
             model.runtime_state &&
             model.runtime_state !== 'ready' && (
-              <p className="mt-1 text-[11px]">
+              <p className="mt-1 text-2xs">
                 {t('cloud.models.paddleRuntime', { state: model.runtime_state })}
               </p>
             )}
           {model.runtime_error && (
-            <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">
+            <p className="mt-1 text-2xs text-[color:var(--color-sig-text)]">
               {model.runtime_error}
             </p>
           )}
@@ -612,7 +612,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
                   label={t('cloud.models.serveProgressAria', { name: model.display_name })}
                 />
               )}
-              <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px]">
+              <div className="mt-1 flex flex-wrap items-center gap-3 text-2xs">
                 <span className="mono">http://127.0.0.1:{serve.port ?? port}/v1</span>
                 {serve.elapsed_s != null && starting && (
                   <span className="mono text-[color:var(--color-ink-3)]">
@@ -629,7 +629,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
                 </button>
               </div>
               {starting && (
-                <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
                   {t('cloud.models.serveProgressHint')}
                 </p>
               )}
@@ -666,11 +666,11 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
             </div>
           )}
           {thisServing && serve.error && (
-            <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{serve.error}</p>
+            <p className="mt-1 text-2xs text-[color:var(--color-sig-text)]">{serve.error}</p>
           )}
           {thisServing && serve.log_tail && (
             <details className="mt-1.5">
-              <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
+              <summary className="cursor-pointer text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
                 {t('cloud.models.serveLog')}
               </summary>
               <LogTail text={serve.log_tail} />

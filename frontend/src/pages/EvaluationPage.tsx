@@ -58,9 +58,9 @@ function Metric({
   return (
     <Module tab={tab} quiet>
       <div className="mono text-[24px] font-semibold leading-none">{value}</div>
-      {sub && <p className="mono mt-1 text-[11px] text-[color:var(--color-ink-3)]">{sub}</p>}
+      {sub && <p className="mono mt-1 text-2xs text-[color:var(--color-ink-3)]">{sub}</p>}
       {meaning && (
-        <p className="mt-1 text-[11px] leading-snug text-[color:var(--color-ink-2)]">{meaning}</p>
+        <p className="mt-1 text-2xs leading-snug text-[color:var(--color-ink-2)]">{meaning}</p>
       )}
     </Module>
   )
@@ -438,7 +438,7 @@ export default function EvaluationPage() {
       {projectId !== '' && goldReady && <PipelineStrip stages={stages} here="evaluate" />}
 
       {!inference.enabled && (
-        <div className="mb-3 flex items-center justify-between border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px] text-[color:var(--color-ink-2)]">
+        <div className="mb-3 flex items-center justify-between border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-xs text-[color:var(--color-ink-2)]">
           <span>{t('cloud.card.inferenceDisabledNotice')}</span>
           {/* Model and destination are chosen in the same flow, from the Models page. */}
           <Link to="/models" className="btn btn-sm">
@@ -465,7 +465,7 @@ export default function EvaluationPage() {
               </Field>
             )}
             <div className="flex items-end pb-1.5">
-              <label className="flex cursor-pointer items-center gap-2 text-[12px]">
+              <label className="flex cursor-pointer items-center gap-2 text-xs">
                 <input
                   type="checkbox"
                   checked={withText}
@@ -475,7 +475,7 @@ export default function EvaluationPage() {
               </label>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[color:var(--color-rule)] pt-2 text-[12px]">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[color:var(--color-rule)] pt-2 text-xs">
             <span className="lbl !mb-0">{t('recognition.computeProfile')}</span>
             <strong title={inference.model || undefined}>
               {nameOf(inference.adapterId) ?? (inference.model || '—')}
@@ -579,7 +579,7 @@ export default function EvaluationPage() {
           {running && (
             <div className="mt-3 max-w-[80ch]">
               <Progress indeterminate label={t('evaluate.running')} />
-              <p role="status" className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
+              <p role="status" className="mt-2 text-xs text-[color:var(--color-ink-2)]">
                 {cancelling ? t('evaluate.cancellingNote') : t('evaluate.runningNote')}
               </p>
             </div>
@@ -604,21 +604,21 @@ export default function EvaluationPage() {
                 <div className="text-[28px] font-bold leading-none tracking-[-0.02em]">
                   {item.value.toLocaleString(locale, { maximumFractionDigits: 1 })}%
                 </div>
-                <div className="mt-1 text-[13px] font-semibold">
+                <div className="mt-1 text-sm font-semibold">
                   {t(`evaluate.headline.${item.key}`)}
                 </div>
-                <div className="text-[12px] text-[color:var(--color-ink-2)]">
+                <div className="text-xs text-[color:var(--color-ink-2)]">
                   {t(`evaluate.headline.${item.key}Hint`)}
                 </div>
               </div>
             ))}
           </section>
           {report.collection_scope?.kind === 'collections' && (
-            <p className="text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="text-xs text-[color:var(--color-ink-2)]">
               {t('scope.measuredOn', { scope: scopeLabel(report.collection_scope) })}
             </p>
           )}
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="text-xs text-[color:var(--color-ink-2)]">
             {t('evaluate.compareHint')}{' '}
             <Link
               to={projectPath(Number(projectId), 'fine-tuning/compare')}
@@ -702,7 +702,7 @@ export default function EvaluationPage() {
 
               {a.layout_strict?.per_label && Object.keys(a.layout_strict.per_label).length > 0 && (
                 <Module tab={t('evaluate.perLabel')} quiet flush>
-                  <DataTable caption={t('evaluate.perLabel')} className="w-full text-[12px]">
+                  <DataTable caption={t('evaluate.perLabel')} className="w-full text-xs">
                     <thead>
                       <tr className="text-left text-[color:var(--color-ink-3)]">
                         <Th className="px-2 py-1 font-normal">{t('evaluate.perLabelLabel')}</Th>
@@ -730,7 +730,7 @@ export default function EvaluationPage() {
                         ))}
                     </tbody>
                   </DataTable>
-                  <p className="px-2 py-1.5 text-[11px] text-[color:var(--color-ink-2)]">
+                  <p className="px-2 py-1.5 text-2xs text-[color:var(--color-ink-2)]">
                     {t('evaluate.perLabelMeaning')}
                   </p>
                 </Module>
@@ -764,7 +764,7 @@ export default function EvaluationPage() {
                         type="button"
                         onClick={() => setSelPage(p)}
                         aria-pressed={selPage?.page_id === p.page_id}
-                        className={`flex w-full items-center gap-2 px-2 py-1 text-left text-[12px] ${
+                        className={`flex w-full items-center gap-2 px-2 py-1 text-left text-xs ${
                           selPage?.page_id === p.page_id
                             ? 'bg-[color:var(--color-sig-wash)] font-semibold'
                             : 'hover:bg-[color:var(--color-fill)]'
@@ -783,7 +783,7 @@ export default function EvaluationPage() {
                             </span>
                             {summary.meanCer != null && (
                               <span
-                                className={`rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] ${
+                                className={`rounded-[var(--radius-sm)] px-1.5 py-0.5 text-2xs ${
                                   summary.meanCer > 0
                                     ? 'bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]'
                                     : 'bg-[color:var(--color-ok-wash)] text-[color:var(--color-ok)]'
@@ -817,7 +817,7 @@ export default function EvaluationPage() {
               <Module tab={t('evaluate.overlay')} quiet>
                 <div className="flex flex-col items-start gap-2 py-4">
                   <IconEvaluate size={22} />
-                  <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                  <p className="text-xs text-[color:var(--color-ink-2)]">
                     {t('evaluate.overlayEmpty')}
                   </p>
                 </div>
@@ -913,7 +913,7 @@ function PageOverlay({
           ))}
         </svg>
       </div>
-      <figcaption className="mt-1.5 flex flex-wrap gap-4 text-[11px] text-[color:var(--color-ink-2)]">
+      <figcaption className="mt-1.5 flex flex-wrap gap-4 text-2xs text-[color:var(--color-ink-2)]">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-4 border border-[color:var(--color-sig)] bg-[rgb(230_0_18/0.10)]" />
           {t('evaluate.predLegend')}

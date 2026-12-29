@@ -122,7 +122,7 @@ export default function EnvironmentSection() {
           </Badge>
         }
       >
-        <p className="mb-3 max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">
+        <p className="mb-3 max-w-[70ch] text-xs text-[color:var(--color-ink-2)]">
           {t('settings.envHint')}
         </p>
         {update?.update_available && update.latest && (
@@ -157,7 +157,7 @@ export default function EnvironmentSection() {
                 <dt className="lbl">{label}</dt>
                 <dd className="flex min-w-0 items-start justify-between gap-2">
                   <span
-                    className={`mono min-w-0 text-[12px] ${isDataDir ? 'break-all' : 'truncate'}`}
+                    className={`mono min-w-0 text-xs ${isDataDir ? 'break-all' : 'truncate'}`}
                     title={value}
                   >
                     {value}
