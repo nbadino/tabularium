@@ -596,6 +596,7 @@ export const fr: Dict = {
     source: 'Page',
     exportXlsx: 'Exporter en Excel',
     exportParquet: 'Exporter en Parquet',
+    exportCsv: 'Exporter en CSV',
     exporting: 'Préparation du fichier…',
     exportHint:
       'Les cellules sont exportées telles que transcrites. Le fichier donne pour chaque ligne le fichier source, la page, le tableau, la vérification et un lien vers le Studio.',
