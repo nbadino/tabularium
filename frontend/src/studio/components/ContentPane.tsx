@@ -13,6 +13,7 @@
  * The rules live behind their own button.
  */
 
+import type { RefObject } from 'react'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { IconCheck, IconDown, IconKeyboard, IconMerge, IconTrash, IconUp } from '../../app/icons'
 import { useLiveAnnounce } from '../../app/LiveAnnouncer'
@@ -653,7 +654,7 @@ interface BlockRowProps {
   onRedetectNow?: (serverId: number) => void
   activeFontSize: number
   textDirection: TextDirection
-  activeTextareaRef: React.MutableRefObject<ActiveTextareaTarget | null>
+  activeTextareaRef: RefObject<ActiveTextareaTarget | null>
   sourceLabel?: (source: string) => string
   commentsExpanded: boolean
   onToggleComments: (blockId: string, current: boolean) => void
