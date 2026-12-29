@@ -552,6 +552,7 @@ def evaluate_project(
     # split parameters consistent with the last dataset build (when present)
     ratio, seed, split_strategy, approved_only = 0.9, 42, "page", False
     collection_scope: dict = {"kind": "project", "collections": [], "include_unassigned": True}
+    saved_val_ids: set[int] | None = None
     report_path = builder._project_dir(project_id) / "dataset" / "report.json"  # noqa: SLF001
     if report_path.exists():
         try:
@@ -562,6 +563,13 @@ def evaluate_project(
             approved_only = rep.get("approved_only", approved_only)
             if isinstance(rep.get("collection_scope"), dict):
                 collection_scope = rep["collection_scope"]
+            pages_rep = rep.get("pages")
+            if (
+                isinstance(pages_rep, dict)
+                and isinstance(pages_rep.get("train_ids"), list)
+                and isinstance(pages_rep.get("val_ids"), list)
+            ):
+                saved_val_ids = {int(pid) for pid in pages_rep["val_ids"]}
         except (TypeError, ValueError):
             pass
     # The model is measured on the pages it was meant for: the dataset's scope,
@@ -586,16 +594,20 @@ def evaluate_project(
     # a tenth of them.
     scope = "val" if has_finished_training(project_id) else "all_approved"
     if scope == "val":
-        _train, val_ids = builder.compute_split(
-            project_id,
-            ratio,
-            seed,
-            split_strategy,
-            approved_only=approved_only,
-            page_filter=scope_ids,
-            page_data=raw_page_data,
-        )
-        val_ids &= set(page_data)
+        if saved_val_ids is not None:
+            protected_gold = builder.gold_page_ids(project_id)
+            val_ids = (saved_val_ids - protected_gold) & set(page_data)
+        else:
+            _train, val_ids = builder.compute_split(
+                project_id,
+                ratio,
+                seed,
+                split_strategy,
+                approved_only=approved_only,
+                page_filter=scope_ids,
+                page_data=raw_page_data,
+            )
+            val_ids &= set(page_data)
     else:
         val_ids = set(page_data)
     val_ids = sorted(val_ids)[:limit]

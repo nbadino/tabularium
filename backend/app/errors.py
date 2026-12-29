@@ -100,6 +100,8 @@ ERROR_CODES: frozenset[str] = frozenset(
         "comment_empty",
         "comment_not_found",
         "dataset_export_failed",
+        "manual_split_empty_train",
+        "manual_split_empty_val",
         "deposit_empty",
         "deposit_incomplete",
         "deskew_has_blocks",
