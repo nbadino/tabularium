@@ -60,11 +60,13 @@ def revoke_all_access() -> None:
         conn.execute("UPDATE users SET invite_token_hash=NULL, invite_expires_at=NULL")
 
 
-def count_active_admins() -> int:
-    with connect() as conn:
-        row = conn.execute(
-            "SELECT COUNT(*) AS n FROM users WHERE role='admin' AND active=1"
-        ).fetchone()
+def count_active_admins(conn=None) -> int:
+    statement = "SELECT COUNT(*) AS n FROM users WHERE role='admin' AND active=1"
+    if conn is not None:
+        row = conn.execute(statement).fetchone()
+    else:
+        with connect() as own:
+            row = own.execute(statement).fetchone()
     return int(row["n"]) if row is not None else 0
 
 
