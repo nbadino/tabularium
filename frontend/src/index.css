@@ -1009,6 +1009,42 @@
     }
   }
 
+  /* ---- inline diff tokens: underline + border for insertions, strikethrough for deletions
+     (WCAG 2.2 SC 1.4.1 G182 — never colour alone) ---- */
+  .diff-ins {
+    border: 1px solid var(--color-ok-rule);
+    border-radius: 2px;
+    padding-inline: 2px;
+    background: var(--color-ok-wash);
+    color: var(--color-ok);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 2px;
+  }
+  .diff-del {
+    border-radius: 2px;
+    padding-inline: 2px;
+    background: var(--color-sig-wash);
+    color: var(--color-sig-text);
+    text-decoration: line-through;
+    text-decoration-thickness: 1.5px;
+  }
+  @media (forced-colors: active) {
+    .diff-ins {
+      border: 1px solid Highlight;
+      color: CanvasText;
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 2px;
+    }
+    .diff-del {
+      border: 1px dashed CanvasText;
+      color: CanvasText;
+      text-decoration: line-through;
+      text-decoration-thickness: 1.5px;
+    }
+  }
+
   /* ---- status badges: word + sign, never colour alone --------------------- */
   .badge {
     display: inline-flex;

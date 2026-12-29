@@ -10,6 +10,7 @@ import { LegacyRedirect } from './app/LegacyRedirect'
 import { LiveAnnouncer } from './app/LiveAnnouncer'
 import { LEGACY_PATHS } from './app/legacyRoutes'
 import { ROUTES } from './app/routes'
+import { UnsavedChangesProvider } from './app/unsavedChanges'
 
 const RecognizePage = lazy(() => import('./pages/RecognizePage'))
 const ResultsPage = lazy(() => import('./pages/ResultsPage'))
@@ -104,74 +105,79 @@ export default function App() {
           <LocaleEffects />
           <AuthGate>
             <ConfirmProvider>
-              <Routes>
-                <Route
-                  path={ROUTES.tableWorkspace.routePath}
-                  element={
-                    <RouteErrorBoundary>
-                      <TableWorkspacePage />
-                    </RouteErrorBoundary>
-                  }
-                />
-                <Route path="tabella/:blockId" element={<LegacyRedirect />} />
-                <Route element={<Layout />}>
-                  <Route index element={<Navigate to={ROUTES.projects.pattern} replace />} />
-                  <Route path={ROUTES.projects.routePath} element={<ProjectsPage />} />
-                  <Route path={ROUTES.projectDetail.routePath}>
-                    <Route index element={<ProjectDetailPage />} />
-                    <Route
-                      path={ROUTES.projectRecognitions.routePath}
-                      element={<RecognizePage />}
-                    />
-                    <Route
-                      path={ROUTES.projectRecognitionRun.routePath}
-                      element={<ResultsPage />}
-                    />
-                    <Route path={ROUTES.projectStudio.routePath} element={<AnnotationPage />} />
-                    <Route path={ROUTES.projectReview.routePath} element={<ReviewQueuePage />} />
-                    <Route path={ROUTES.projectSearch.routePath} element={<SearchPage />} />
-                    <Route path={ROUTES.projectTables.routePath} element={<TableSeriesPage />} />
-                    <Route
-                      path={ROUTES.projectAdvanced.routePath}
-                      element={<ProjectAdvancedPage />}
-                    />
-                    <Route path={ROUTES.projectFineTuning.routePath} element={<FineTuningPage />} />
-                    <Route
-                      path={ROUTES.projectFineTuningData.routePath}
-                      element={<DatasetPage />}
-                    />
-                    <Route
-                      path={ROUTES.projectFineTuningTrain.routePath}
-                      element={<TrainingPage />}
-                    />
-                    <Route
-                      path={ROUTES.projectFineTuningEvaluate.routePath}
-                      element={<EvaluationPage />}
-                    />
-                    <Route
-                      path={ROUTES.projectFineTuningCompare.routePath}
-                      element={<BenchmarkPage />}
-                    />
-                  </Route>
-                  <Route path="progetti/*" element={<LegacyRedirect />} />
-                  {LEGACY_PATHS.map((path) => (
-                    <Route key={path} path={path.slice(1)} element={<LegacyRedirect />} />
-                  ))}
-                  <Route path={ROUTES.models.routePath} element={<ModelsHubPage />} />
-                  <Route path={ROUTES.playground.routePath} element={<PlaygroundPage />} />
-                  <Route path={ROUTES.settings.routePath} element={<SettingsPage />} />
-                  <Route path={ROUTES.about.routePath} element={<AboutPage />} />
+              <UnsavedChangesProvider>
+                <Routes>
                   <Route
-                    path={ROUTES.users.routePath}
+                    path={ROUTES.tableWorkspace.routePath}
                     element={
-                      <AdminRoute>
-                        <UsersPage />
-                      </AdminRoute>
+                      <RouteErrorBoundary>
+                        <TableWorkspacePage />
+                      </RouteErrorBoundary>
                     }
                   />
-                  <Route path="*" element={<NotFoundPage />} />
-                </Route>
-              </Routes>
+                  <Route path="tabella/:blockId" element={<LegacyRedirect />} />
+                  <Route element={<Layout />}>
+                    <Route index element={<Navigate to={ROUTES.projects.pattern} replace />} />
+                    <Route path={ROUTES.projects.routePath} element={<ProjectsPage />} />
+                    <Route path={ROUTES.projectDetail.routePath}>
+                      <Route index element={<ProjectDetailPage />} />
+                      <Route
+                        path={ROUTES.projectRecognitions.routePath}
+                        element={<RecognizePage />}
+                      />
+                      <Route
+                        path={ROUTES.projectRecognitionRun.routePath}
+                        element={<ResultsPage />}
+                      />
+                      <Route path={ROUTES.projectStudio.routePath} element={<AnnotationPage />} />
+                      <Route path={ROUTES.projectReview.routePath} element={<ReviewQueuePage />} />
+                      <Route path={ROUTES.projectSearch.routePath} element={<SearchPage />} />
+                      <Route path={ROUTES.projectTables.routePath} element={<TableSeriesPage />} />
+                      <Route
+                        path={ROUTES.projectAdvanced.routePath}
+                        element={<ProjectAdvancedPage />}
+                      />
+                      <Route
+                        path={ROUTES.projectFineTuning.routePath}
+                        element={<FineTuningPage />}
+                      />
+                      <Route
+                        path={ROUTES.projectFineTuningData.routePath}
+                        element={<DatasetPage />}
+                      />
+                      <Route
+                        path={ROUTES.projectFineTuningTrain.routePath}
+                        element={<TrainingPage />}
+                      />
+                      <Route
+                        path={ROUTES.projectFineTuningEvaluate.routePath}
+                        element={<EvaluationPage />}
+                      />
+                      <Route
+                        path={ROUTES.projectFineTuningCompare.routePath}
+                        element={<BenchmarkPage />}
+                      />
+                    </Route>
+                    <Route path="progetti/*" element={<LegacyRedirect />} />
+                    {LEGACY_PATHS.map((path) => (
+                      <Route key={path} path={path.slice(1)} element={<LegacyRedirect />} />
+                    ))}
+                    <Route path={ROUTES.models.routePath} element={<ModelsHubPage />} />
+                    <Route path={ROUTES.playground.routePath} element={<PlaygroundPage />} />
+                    <Route path={ROUTES.settings.routePath} element={<SettingsPage />} />
+                    <Route path={ROUTES.about.routePath} element={<AboutPage />} />
+                    <Route
+                      path={ROUTES.users.routePath}
+                      element={
+                        <AdminRoute>
+                          <UsersPage />
+                        </AdminRoute>
+                      }
+                    />
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Route>
+                </Routes>
+              </UnsavedChangesProvider>
             </ConfirmProvider>
           </AuthGate>
         </Suspense>

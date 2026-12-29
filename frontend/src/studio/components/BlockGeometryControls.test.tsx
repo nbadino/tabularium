@@ -301,6 +301,75 @@ describe('BlockGeometryControls', () => {
     ).toBeDisabled()
   })
 
+  it('enters vertex mode from Edit vertices, wraps Previous/Next vertex, and exits via Done', () => {
+    const onSelectVertex = vi.fn()
+    const onAnnounce = vi.fn()
+
+    // Hidden for rectangles and when onSelectVertex is omitted (e.g., ContentPane inline mode)
+    const { rerender } = render(
+      <BlockGeometryControls
+        block={rectBlock}
+        imageNatural={{ w: 200, h: 200 }}
+        onSelectVertex={onSelectVertex}
+        onUpdateBlock={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Edit vertices' })).toBeNull()
+
+    rerender(
+      <BlockGeometryControls
+        block={polyBlock}
+        imageNatural={{ w: 200, h: 200 }}
+        onUpdateBlock={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Edit vertices' })).toBeNull()
+
+    // Shown for polygons when onSelectVertex is provided and activeVertexIndex is null
+    rerender(
+      <BlockGeometryControls
+        block={polyBlock}
+        imageNatural={{ w: 200, h: 200 }}
+        activeVertexIndex={null}
+        onSelectVertex={onSelectVertex}
+        onUpdateBlock={vi.fn()}
+        onAnnounce={onAnnounce}
+      />,
+    )
+    const editBtn = screen.getByRole('button', { name: 'Edit vertices' })
+    expect(editBtn).toHaveClass('btn-sm')
+    fireEvent.click(editBtn)
+    expect(onSelectVertex).toHaveBeenLastCalledWith(0)
+    expect(onAnnounce).toHaveBeenLastCalledWith('Vertex 1 of 3 selected at X 10, Y 10')
+
+    // In vertex mode at index 0: Previous wraps to 2, Next advances to 1, Done exits to null
+    rerender(
+      <BlockGeometryControls
+        block={polyBlock}
+        imageNatural={{ w: 200, h: 200 }}
+        activeVertexIndex={0}
+        onSelectVertex={onSelectVertex}
+        onUpdateBlock={vi.fn()}
+        onAnnounce={onAnnounce}
+      />,
+    )
+    for (const btn of screen.getAllByRole('button')) {
+      expect(btn).toHaveClass('btn-sm')
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous vertex' }))
+    expect(onSelectVertex).toHaveBeenLastCalledWith(2)
+    expect(onAnnounce).toHaveBeenLastCalledWith('Vertex 3 of 3 selected at X 60, Y 110')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next vertex' }))
+    expect(onSelectVertex).toHaveBeenLastCalledWith(1)
+    expect(onAnnounce).toHaveBeenLastCalledWith('Vertex 2 of 3 selected at X 110, Y 10')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onSelectVertex).toHaveBeenLastCalledWith(null)
+    expect(onAnnounce).toHaveBeenLastCalledWith('Exited vertex editing')
+  })
+
   it('preserves exact relative polygon vertex ratios when clearing and retyping W or H, and reverts on Escape', () => {
     const onUpdateBlock = vi.fn()
     // Asymmetric triangle: width 120 (10..130), apex at 25% of width (x = 40).
