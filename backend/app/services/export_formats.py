@@ -836,8 +836,8 @@ def build_tei_xml(
 
     pub_stmt = SubElement(file_desc, "publicationStmt")
     if any(k in fields for k in ("attribution", "date", "rights")):
-        if "attribution" in fields:
-            SubElement(pub_stmt, "publisher").text = fields["attribution"]
+        # TEI allows <date> and <availability> only after a publisher.
+        SubElement(pub_stmt, "publisher").text = fields.get("attribution", "Tabularium")
         if "date" in fields:
             SubElement(pub_stmt, "date").text = fields["date"]
         if "rights" in fields:

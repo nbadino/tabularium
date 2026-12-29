@@ -382,6 +382,17 @@ def test_tei_and_mets_export_headers_and_empty_fallbacks():
     ns_mets = {"m": METS_NS, "dc": DC_NS}
     assert mets_empty.find("m:dmdSec", ns_mets) is None
 
+    # Without an attribution, <publisher> still comes first: TEI requires it before <date>.
+    tei_date = ET.fromstring(
+        export_formats.build_tei_xml(items, title="Dated", metadata={"date": "1908"})
+    )
+    pub_stmt = tei_date.find("t:teiHeader/t:fileDesc/t:publicationStmt", ns_tei)
+    assert pub_stmt is not None
+    assert [(el.tag.split("}")[1], el.text) for el in pub_stmt] == [
+        ("publisher", "Tabularium"),
+        ("date", "1908"),
+    ]
+
     # Populated metadata with XML special characters and control chars.
     meta = {
         "author": "Bombay & Aden <Dept>\x07",
