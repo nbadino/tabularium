@@ -7,8 +7,9 @@
  * overrides take precedence while mounted and restore the route title on unmount.
  */
 import { useEffect } from 'react'
-import { matchPath, useLocation } from 'react-router'
+import { useLocation } from 'react-router'
 import { useI18n } from '../i18n'
+import { matchRouteMetadata, ROUTE_METADATA } from './routeMetadata'
 
 export interface RouteTitleEntry {
   readonly pattern: string
@@ -16,29 +17,9 @@ export interface RouteTitleEntry {
 }
 
 /** Ordered from most specific to least specific so `matchPath` picks the right section. */
-export const ROUTE_TITLES: readonly RouteTitleEntry[] = [
-  { pattern: '/tabella/:blockId', titleKey: 'table.workspaceTitle' },
-  { pattern: '/progetti/:id/riconoscimenti/:runId', titleKey: 'nav.results' },
-  { pattern: '/progetti/:id/riconoscimenti', titleKey: 'nav.recognitions' },
-  { pattern: '/progetti/:id/studio', titleKey: 'studio.title' },
-  { pattern: '/progetti/:id/revisione', titleKey: 'reviewQueue.title' },
-  { pattern: '/progetti/:id/cerca', titleKey: 'search.title' },
-  { pattern: '/progetti/:id/tabelle', titleKey: 'tableSeries.title' },
-  { pattern: '/progetti/:id/avanzate', titleKey: 'project.advancedTitle' },
-  { pattern: '/progetti/:id/fine-tuning/dati', titleKey: 'nav.dataset' },
-  { pattern: '/progetti/:id/fine-tuning/addestra', titleKey: 'training.pageTitle' },
-  { pattern: '/progetti/:id/fine-tuning/valuta', titleKey: 'nav.evaluation' },
-  { pattern: '/progetti/:id/fine-tuning/confronta', titleKey: 'nav.benchmark' },
-  { pattern: '/progetti/:id/fine-tuning', titleKey: 'nav.training' },
-  { pattern: '/progetti/:id', titleKey: 'nav.pages' },
-  { pattern: '/progetti', titleKey: 'projects.title' },
-  { pattern: '/', titleKey: 'projects.title' },
-  { pattern: '/modelli', titleKey: 'nav.models' },
-  { pattern: '/playground', titleKey: 'nav.playground' },
-  { pattern: '/impostazioni', titleKey: 'nav.settings' },
-  { pattern: '/about', titleKey: 'nav.about' },
-  { pattern: '/utenti', titleKey: 'nav.users' },
-]
+export const ROUTE_TITLES: readonly RouteTitleEntry[] = ROUTE_METADATA.map(
+  ({ pattern, titleKey }) => ({ pattern, titleKey }),
+)
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
@@ -60,14 +41,8 @@ export function formatDocumentTitle(
 
 /** Resolves the localized section title for a pathname (without the app name suffix). */
 export function resolveRouteTitle(pathname: string, translate: Translate): string {
-  const normalized =
-    pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
-  for (const entry of ROUTE_TITLES) {
-    if (matchPath({ path: entry.pattern, end: true }, normalized)) {
-      return translate(entry.titleKey)
-    }
-  }
-  return translate('notFound.title')
+  const entry = matchRouteMetadata(pathname)
+  return translate(entry ? entry.titleKey : 'notFound.title')
 }
 
 const activeOverrides = new Set<symbol>()

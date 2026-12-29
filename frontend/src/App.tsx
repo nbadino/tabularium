@@ -9,6 +9,7 @@ import Layout from './app/Layout'
 import { LegacyRedirect } from './app/LegacyRedirect'
 import { LiveAnnouncer } from './app/LiveAnnouncer'
 import { LEGACY_PATHS } from './app/legacyRoutes'
+import { ROUTE_PATHS } from './app/routeMetadata'
 
 const RecognizePage = lazy(() => import('./pages/RecognizePage'))
 const ResultsPage = lazy(() => import('./pages/ResultsPage'))
@@ -105,7 +106,7 @@ export default function App() {
             <ConfirmProvider>
               <Routes>
                 <Route
-                  path="table/:blockId"
+                  path={ROUTE_PATHS.tableWorkspace}
                   element={
                     <RouteErrorBoundary>
                       <TableWorkspacePage />
@@ -114,33 +115,31 @@ export default function App() {
                 />
                 <Route path="tabella/:blockId" element={<LegacyRedirect />} />
                 <Route element={<Layout />}>
-                  <Route index element={<Navigate to="/projects" replace />} />
-                  <Route path="projects" element={<ProjectsPage />} />
-                  <Route path="projects/:id">
-                    <Route index element={<ProjectDetailPage />} />
-                    <Route path="recognitions" element={<RecognizePage />} />
-                    <Route path="recognitions/:runId" element={<ResultsPage />} />
-                    <Route path="studio" element={<AnnotationPage />} />
-                    <Route path="review" element={<ReviewQueuePage />} />
-                    <Route path="search" element={<SearchPage />} />
-                    <Route path="tables" element={<TableSeriesPage />} />
-                    <Route path="advanced" element={<ProjectAdvancedPage />} />
-                    <Route path="fine-tuning" element={<FineTuningPage />} />
-                    <Route path="fine-tuning/data" element={<DatasetPage />} />
-                    <Route path="fine-tuning/train" element={<TrainingPage />} />
-                    <Route path="fine-tuning/evaluate" element={<EvaluationPage />} />
-                    <Route path="fine-tuning/compare" element={<BenchmarkPage />} />
-                  </Route>
+                  <Route index element={<Navigate to={ROUTE_PATHS.projects} replace />} />
+                  <Route path={ROUTE_PATHS.projects} element={<ProjectsPage />} />
+                  <Route path={ROUTE_PATHS.projectDetail} element={<ProjectDetailPage />} />
+                  <Route path={ROUTE_PATHS.projectRecognitions} element={<RecognizePage />} />
+                  <Route path={ROUTE_PATHS.projectResults} element={<ResultsPage />} />
+                  <Route path={ROUTE_PATHS.projectStudio} element={<AnnotationPage />} />
+                  <Route path={ROUTE_PATHS.projectReview} element={<ReviewQueuePage />} />
+                  <Route path={ROUTE_PATHS.projectSearch} element={<SearchPage />} />
+                  <Route path={ROUTE_PATHS.projectTables} element={<TableSeriesPage />} />
+                  <Route path={ROUTE_PATHS.projectAdvanced} element={<ProjectAdvancedPage />} />
+                  <Route path={ROUTE_PATHS.projectFineTuning} element={<FineTuningPage />} />
+                  <Route path={ROUTE_PATHS.projectDataset} element={<DatasetPage />} />
+                  <Route path={ROUTE_PATHS.projectTraining} element={<TrainingPage />} />
+                  <Route path={ROUTE_PATHS.projectEvaluation} element={<EvaluationPage />} />
+                  <Route path={ROUTE_PATHS.projectBenchmark} element={<BenchmarkPage />} />
                   <Route path="progetti/*" element={<LegacyRedirect />} />
                   {LEGACY_PATHS.map((path) => (
                     <Route key={path} path={path.slice(1)} element={<LegacyRedirect />} />
                   ))}
-                  <Route path="models" element={<ModelsHubPage />} />
-                  <Route path="playground" element={<PlaygroundPage />} />
-                  <Route path="settings" element={<SettingsPage />} />
-                  <Route path="about" element={<AboutPage />} />
+                  <Route path={ROUTE_PATHS.models} element={<ModelsHubPage />} />
+                  <Route path={ROUTE_PATHS.playground} element={<PlaygroundPage />} />
+                  <Route path={ROUTE_PATHS.settings} element={<SettingsPage />} />
+                  <Route path={ROUTE_PATHS.about} element={<AboutPage />} />
                   <Route
-                    path="users"
+                    path={ROUTE_PATHS.users}
                     element={
                       <AdminRoute>
                         <UsersPage />

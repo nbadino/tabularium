@@ -205,26 +205,46 @@ describe('Layout', () => {
       return {}
     })
 
-    renderAt('/progetti')
+    renderAt('/projects')
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(/non raggiungibile|unreachable/i)
   })
 
   it('gives main#contenuto tabIndex=-1, uses min-h-screen on standard routes, and updates document.title', () => {
-    const { container } = renderAt('/progetti')
+    const { container } = renderAt('/projects')
     const main = screen.getByRole('main')
+    const header = screen.getByRole('banner')
     expect(main).toHaveAttribute('id', 'contenuto')
     expect(main).toHaveAttribute('tabindex', '-1')
     expect(container.firstElementChild).toHaveClass('min-h-screen')
-    expect(container.firstElementChild).not.toHaveClass('h-screen', 'overflow-hidden')
+    expect(container.firstElementChild).not.toHaveClass(
+      'app-shell-canvas',
+      'h-screen',
+      'overflow-hidden',
+    )
+    expect(header).toHaveClass('app-header-sticky')
+    expect(main.querySelector('.workspace-page')).toBeInTheDocument()
     expect(document.title).toBe('Progetti — Tabularium')
   })
 
-  it('applies app-shell-canvas only on full-canvas workspace routes', () => {
-    const { container } = renderAt('/progetti/3/studio')
-    expect(container.firstElementChild).toHaveClass('app-shell-canvas')
+  it('applies app-shell-canvas on English Studio and Table routes and clears --sticky-header-h', () => {
+    document.documentElement.style.setProperty('--sticky-header-h', '88px')
+    const studio = renderAt('/projects/3/studio')
+    expect(studio.container.firstElementChild).toHaveClass('app-shell-canvas')
+    expect(screen.getByRole('banner')).not.toHaveClass('app-header-sticky')
     expect(screen.getByRole('main')).toHaveClass('app-main-canvas')
+    expect(screen.getByRole('main').querySelector('.workspace-page')).not.toBeInTheDocument()
+    expect(document.documentElement.style.getPropertyValue('--sticky-header-h')).toBe('')
     expect(document.title).toBe('Studio — Tabularium')
+    studio.unmount()
+
+    document.documentElement.style.setProperty('--sticky-header-h', '88px')
+    const table = renderAt('/table/9')
+    expect(table.container.firstElementChild).toHaveClass('app-shell-canvas')
+    expect(screen.getByRole('banner')).not.toHaveClass('app-header-sticky')
+    expect(screen.getByRole('main')).toHaveClass('app-main-canvas')
+    expect(document.documentElement.style.getPropertyValue('--sticky-header-h')).toBe('')
+    expect(document.title).toBe('Tabella — Tabularium')
   })
 
   it('syncs --sticky-header-h via ResizeObserver, gates duplicate writes, and cleans up', () => {

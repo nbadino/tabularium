@@ -299,7 +299,7 @@ export default function RecognizePage() {
   const routeProjectId = useRouteProjectId()
   const consensus = useConsensusState(projectId, setSavedModels)
   const modelsUrl =
-    projectId !== '' ? modelsHubPath(projectPath(projectId, 'recognitions')) : '/modelli'
+    projectId !== '' ? modelsHubPath(projectPath(projectId, 'recognitions')) : '/models'
 
   const projects = useProjects(
     (pid) => void onProject(Number(params.get('project')) || pid),
