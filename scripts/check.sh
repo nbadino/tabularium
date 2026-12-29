@@ -43,7 +43,14 @@ run_hygiene() {
     done
   )
   step "workflow lint (actionlint)"
-  (cd "$ROOT" && "$pre_commit" run actionlint --all-files)
+  (
+    cd "$ROOT"
+    if [[ -d "$ROOT/backend/.venv/bin" ]]; then
+      PATH="$ROOT/backend/.venv/bin:$PATH" "$pre_commit" run actionlint --all-files
+    else
+      "$pre_commit" run actionlint --all-files
+    fi
+  )
   step "dockerfile lint (hadolint)"
   (cd "$ROOT" && "$pre_commit" run hadolint --all-files)
 }
