@@ -128,8 +128,9 @@ def test_native_paddle_benchmark_uses_official_layout_and_vlm_pipeline(monkeypat
     monkeypatch.setattr("app.services.prefill.native_mode", lambda adapter: "official")
     seen = {}
 
-    def parse_page(image, url, model, width, height, *, vl_rec_backend):
+    def parse_page(image, url, model, width, height, *, vl_rec_backend, api_key):
         seen.update(url=url, model=model, size=(width, height), backend=vl_rec_backend)
+        seen.update(api_key=api_key)
         return [{"bbox": [10, 20, 50, 100], "label": "Text", "content": "page"}]
 
     monkeypatch.setattr(benchmark_models.paddle_official, "parse_page", parse_page)
@@ -138,10 +139,12 @@ def test_native_paddle_benchmark_uses_official_layout_and_vlm_pipeline(monkeypat
         provider="vast",
         url="http://vast/v1",
         model="PaddleOCR-VL-1.8",
+        api_key="k",
     )
     items = benchmark_models._run_native(client, Image.new("RGB", (100, 200)), 30)
     assert seen == {
         "url": "http://vast/v1",
+        "api_key": "k",
         "model": "PaddleOCR-VL-1.8",
         "size": (100, 200),
         "backend": "vllm-server",

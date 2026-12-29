@@ -238,6 +238,7 @@ def _run_native(
                 image.width,
                 image.height,
                 vl_rec_backend=backend,
+                api_key=client.api_key,
             )
             for item in items:
                 box = item.get("bbox") or []
