@@ -1247,6 +1247,10 @@ export const en: Dict = {
     close: 'Close',
     cancel: 'Cancel',
     confirm: 'Confirm',
+    unsavedTitle: 'Unsaved changes',
+    unsavedMessage: 'You have unsaved changes. Continuing will discard them.',
+    unsavedDiscard: 'Discard changes',
+    unsavedStay: 'Stay here',
     retry: 'Retry',
     retrying: 'Retrying…',
     save: 'Save',
@@ -1974,6 +1978,7 @@ export const en: Dict = {
       other: '{count} pages selected',
     },
     saveToProtocol: 'Save to protocol',
+    pilotSaved: 'Pilot sample saved to the study protocol.',
     deleteBody: {
       one: 'The project record, 1 page with all its annotations, and the generated thumbnails and previews will be permanently removed.',
       other:

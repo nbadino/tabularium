@@ -8,9 +8,9 @@
 
 import type { SubmitEvent } from 'react'
 import { useEffect, useId, useState } from 'react'
-import { NavLink } from 'react-router'
 import { useAuth } from '../../app/auth'
 import { ErrorNotice, Field, Module, Notice, Select, SkeletonLines, WarnNotice } from '../../app/ui'
+import { GuardedNavLink, useUnsavedChanges } from '../../app/unsavedChanges'
 import { useI18n } from '../../i18n'
 import { apiGet, apiPut } from '../../lib/api'
 import type { InstanceSettings } from '../../lib/types'
@@ -102,6 +102,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
       domains !== baseline.oidc_allowed_domains.join(', ') ||
       secret.trim() !== '' ||
       clearSecret)
+  useUnsavedChanges(changed)
   const instanceNameMissing = settings != null && !settings.instance_name.trim()
   const oidcIssuerMissing = Boolean(settings?.oidc_enabled && !settings.oidc_issuer.trim())
   const oidcClientIdMissing = Boolean(settings?.oidc_enabled && !settings.oidc_client_id.trim())
@@ -344,9 +345,9 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
           <p className="max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">
             {t('settings.accountsHint')}
           </p>
-          <NavLink to="/users" className="btn mt-3">
+          <GuardedNavLink to="/users" className="btn mt-3">
             {t('settings.manageUsers')}
-          </NavLink>
+          </GuardedNavLink>
         </Module>
       )}
     </div>

@@ -1274,6 +1274,10 @@ export const it = {
     close: 'Chiudi',
     cancel: 'Annulla',
     confirm: 'Conferma',
+    unsavedTitle: 'Modifiche non salvate',
+    unsavedMessage: 'Ci sono modifiche non salvate. Se continui, le modifiche andranno perse.',
+    unsavedDiscard: 'Scarta modifiche',
+    unsavedStay: 'Resta qui',
     retry: 'Riprova',
     retrying: 'Nuovo tentativo…',
     save: 'Salva',
@@ -2015,6 +2019,7 @@ export const it = {
       other: '{count} pagine selezionate',
     },
     saveToProtocol: 'Salva nel protocollo',
+    pilotSaved: 'Campione pilota salvato nel protocollo.',
     deleteBody: {
       one: 'Verranno rimossi definitivamente la registrazione del progetto, 1 pagina con tutte le annotazioni, e le miniature e anteprime generate.',
       other:
