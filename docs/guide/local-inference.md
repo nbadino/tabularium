@@ -66,8 +66,8 @@ environment pinned to the official release.
 | Indra OCR | — (ONNX Runtime, CPU or CUDA) | — (ONNX Runtime on the CPU) | not a VLM: see below |
 | OCRia-nano-1.5 | — (ONNX Runtime, CPU) | — (ONNX Runtime on the CPU) | not a VLM: see below |
 
-**Indra OCR** (`datalab-to/indra-ocr`) is not served by vLLM or MLX. It is a
-7.3M-parameter ONNX pipeline, and Tabularium runs the vendor's `indra_ocr`
+**Indra OCR** (`datalab-to/indra-ocr`) is not served by vLLM or MLX. It is an
+ONNX pipeline of small models (about 123 MB in all), and Tabularium runs the vendor's `indra_ocr`
 package behind `scripts/cloud/indra_native_gateway.py`, which answers
 `/v1/models` and `/parse` on the serve port. The first start creates
 `<root>/indra-runtime` (indra-ocr, FastAPI, Uvicorn; onnxruntime-gpu in place of
@@ -77,9 +77,17 @@ production server) a 2337×1653 scan takes about 6–10 s with one thread; raise
 same script runs on any host by hand, for the manual endpoint:
 
 ```bash
-pip install indra-ocr==1.1.2 fastapi uvicorn
-python scripts/cloud/indra_native_gateway.py --model-dir <snapshot of datalab-to/indra-ocr@v1.1.0> --host 0.0.0.0 --port 8889 --api-key SECRET
+pip install indra-ocr==1.3.1 fastapi uvicorn
+python scripts/cloud/indra_native_gateway.py --model-dir <snapshot of datalab-to/indra-ocr@v1.2.0> --host 0.0.0.0 --port 8889 --api-key SECRET
 ```
+
+Since `v1.2.0` math is read as LaTeX by default; `--no-math` turns it off. A model folder
+that still holds the `v1.1.0` files counts as not installed: download it again from Models.
+On 16 approved Lloyd's pages 1.3.1 reads 77% of the words in the tables and 25% of the cells
+entirely right (1.1.2: 69% and 7%), in 1.15 s a page instead of 0.65 (Apple M5 Pro, CPU).
+
+> The code is Apache-2.0, the **weights are not open source**: free for research, personal
+> use and organisations under $5M of revenue or funding (it was $20M before `v1.2.0`).
 
 **OCRia-nano-1.5** (`llamaindex/OCRia-nano`, tag `v1.5.2`) is LlamaIndex's 80 MB CPU
 pipeline. It runs only inside their LiteParse library, so the same gateway reads pages

@@ -1,23 +1,28 @@
 """Indra OCR (Datalab): a CPU-first OCR pipeline on ONNX Runtime.
 
 Not a VLM: line detection, CTC recognition (four script recognizers), a layout and
-reading-order model and n-gram language models, about 7.3M parameters in all (the
-Latin recognizer has 1.25M). It returns the page's lines and its layout blocks with
-pixel boxes, labels and text, plus a markdown rendering where tables are HTML.
+reading-order model, table models and n-gram language models. It returns the page's
+lines and its layout blocks with pixel boxes, labels and text, plus a markdown
+rendering where tables are HTML.
 
 Every fact here comes from github.com/datalab-to/indra (README, CHANGELOG,
 `indra_ocr/models.py`, `pipeline.py`, `layout_post.py`, `order_post.py`, package
-1.1.2) and from the Hugging Face repo `datalab-to/indra-ocr` at tag `v1.1.0`, read on
-2026-11-22:
+1.3.1) and from the Hugging Face repo `datalab-to/indra-ocr` at tag `v1.2.0`, read on
+2026-12-29:
   - `pip install indra-ocr` installs ONNX Runtime, OpenCV and pypdfium2, no PyTorch;
     Python 3.10+, tested on Linux x86_64/aarch64 and macOS on Apple silicon;
   - `OrtOCR(..., providers=[...])` takes ONNX Runtime execution providers, CPU by
     default; the CHANGELOG measures CUDA with onnxruntime-gpu (A100, T4) and gives
     the arena back after every run on a GPU (`gpu_run_options`);
-  - the models (76 MB, revision `v1.1.0`, `HF_REVISION` in `models.py`) are
-    `det.onnx`, `rec*.onnx`, `order.onnx`, `orient.onnx`, `script.onnx`, `meta.json`
-    and `lm*.npz`; the math models (`--math`) are a further 20 MB;
-  - licence: code Apache-2.0, weights under a modified OpenRAIL-M.
+  - the models (about 123 MB with the math ones, revision `v1.2.0`, `HF_REVISION` in
+    `models.py`) add to the 1.1.0 set the table models `tsr_*.onnx`, the handwriting
+    recognizer `rec_hw.onnx` and the false-table verifier `table_verify.json`;
+  - math is on by default since 1.2.0 (`load(math=None)`);
+  - licence: code Apache-2.0, weights under a modified OpenRAIL-M, whose free commercial
+    use ends at $5M of revenue or funding since 1.2.0 (it was $20M).
+Measured on 16 approved Lloyd's pages (2026-12-29, Apple M5 Pro, CPU, 4 threads), 1.1.2
+against 1.3.1: words of the tables read 69% -> 77%, cells entirely right 7% -> 25%,
+0.65 -> 1.15 s a page; math on or off reads those pages alike.
 """
 
 from __future__ import annotations
@@ -27,9 +32,12 @@ from ..models.types import ServeRecipe, WorkflowField
 
 ADAPTER_ID = "indra-ocr"
 HF_REPO = "datalab-to/indra-ocr"
-# `indra_ocr/models.py` HF_REVISION: the model set package 1.1.2 is tested against.
-HF_REVISION = "v1.1.0"
-INDRA_PACKAGE = "indra-ocr==1.1.2"
+# `indra_ocr/models.py` HF_REVISION: the model set package 1.3.1 is tested against.
+HF_REVISION = "v1.2.0"
+INDRA_PACKAGE = "indra-ocr==1.3.1"
+# What makes a model folder complete. `tsr_refine.onnx` is new in `v1.2.0`: a folder
+# that still holds the `v1.1.0` models counts as not installed and is downloaded again.
+INSTALL_FILES = ("det.onnx", "rec.onnx", "order.onnx", "meta.json", "tsr_refine.onnx")
 # The last onnxruntime-gpu built on CUDA 12 with wheels for Python 3.10-3.13 (1.24-1.26
 # drop 3.10, 1.27+ need a CUDA 13 driver). The `cuda`/`cudnn` extras bring the CUDA
 # runtime and cuDNN 9 as pip packages, so the host needs only the NVIDIA driver.
@@ -57,7 +65,7 @@ INDRA_LABELS: dict[str, str] = {
 }
 
 # The gateway's flags. The defaults are Indra's own (`indra_ocr.load`: threads=4,
-# math=False) except `workers`, which is Tabularium's: pages read at once.
+# math=True) except `workers`, which is Tabularium's: pages read at once.
 INDRA_WORKFLOW = (
     WorkflowField(
         "device",
@@ -80,7 +88,7 @@ INDRA_WORKFLOW = (
     WorkflowField(
         "workers", "int", default=1, minimum=1, maximum=32, label="settings.indraWorkers"
     ),
-    WorkflowField("math", "bool", default=False, label="settings.indraMath"),
+    WorkflowField("math", "bool", default=True, label="settings.indraMath"),
 )
 
 SPEC = ModelSpec(
@@ -100,7 +108,7 @@ SPEC = ModelSpec(
             # CUDA 12 minor-version compatibility: any 12.x driver runs a 12.x build.
             min_cuda_driver=12.0,
             pip_extra=(INDRA_PACKAGE, *GATEWAY_PACKAGES, ONNXRUNTIME_GPU_PACKAGE),
-            source="github.com/datalab-to/indra README, indra_ocr/pipeline.py OrtOCR (1.1.2, 2026-11-04)",
+            source="github.com/datalab-to/indra README, indra_ocr/pipeline.py OrtOCR (1.3.1, 2026-12-15)",
         )
     ),
     train=NotApplicable("the vendor publishes no training code for the Indra models"),
