@@ -9,6 +9,7 @@ payloads are rejected before touching the live models directory.
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import os
@@ -404,11 +405,17 @@ def stream_checkpoint_archive(source_dir: Path, manifest: dict[str, Any]) -> Ite
     def producer() -> None:
         stream = _QueueStream(chunk_queue, cancel)
         try:
-            with tarfile.open(
-                fileobj=stream,  # type: ignore[call-overload]
-                mode="w|gz",
-                compresslevel=1,
-            ) as tar:
+            # Wrap the queue stream in GzipFile directly: in Python 3.11,
+            # tarfile.open(..., mode="w|gz", compresslevel=1) raises TypeError.
+            with (
+                gzip.GzipFile(
+                    filename="",
+                    mode="wb",
+                    fileobj=stream,
+                    compresslevel=1,
+                ) as gz,
+                tarfile.open(fileobj=gz, mode="w|") as tar,
+            ):
                 info = tarfile.TarInfo(name=MANIFEST_FILENAME)
                 info.size = len(manifest_bytes)
                 info.mode = 0o644
