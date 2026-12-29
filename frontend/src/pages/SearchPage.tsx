@@ -980,7 +980,7 @@ export default function SearchPage() {
                   </p>
                   <button
                     type="button"
-                    className="text-[12px] text-[color:var(--color-ink-2)] underline hover:text-[color:var(--color-ink)]"
+                    className="btn-link-sm text-[12px] text-[color:var(--color-ink-2)] underline hover:text-[color:var(--color-ink)]"
                     onClick={() =>
                       setCheckedIds(
                         checkedIds.size === preview.items.length
