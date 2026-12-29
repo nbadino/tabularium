@@ -9,7 +9,7 @@ from ..adapters import collections as collectionstore
 from ..adapters import exports as exportstore
 from ..adapters import projects as projectstore
 from ..errors import AppError
-from . import docx_export, export_formats, run_documents, searchable_pdf
+from . import bibliographic_metadata, docx_export, export_formats, run_documents, searchable_pdf
 
 PROJECT_EXPORT_FORMATS = (
     "page_zip",
@@ -116,6 +116,7 @@ def export_project(
         raise AppError(400, "export_no_pages")
 
     project_name = str(project.get("name") or f"project-{project_id}")
+    metadata = bibliographic_metadata.load_metadata_from_project_row(project)
     stem = _safe_stem(project_name, f"tabularium-project-{project_id}") + collection_suffix
 
     if fmt == "page_zip":
@@ -126,6 +127,7 @@ def export_project(
             include_images=include_images,
             title=project_name,
             allowed_tag_types=allowed_tag_types,
+            metadata=metadata,
         )
         return stream, f"{stem}-page.zip"
 
@@ -136,6 +138,7 @@ def export_project(
             include_mets=include_mets,
             include_images=include_images,
             title=project_name,
+            metadata=metadata,
         )
         return stream, f"{stem}-alto.zip"
 
@@ -145,6 +148,7 @@ def export_project(
             title=project_name,
             source_description=project_name,
             allowed_tag_types=allowed_tag_types,
+            metadata=metadata,
         )
         return xml_bytes, f"{stem}-tei.xml"
 
