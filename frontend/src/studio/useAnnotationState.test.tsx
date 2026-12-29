@@ -1020,3 +1020,129 @@ describe('useAnnotationState — atomic batch mutations', () => {
     expect(result.current.blocks.find((b) => b.id === b2)?.label).toBe('Marginalia')
   })
 })
+
+describe('useAnnotationState — coalesced geometry updates', () => {
+  it('merges rapid updateBlockPoints calls with the same coalesceKey within 1000ms into a single undo entry', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
+      const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+
+      act(() => {
+        result.current.addBlock({
+          kind: 'rect',
+          label: 'Text',
+          points: [
+            { x: 10, y: 20 },
+            { x: 110, y: 80 },
+          ],
+        })
+      })
+      const id = result.current.blocks[0].id
+
+      // Five rapid nudge updates within 1000ms share one coalesceKey.
+      for (let i = 1; i <= 5; i++) {
+        vi.advanceTimersByTime(100)
+        act(() => {
+          result.current.updateBlockPoints(
+            id,
+            [
+              { x: 10 + i * 8, y: 20 },
+              { x: 110 + i * 8, y: 80 },
+            ],
+            { coalesceKey: `geom:${id}:move` },
+          )
+        })
+      }
+
+      expect(result.current.blocks[0].points).toEqual([
+        { x: 50, y: 20 },
+        { x: 150, y: 80 },
+      ])
+
+      // A single undo returns the block all the way to its starting position.
+      act(() => result.current.undo())
+      expect(result.current.blocks[0].points).toEqual([
+        { x: 10, y: 20 },
+        { x: 110, y: 80 },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('creates separate undo entries for different coalesceKeys or updates separated by >= 1000ms', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
+      const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+
+      act(() => {
+        result.current.addBlock({
+          kind: 'rect',
+          label: 'Text',
+          points: [
+            { x: 10, y: 20 },
+            { x: 110, y: 80 },
+          ],
+        })
+      })
+      const id = result.current.blocks[0].id
+
+      // Move burst (key A)
+      act(() => {
+        result.current.updateBlockPoints(
+          id,
+          [
+            { x: 20, y: 20 },
+            { x: 120, y: 80 },
+          ],
+          { coalesceKey: `geom:${id}:move` },
+        )
+      })
+      // Resize burst (key B) immediately after -> distinct undo entry
+      act(() => {
+        result.current.updateBlockPoints(
+          id,
+          [
+            { x: 20, y: 20 },
+            { x: 140, y: 80 },
+          ],
+          { coalesceKey: `geom:${id}:resize` },
+        )
+      })
+      // Another resize after 1100ms -> distinct undo entry
+      vi.advanceTimersByTime(1100)
+      act(() => {
+        result.current.updateBlockPoints(
+          id,
+          [
+            { x: 20, y: 20 },
+            { x: 160, y: 80 },
+          ],
+          { coalesceKey: `geom:${id}:resize` },
+        )
+      })
+
+      act(() => result.current.undo())
+      expect(result.current.blocks[0].points).toEqual([
+        { x: 20, y: 20 },
+        { x: 140, y: 80 },
+      ])
+
+      act(() => result.current.undo())
+      expect(result.current.blocks[0].points).toEqual([
+        { x: 20, y: 20 },
+        { x: 120, y: 80 },
+      ])
+
+      act(() => result.current.undo())
+      expect(result.current.blocks[0].points).toEqual([
+        { x: 10, y: 20 },
+        { x: 110, y: 80 },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

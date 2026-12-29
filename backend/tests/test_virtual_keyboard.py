@@ -199,3 +199,66 @@ def test_virtual_keyboard_rbac(monkeypatch):
         _login(client, "kb_stranger")
         assert client.get(f"/api/projects/{pid}/virtual-keyboard").status_code == 404
         assert client.put(f"/api/projects/{pid}/virtual-keyboard", json=payload).status_code == 404
+
+
+def test_virtual_keyboard_group_dir_roundtrip_legacy_and_validation():
+    pid = _mkproject(name="kb-group-dir")
+    with TestClient(app) as client:
+        # Existing saved payload without `dir` loads cleanly with `dir=None`
+        legacy_payload = {
+            "version": 1,
+            "groups": [
+                {
+                    "id": "g-legacy",
+                    "name": "Legacy Latin",
+                    "keys": [{"id": "k1", "value": "ſ"}],
+                }
+            ],
+        }
+        put_legacy = client.put(f"/api/projects/{pid}/virtual-keyboard", json=legacy_payload)
+        assert put_legacy.status_code == 200, put_legacy.text
+        assert put_legacy.json()["groups"][0]["dir"] is None
+
+        # Persisting explicit rtl and ltr directions round-trips and normalizes case
+        rtl_payload = {
+            "version": 1,
+            "groups": [
+                {
+                    "id": "g-arabic",
+                    "name": "Arabic Paleography",
+                    "dir": "RTL",
+                    "keys": [{"id": "k-ar", "value": "ا"}],
+                },
+                {
+                    "id": "g-latin",
+                    "name": "Latin",
+                    "dir": "ltr",
+                    "keys": [{"id": "k-la", "value": "æ"}],
+                },
+            ],
+        }
+        put_rtl = client.put(f"/api/projects/{pid}/virtual-keyboard", json=rtl_payload)
+        assert put_rtl.status_code == 200, put_rtl.text
+        saved = put_rtl.json()
+        assert saved["groups"][0]["dir"] == "rtl"
+        assert saved["groups"][1]["dir"] == "ltr"
+
+        fetched = client.get(f"/api/projects/{pid}/virtual-keyboard")
+        assert fetched.status_code == 200
+        assert fetched.json()["groups"][0]["dir"] == "rtl"
+        assert fetched.json()["groups"][1]["dir"] == "ltr"
+
+        # Invalid direction is rejected with 422
+        invalid_dir = {
+            "version": 1,
+            "groups": [
+                {
+                    "id": "g-bad",
+                    "name": "Bad Dir",
+                    "dir": "ttb",
+                    "keys": [{"id": "k1", "value": "ا"}],
+                }
+            ],
+        }
+        r_bad = client.put(f"/api/projects/{pid}/virtual-keyboard", json=invalid_dir)
+        assert r_bad.status_code == 422
