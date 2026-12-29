@@ -97,7 +97,10 @@ describe('SettingsPage', () => {
     // The other zones are not below, in a row: they are not rendered at all.
     expect(screen.queryByRole('region', { name: 'Identità e accesso' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'In uso ora' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Modello e calcolo' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Modello e calcolo' })).toBeNull()
+    expect(screen.getByRole('tablist', { name: 'Zone delle impostazioni' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tabpanel')).toBeInTheDocument()
     // The version is here, not in the user menu.
     expect(await screen.findByText('Tabularium v0.1.0')).toBeInTheDocument()
   })
@@ -105,7 +108,7 @@ describe('SettingsPage', () => {
   it('model parameters live in Models, the language in the user menu, the email once', async () => {
     renderPage()
     await screen.findByRole('region', { name: 'Il mio account' })
-    expect(screen.queryByRole('button', { name: 'Modelli' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Modelli' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: /Lingua/ })).toBeNull()
     expect(screen.queryByText('x@y.z')).toBeNull()
     expect(screen.getByDisplayValue('x@y.z')).toBeInTheDocument()
@@ -119,11 +122,51 @@ describe('SettingsPage', () => {
   it('the tab changes zone and the choice stays in the URL', async () => {
     const user = userEvent.setup()
     renderPage()
-    await user.click(screen.getByRole('button', { name: 'Dati e backup' }))
+    await user.click(screen.getByRole('tab', { name: 'Dati e backup' }))
 
     expect(await screen.findByRole('region', { name: 'Backup del database' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Il mio account' })).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Dati e backup' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('s=data'))
+  })
+
+  it('supports keyboard navigation (ArrowRight, ArrowLeft, Home, End) with roving tabIndex', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('region', { name: 'Il mio account' })
+
+    const accountTab = screen.getByRole('tab', { name: 'Account' })
+    const instanceTab = screen.getByRole('tab', { name: 'Istanza' })
+    const envTab = screen.getByRole('tab', { name: 'Ambiente' })
+
+    expect(accountTab).toHaveAttribute('tabindex', '0')
+    expect(instanceTab).toHaveAttribute('tabindex', '-1')
+
+    accountTab.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(instanceTab).toHaveFocus()
+    expect(instanceTab).toHaveAttribute('aria-selected', 'true')
+    expect(instanceTab).toHaveAttribute('tabindex', '0')
+    expect(accountTab).toHaveAttribute('tabindex', '-1')
+    expect(await screen.findByRole('region', { name: 'Identità e accesso' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('s=instance'))
+
+    await user.keyboard('{End}')
+    expect(envTab).toHaveFocus()
+    expect(envTab).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('s=environment'))
+
+    await user.keyboard('{Home}')
+    expect(accountTab).toHaveFocus()
+    expect(accountTab).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/settings'))
+
+    await user.keyboard('{ArrowLeft}')
+    expect(envTab).toHaveFocus()
+    expect(envTab).toHaveAttribute('aria-selected', 'true')
   })
 
   it('accepts legacy Italian query aliases and serializes English keys', async () => {
@@ -138,7 +181,7 @@ describe('SettingsPage', () => {
     expect(await screen.findByRole('region', { name: 'Identità e accesso' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Il mio account' })).toBeNull()
 
-    await user.click(screen.getByRole('button', { name: 'Account' }))
+    await user.click(screen.getByRole('tab', { name: 'Account' }))
     expect(await screen.findByRole('region', { name: 'Il mio account' })).toBeInTheDocument()
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('s=account'))
   })
@@ -148,9 +191,9 @@ describe('SettingsPage', () => {
     renderPage('/settings?s=istanza')
 
     expect(await screen.findByRole('region', { name: 'Il mio account' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Istanza' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Dati e backup' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Ambiente' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Istanza' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Dati e backup' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Ambiente' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Identità e accesso' })).toBeNull()
   })
 })

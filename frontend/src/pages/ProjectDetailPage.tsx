@@ -2004,27 +2004,27 @@ export default function ProjectDetailPage() {
                 />
               </div>
               {showWorkUi && (
-                <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+                <div className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
                   <span>{t('work.filterAssignee')}</span>
-                  <select
-                    aria-label={t('work.filterAssignee')}
+                  <Select
+                    ariaLabel={t('work.filterAssignee')}
                     className="fld !w-auto !py-1 !text-[12px]"
                     value={assigneeFilter}
-                    onChange={(e) => {
-                      setAssigneeFilter(e.target.value)
+                    onChange={(v) => {
+                      setAssigneeFilter(v)
                       setSelected(new Set())
                       selectionAnchorRef.current = null
                     }}
-                  >
-                    <option value="">{t('work.filterAll')}</option>
-                    <option value="__unassigned">{t('work.unassigned')}</option>
-                    {assigneeOptions.map(([uid, uname]) => (
-                      <option key={uid} value={String(uid)}>
-                        {uname}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={[
+                      { value: '', label: t('work.filterAll') },
+                      { value: '__unassigned', label: t('work.unassigned') },
+                      ...assigneeOptions.map(([uid, uname]) => ({
+                        value: String(uid),
+                        label: uname,
+                      })),
+                    ]}
+                  />
+                </div>
               )}
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 {canEdit && (

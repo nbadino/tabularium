@@ -1,4 +1,5 @@
 import { IconDown, IconNext, IconPrev, IconUp } from '../../app/icons'
+import { Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import type { NormPt } from '../usePageTransform'
 
@@ -59,22 +60,21 @@ export default function PointGeometryControls({
       aria-label={t('annotate.transformPointControls')}
       className={`flex flex-wrap items-center gap-1.5 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] ${className}`}
     >
-      <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
+      <div className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
         <span>{t('annotate.transformPointSelect')}</span>
-        <select
+        <Select
+          size="compact"
           value={active.id}
           disabled={disabled}
-          onChange={(e) => onSelectPoint(e.target.value)}
-          aria-label={t('annotate.transformPointSelect')}
-          className="fld h-6 !w-auto min-w-[11rem] px-1.5 text-[11px]"
-        >
-          {points.map((pt) => (
-            <option key={pt.id} value={pt.id}>
-              {pt.label}
-            </option>
-          ))}
-        </select>
-      </label>
+          onChange={onSelectPoint}
+          ariaLabel={t('annotate.transformPointSelect')}
+          className="fld !w-auto min-w-[11rem]"
+          options={points.map((pt) => ({
+            value: pt.id,
+            label: pt.label,
+          }))}
+        />
+      </div>
 
       <div className="inline-flex items-center gap-0.5 border-l border-[color:var(--color-rule)] pl-1.5">
         <button

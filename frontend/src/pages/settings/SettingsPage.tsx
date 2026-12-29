@@ -12,7 +12,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router'
 import { useAuth, useCanAdminister } from '../../app/auth'
-import { PageHeader } from '../../app/ui'
+import { PageHeader, Tabs } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { apiGet } from '../../lib/api'
 import type { HealthResponse } from '../../lib/types'
@@ -77,7 +77,6 @@ export default function SettingsPage() {
   const current =
     (requestedSection ? visibleSections.find((s) => s.id === requestedSection) : undefined) ??
     defaultSection
-  const Section = current.Section
 
   return (
     <div className="p-3">
@@ -93,30 +92,23 @@ export default function SettingsPage() {
         }
       />
 
-      <nav
-        aria-label={t('settings.sections')}
-        className="-mx-3 flex overflow-x-auto border-b border-[color:var(--color-rule)]"
-      >
-        <span className="w-px shrink-0 bg-[color:var(--color-rule)]" />
-        {visibleSections.map((section) => (
-          <button
-            key={section.id}
-            type="button"
-            onClick={() => setParams(section.id === defaultSection.id ? {} : { s: section.id })}
-            aria-current={section.id === current.id ? 'page' : undefined}
-            className="shrink-0"
-          >
-            <span className="navtab" data-active={section.id === current.id}>
-              {t(section.labelKey)}
-            </span>
-          </button>
-        ))}
-      </nav>
-
-      {/* `key`: the change of zone is an in-place swap, not an accumulation. */}
-      <div key={current.id} className="swap pt-3">
-        <Section isAdmin={isAdmin} />
-      </div>
+      <Tabs
+        ariaLabel={t('settings.sections')}
+        value={current.id}
+        onChange={(nextId) => setParams(nextId === defaultSection.id ? {} : { s: nextId })}
+        className=""
+        listClassName="-mx-3 flex overflow-x-auto border-b border-[color:var(--color-rule)] px-3"
+        panelClassName="swap pt-3"
+        items={visibleSections.map((section) => {
+          const Zone = section.Section
+          return {
+            value: section.id,
+            label: t(section.labelKey),
+            className: 'shrink-0',
+            panel: <Zone isAdmin={isAdmin} />,
+          }
+        })}
+      />
     </div>
   )
 }

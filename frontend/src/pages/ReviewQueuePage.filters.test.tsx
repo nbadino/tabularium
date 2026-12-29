@@ -232,6 +232,14 @@ afterEach(() => {
   setLocale('it')
 })
 
+async function pickSelect(name: string, value: string) {
+  fireEvent.click(screen.getByRole('combobox', { name }))
+  const listbox = await screen.findByRole('listbox', { name })
+  const opt = listbox.querySelector<HTMLButtonElement>(`[role="option"][data-value="${value}"]`)
+  expect(opt).not.toBeNull()
+  fireEvent.click(opt!)
+}
+
 describe('ReviewQueuePage — filters, Shift-click selection, and batch actions', () => {
   it('syncs server filters to URL search params and queries backend with filter params', async () => {
     setLocale('en')
@@ -242,10 +250,10 @@ describe('ReviewQueuePage — filters, Shift-click selection, and batch actions'
     expect(screen.getAllByText('l.bianchi').length).toBeGreaterThan(0)
     expect(screen.getAllByText('m.rossi').length).toBeGreaterThan(0)
 
-    fireEvent.change(screen.getByLabelText('Collection'), { target: { value: '10' } })
-    fireEvent.change(screen.getByLabelText('Reviewer'), { target: { value: '3' } })
-    fireEvent.change(screen.getByLabelText('State'), { target: { value: 'pending' } })
-    fireEvent.change(screen.getByLabelText('What to check'), { target: { value: 'sums_failed' } })
+    await pickSelect('Collection', '10')
+    await pickSelect('Reviewer', '3')
+    await pickSelect('State', 'pending')
+    await pickSelect('What to check', 'sums_failed')
 
     await waitFor(() => {
       const lastQueueCall = mocks.getCalls
@@ -259,7 +267,9 @@ describe('ReviewQueuePage — filters, Shift-click selection, and batch actions'
 
     expect(screen.getByTestId('search').textContent).toContain('collection=10')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }))
+    const resetBtn = screen.getByRole('button', { name: 'Reset filters' })
+    expect(resetBtn).toHaveClass('btn', 'btn-sm')
+    fireEvent.click(resetBtn)
     await waitFor(() => expect(screen.getByTestId('search').textContent).toBe(''))
   })
 
@@ -282,8 +292,8 @@ describe('ReviewQueuePage — filters, Shift-click selection, and batch actions'
     expect(screen.getByText('3 pages selected')).toBeInTheDocument()
 
     // Batch reassign via bulk-work (row 1 is pending, row 3 is changes_requested -> triggers confirm modal).
-    fireEvent.change(screen.getByLabelText('Batch actions — Annotator'), { target: { value: '4' } })
-    fireEvent.change(screen.getByLabelText('Batch actions — Reviewer'), { target: { value: '2' } })
+    await pickSelect('Batch actions — Annotator', '4')
+    await pickSelect('Batch actions — Reviewer', '2')
     fireEvent.click(screen.getByRole('button', { name: 'Save assignment' }))
 
     await waitFor(() =>
