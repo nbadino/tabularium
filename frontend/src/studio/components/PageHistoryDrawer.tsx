@@ -54,6 +54,7 @@ function triggerTone(trigger: string): 'neutral' | 'ok' | 'warn' | 'sig' {
       return 'ok'
     case 'submit':
     case 'restore':
+    case 'bulk_replace':
       return 'warn'
     case 'clear':
     case 'delete_block':

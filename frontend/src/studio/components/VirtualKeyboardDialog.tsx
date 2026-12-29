@@ -4,12 +4,14 @@
  * codepoint ranges or historical presets, assigning optional Alt shortcuts,
  * and importing/exporting JSON layouts.
  */
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { useConfirm } from '../../app/confirm'
 import { IconDown, IconPlus, IconTrash, IconUp } from '../../app/icons'
 import { ErrorNotice, Field, Modal, Notice, Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
-import type { VirtualKeyboardLayout } from '../../lib/types'
+import type { VirtualKeyboardDirection, VirtualKeyboardLayout } from '../../lib/types'
 import {
+  areKeyboardLayoutsEqual,
   BUILTIN_KEYBOARD_PRESETS,
   type BuiltinPresetId,
   cloneKeyboardLayout,
@@ -40,6 +42,7 @@ export default function VirtualKeyboardDialog({
   onClose,
 }: VirtualKeyboardDialogProps) {
   const { t } = useI18n()
+  const confirm = useConfirm()
   const [draft, setDraft] = useState<VirtualKeyboardLayout>(() => cloneKeyboardLayout(layout))
   const [selectedGroupId, setSelectedGroupId] = useState<string>(() => layout.groups[0]?.id ?? '')
   const [newGroupName, setNewGroupName] = useState('')
@@ -59,10 +62,15 @@ export default function VirtualKeyboardDialog({
 
   const [error, setError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
+  const confirmingRef = useRef(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const totalKeys = countKeyboardKeys(draft)
   const activeGroup = draft.groups.find((g) => g.id === selectedGroupId) ?? draft.groups[0] ?? null
+  const isDirty = useMemo(
+    () => canEdit && !areKeyboardLayoutsEqual(draft, layout),
+    [canEdit, draft, layout],
+  )
 
   const showValidationError = (message: string) => {
     setError(new Error(message))
@@ -89,6 +97,13 @@ export default function VirtualKeyboardDialog({
     setDraft((prev) => ({
       ...prev,
       groups: prev.groups.map((g) => (g.id === groupId ? { ...g, name } : g)),
+    }))
+  }
+
+  const setGroupDirection = (groupId: string, dir: VirtualKeyboardDirection) => {
+    setDraft((prev) => ({
+      ...prev,
+      groups: prev.groups.map((g) => (g.id === groupId ? { ...g, dir } : g)),
     }))
   }
 
@@ -238,15 +253,29 @@ export default function VirtualKeyboardDialog({
     if (activeGroup) {
       setDraft((prev) => ({
         ...prev,
-        groups: prev.groups.map((g) =>
-          g.id === activeGroup.id ? { ...g, keys: [...g.keys, ...clonedKeys] } : g,
-        ),
+        groups: prev.groups.map((g) => {
+          if (g.id !== activeGroup.id) return g
+          const nextDir = g.keys.length === 0 && !g.dir && preset.dir ? preset.dir : g.dir
+          return {
+            ...g,
+            ...(nextDir ? { dir: nextDir } : {}),
+            keys: [...g.keys, ...clonedKeys],
+          }
+        }),
       }))
     } else {
       const id = createKeyId('grp')
       setDraft((prev) => ({
         ...prev,
-        groups: [...prev.groups, { id, name: t(preset.i18nKey), keys: clonedKeys }],
+        groups: [
+          ...prev.groups,
+          {
+            id,
+            name: t(preset.i18nKey),
+            ...(preset.dir ? { dir: preset.dir } : {}),
+            keys: clonedKeys,
+          },
+        ],
       }))
       setSelectedGroupId(id)
     }
@@ -319,8 +348,28 @@ export default function VirtualKeyboardDialog({
     }
   }
 
+  const requestClose = async () => {
+    if (saving || confirmingRef.current) return
+    if (!isDirty) {
+      onClose()
+      return
+    }
+    confirmingRef.current = true
+    try {
+      const ok = await confirm({
+        title: t('virtualKeyboard.discardConfirmTitle'),
+        message: t('virtualKeyboard.discardConfirmMessage'),
+        acceptLabel: t('virtualKeyboard.discardConfirmAccept'),
+        cancelLabel: t('virtualKeyboard.discardConfirmCancel'),
+      })
+      if (ok) onClose()
+    } finally {
+      confirmingRef.current = false
+    }
+  }
+
   return (
-    <Modal title={t('virtualKeyboard.dialogTitle')} wide onClose={onClose}>
+    <Modal title={t('virtualKeyboard.dialogTitle')} wide onClose={() => void requestClose()}>
       <div className="flex flex-col gap-3 p-3">
         {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
 
@@ -372,46 +421,59 @@ export default function VirtualKeyboardDialog({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[220px_1fr]">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-[260px_1fr]">
           {/* Left column: Groups */}
           <div className="flex flex-col gap-2 border-b border-[color:var(--color-rule)] pb-3 md:border-b-0 md:border-r md:pb-0 md:pr-3">
             <h3 className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
               {t('virtualKeyboard.groupsHeading')}
             </h3>
-            <ul className="flex flex-col gap-1">
+            <ul className="flex flex-col gap-1.5">
               {draft.groups.map((group, idx) => {
                 const selected = group.id === activeGroup?.id
+                const displayName =
+                  group.id === 'project_set' && group.name === 'Project set'
+                    ? t('virtualKeyboard.defaultGroupName')
+                    : group.name
                 return (
                   <li
                     key={group.id}
-                    className={`flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 ${
+                    className={`flex flex-col gap-1.5 rounded-[var(--radius-sm)] border p-2 transition-colors ${
                       selected
                         ? 'border-[color:var(--color-ink)] bg-[color:var(--color-fill)]'
                         : 'border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]'
                     }`}
                   >
-                    <button
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setSelectedGroupId(group.id)}
-                      className="min-w-0 flex-1 truncate text-left text-[12px] font-medium text-[color:var(--color-ink)]"
-                    >
-                      {group.id === 'project_set' && group.name === 'Project set'
-                        ? t('virtualKeyboard.defaultGroupName')
-                        : group.name}
-                    </button>
-                    <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
-                      {group.keys.length}
-                    </span>
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setSelectedGroupId(group.id)}
+                        className={`min-w-0 flex-1 break-words text-left text-[12px] leading-snug text-[color:var(--color-ink)] ${
+                          selected ? 'font-semibold' : 'font-medium'
+                        }`}
+                      >
+                        {displayName}
+                      </button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {group.dir === 'rtl' && (
+                          <span className="mono rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-1 py-px text-[11px] font-medium uppercase text-[color:var(--color-ink-2)]">
+                            {t('virtualKeyboard.rtlBadge')}
+                          </span>
+                        )}
+                        <span className="mono rounded border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-1.5 py-px text-[11px] text-[color:var(--color-ink-2)]">
+                          {group.keys.length}
+                        </span>
+                      </div>
+                    </div>
                     {canEdit && (
-                      <div className="flex items-center gap-0.5">
+                      <div className="flex items-center gap-1 border-t border-[color:var(--color-rule)] pt-1.5">
                         <button
                           type="button"
                           disabled={idx === 0}
                           onClick={() => moveGroup(idx, -1)}
                           aria-label={t('virtualKeyboard.moveGroupUp')}
                           title={t('virtualKeyboard.moveGroupUp')}
-                          className="btn btn-sm !px-1.5 !py-0.5"
+                          className="btn btn-sm !px-1.5 !py-0.5 text-[11px]"
                         >
                           <IconUp size={11} />
                           <span>{t('common.up')}</span>
@@ -422,7 +484,7 @@ export default function VirtualKeyboardDialog({
                           onClick={() => moveGroup(idx, 1)}
                           aria-label={t('virtualKeyboard.moveGroupDown')}
                           title={t('virtualKeyboard.moveGroupDown')}
-                          className="btn btn-sm !px-1.5 !py-0.5"
+                          className="btn btn-sm !px-1.5 !py-0.5 text-[11px]"
                         >
                           <IconDown size={11} />
                           <span>{t('common.down')}</span>
@@ -432,7 +494,7 @@ export default function VirtualKeyboardDialog({
                           onClick={() => deleteGroup(group.id)}
                           aria-label={t('virtualKeyboard.deleteGroup')}
                           title={t('virtualKeyboard.deleteGroup')}
-                          className="btn btn-sm !px-1.5 !py-0.5 text-[color:var(--color-sig-text)]"
+                          className="btn btn-sm ml-auto !px-1.5 !py-0.5 text-[11px] text-[color:var(--color-sig-text)]"
                         >
                           <IconTrash size={11} />
                           <span>{t('common.delete')}</span>
@@ -488,14 +550,48 @@ export default function VirtualKeyboardDialog({
                           : activeGroup.name,
                     })}
                   </h3>
-                  {canEdit && (
-                    <input
-                      type="text"
-                      value={activeGroup.name}
-                      onChange={(e) => renameGroup(activeGroup.id, e.target.value)}
-                      aria-label={t('virtualKeyboard.renameGroupAria')}
-                      className="fld w-48 text-[12px]"
-                    />
+                  {canEdit ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={activeGroup.name}
+                        onChange={(e) => renameGroup(activeGroup.id, e.target.value)}
+                        aria-label={t('virtualKeyboard.renameGroupAria')}
+                        className="fld w-48 text-[12px]"
+                      />
+                      <div
+                        role="group"
+                        aria-label={t('virtualKeyboard.directionAria')}
+                        className="inline-flex rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-0.5"
+                      >
+                        {(['ltr', 'rtl'] as const).map((dirOption) => {
+                          const active = (activeGroup.dir ?? 'ltr') === dirOption
+                          return (
+                            <button
+                              key={dirOption}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => setGroupDirection(activeGroup.id, dirOption)}
+                              className={`mono rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                                active
+                                  ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[color:var(--color-ink)] shadow-xs'
+                                  : 'border border-transparent text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
+                              }`}
+                            >
+                              {dirOption === 'ltr'
+                                ? t('virtualKeyboard.directionLtr')
+                                : t('virtualKeyboard.directionRtl')}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    activeGroup.dir === 'rtl' && (
+                      <span className="mono rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] font-medium uppercase text-[color:var(--color-ink-2)]">
+                        {t('virtualKeyboard.rtlBadge')}
+                      </span>
+                    )
                   )}
                 </div>
 
@@ -512,7 +608,10 @@ export default function VirtualKeyboardDialog({
                           key={keyItem.id}
                           className="flex items-center gap-2 px-2 py-1.5 text-[12px]"
                         >
-                          <span className="inline-flex h-7 min-w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-1.5 font-mono text-[13px] text-[color:var(--color-ink)]">
+                          <span
+                            dir={activeGroup.dir === 'rtl' ? 'rtl' : undefined}
+                            className="inline-flex h-7 min-w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-1.5 font-mono text-[13px] text-[color:var(--color-ink)]"
+                          >
                             {keyItem.label || keyItem.value}
                           </span>
                           <span className="min-w-0 flex-1 truncate text-[color:var(--color-ink-2)]">
@@ -705,20 +804,38 @@ export default function VirtualKeyboardDialog({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2 border-t border-[color:var(--color-rule)] pt-2">
-          <button type="button" onClick={onClose} className="btn btn-sm">
-            {t('virtualKeyboard.cancel')}
-          </button>
-          {canEdit && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--color-rule)] pt-2">
+          <div className="min-h-4">
+            {isDirty && (
+              <span className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-[color:var(--color-sig)]"
+                />
+                <span>{t('virtualKeyboard.unsavedChanges')}</span>
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={saving}
-              onClick={() => void handleSave()}
-              className="btn btn-sm btn-primary"
+              onClick={() => void requestClose()}
+              className="btn btn-sm"
             >
-              {saving ? t('virtualKeyboard.saving') : t('virtualKeyboard.save')}
+              {t('virtualKeyboard.cancel')}
             </button>
-          )}
+            {canEdit && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSave()}
+                className="btn btn-sm btn-primary"
+              >
+                {saving ? t('virtualKeyboard.saving') : t('virtualKeyboard.save')}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </Modal>

@@ -15,8 +15,8 @@ from . import audit as auditsvc
 from . import blocks as blockssvc
 
 # Only `'autosave'` coalesces within the window and is subject to the autosave retention cap.
-# Milestones (`submit`, `review`, `approve`, `clear`, `delete_block`, `restore`) are always
-# stored as distinct rows and never pruned.
+# Milestones (`submit`, `review`, `approve`, `clear`, `delete_block`, `restore`, `bulk_replace`)
+# are always stored as distinct rows and never pruned.
 COALESCEABLE_TRIGGERS = frozenset({"autosave"})
 
 
