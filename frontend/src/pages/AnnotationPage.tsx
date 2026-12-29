@@ -429,6 +429,15 @@ function AnnotationStudio() {
       ann.splitBlock(id, axis, cutCoord) !== null,
     [ann.splitBlock],
   )
+  const onCopyBlocks = useCallback((ids: string[]) => ann.copyBlocks(ids), [ann.copyBlocks])
+  const onPasteBlocks = useCallback(
+    () => ann.pasteBlocks(previewSize),
+    [ann.pasteBlocks, previewSize],
+  )
+  const onDuplicateBlocks = useCallback(
+    (ids: string[]) => ann.duplicateBlocks(ids, previewSize),
+    [ann.duplicateBlocks, previewSize],
+  )
   const onToggleOverlays = useCallback(
     () => display.update({ showOverlays: !display.settings.showOverlays }),
     [display.update, display.settings.showOverlays],
@@ -738,6 +747,10 @@ function AnnotationStudio() {
                     onDeleteBlocks={deleteBlocks}
                     onBulkLabel={ann.setBlocksLabel}
                     onBulkConfirmed={ann.setBlocksConfirmed}
+                    hasClipboardBlocks={ann.hasClipboardBlocks}
+                    onCopyBlocks={onCopyBlocks}
+                    onPasteBlocks={onPasteBlocks}
+                    onDuplicateBlocks={onDuplicateBlocks}
                     canMerge={ann.canMerge}
                     onMergeBlocks={onMergeBlocks}
                     scanFilter={display.filter}

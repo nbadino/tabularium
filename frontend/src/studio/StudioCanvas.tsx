@@ -57,6 +57,10 @@ interface StudioCanvasProps {
   onDeleteBlocks?: (ids: string[]) => void
   onBulkLabel?: (ids: string[], label: string) => void
   onBulkConfirmed?: (ids: string[], confirmed: boolean) => void
+  hasClipboardBlocks?: boolean
+  onCopyBlocks?: (ids: string[]) => number
+  onPasteBlocks?: () => string[]
+  onDuplicateBlocks?: (ids: string[]) => string[]
   onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
   canMerge?: boolean
   onMergeBlocks?: () => void
@@ -100,6 +104,10 @@ const StudioCanvas = memo(function StudioCanvas({
   onDeleteBlocks,
   onBulkLabel,
   onBulkConfirmed,
+  hasClipboardBlocks = false,
+  onCopyBlocks,
+  onPasteBlocks,
+  onDuplicateBlocks,
   onSplitBlock,
   canMerge = false,
   onMergeBlocks,
@@ -538,7 +546,34 @@ const StudioCanvas = memo(function StudioCanvas({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!interactive) return
-      if (shouldIgnoreShortcut(e, { allowModifiers: true }) || isInteractiveTarget(e.target)) return
+      if (shouldIgnoreShortcut(e, { allowModifiers: true })) return
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        const key = e.key.toLowerCase()
+        if (key === 'c' && onCopyBlocks && selectedBlocks.length > 0) {
+          const textSelection = window.getSelection?.()?.toString() ?? ''
+          if (!textSelection) {
+            e.preventDefault()
+            const copied = onCopyBlocks(selectedBlocks.map((b) => b.id))
+            if (copied > 0) announce(tn('canvas.announceBlocksCopied', copied))
+            return
+          }
+        }
+        if (key === 'v' && onPasteBlocks && hasClipboardBlocks) {
+          e.preventDefault()
+          const pasted = onPasteBlocks()
+          if (pasted.length > 0) announce(tn('canvas.announceBlocksPasted', pasted.length))
+          return
+        }
+        if (key === 'd' && onDuplicateBlocks && selectedBlocks.length > 0) {
+          e.preventDefault()
+          const duplicated = onDuplicateBlocks(selectedBlocks.map((b) => b.id))
+          if (duplicated.length > 0) {
+            announce(tn('canvas.announceBlocksDuplicated', duplicated.length))
+          }
+          return
+        }
+      }
+      if (isInteractiveTarget(e.target)) return
       if (e.key === 'Delete' && !shouldIgnoreShortcut(e)) {
         if (isMultiSelect) {
           e.preventDefault()
@@ -643,11 +678,15 @@ const StudioCanvas = memo(function StudioCanvas({
     handleDeleteVertex,
     handleFit,
     handleZoomBy,
+    hasClipboardBlocks,
     interactive,
     isMultiSelect,
+    onCopyBlocks,
     onDeleteBlock,
     onDeleteBlocks,
+    onDuplicateBlocks,
     onMergeBlocks,
+    onPasteBlocks,
     onSelect,
     onToggleOverlays,
     polyVerts.length,
@@ -656,6 +695,7 @@ const StudioCanvas = memo(function StudioCanvas({
     selectedId,
     shortcutMode,
     t,
+    tn,
     tool,
     vp.endPan,
   ])
@@ -1362,34 +1402,45 @@ const StudioCanvas = memo(function StudioCanvas({
         </div>
       )}
 
-      {interactive && !overlay && isMultiSelect && (
-        <SelectionActionBar
-          selectedBlocks={selectedBlocks}
-          labels={labels}
-          canMerge={canMerge}
-          onBulkLabel={onBulkLabel}
-          onBulkConfirmed={onBulkConfirmed}
-          onMerge={onMergeBlocks}
-          onDelete={
-            onDeleteBlocks ??
-            ((ids) => {
-              for (const id of ids) onDeleteBlock(id)
-            })
-          }
-          onDeselect={() => onSelect(null)}
-          onAnnounce={announce}
-          lifted={containerSize.w < 980}
-        />
-      )}
+      {interactive &&
+        !overlay &&
+        (isMultiSelect ||
+          (selectedBlocks.length === 1 && Boolean(onCopyBlocks || onDuplicateBlocks))) && (
+          <SelectionActionBar
+            selectedBlocks={selectedBlocks}
+            labels={labels}
+            canMerge={canMerge}
+            onBulkLabel={onBulkLabel}
+            onBulkConfirmed={onBulkConfirmed}
+            onCopy={onCopyBlocks}
+            onDuplicate={onDuplicateBlocks}
+            onMerge={onMergeBlocks}
+            onDelete={
+              onDeleteBlocks ??
+              ((ids) => {
+                for (const id of ids) onDeleteBlock(id)
+              })
+            }
+            onDeselect={() => onSelect(null)}
+            onAnnounce={announce}
+            lifted={containerSize.w < 980}
+          />
+        )}
 
-      {containerSize.w >= 540 && !isMultiSelect && (
-        <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-360px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
-          {overlay ? t('consensus.canvasHint') : interactionHint}
-          {tool === 'polygon' &&
-            polyVerts.length >= 3 &&
-            ` — ${tn('canvas.vertices', polyVerts.length)}`}
-        </p>
-      )}
+      {containerSize.w >= 540 &&
+        !(
+          interactive &&
+          !overlay &&
+          (isMultiSelect ||
+            (selectedBlocks.length === 1 && Boolean(onCopyBlocks || onDuplicateBlocks)))
+        ) && (
+          <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-360px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
+            {overlay ? t('consensus.canvasHint') : interactionHint}
+            {tool === 'polygon' &&
+              polyVerts.length >= 3 &&
+              ` — ${tn('canvas.vertices', polyVerts.length)}`}
+          </p>
+        )}
 
       {/* The zoom level is information, not a mystery. */}
       <ViewportControls

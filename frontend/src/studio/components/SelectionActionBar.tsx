@@ -1,4 +1,4 @@
-import { IconCheck, IconTrash } from '../../app/icons'
+import { IconCheck, IconCopy, IconTrash } from '../../app/icons'
 import { Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
@@ -11,6 +11,8 @@ export interface SelectionActionBarProps {
   canMerge: boolean
   onBulkLabel?: (ids: string[], label: string) => void
   onBulkConfirmed?: (ids: string[], confirmed: boolean) => void
+  onCopy?: (ids: string[]) => number | undefined
+  onDuplicate?: (ids: string[]) => string[] | undefined
   onMerge?: () => void
   onDelete?: (ids: string[]) => void
   onDeselect: () => void
@@ -20,9 +22,9 @@ export interface SelectionActionBarProps {
 }
 
 /**
- * Floating contextual action bar anchored at the bottom-center of the Studio canvas whenever two
- * or more blocks are selected. Keeps bulk cleanup actions one click away without crowding the
- * single-row top toolbar.
+ * Floating contextual action bar anchored at the bottom-center of the Studio canvas whenever
+ * blocks are selected. Exposes Copy and Duplicate for single or multi-block selections and bulk
+ * cleanup actions (class, confirm, merge) when two or more blocks are selected.
  */
 export default function SelectionActionBar({
   selectedBlocks,
@@ -30,14 +32,18 @@ export default function SelectionActionBar({
   canMerge,
   onBulkLabel,
   onBulkConfirmed,
+  onCopy,
+  onDuplicate,
   onMerge,
   onDelete,
   onDeselect,
   onAnnounce,
   lifted = false,
 }: SelectionActionBarProps) {
-  const { t } = useI18n()
-  if (selectedBlocks.length < 2) return null
+  const { t, tn } = useI18n()
+  const isMulti = selectedBlocks.length >= 2
+  const hasSingleActions = selectedBlocks.length === 1 && Boolean(onCopy || onDuplicate)
+  if (!isMulti && !hasSingleActions) return null
 
   const ids = selectedBlocks.map((b) => b.id)
   const count = ids.length
@@ -69,7 +75,7 @@ export default function SelectionActionBar({
         {t('annotate.selectedCount', { n: count })}
       </span>
       <span aria-hidden="true" className="h-4 w-px shrink-0 bg-[color:var(--color-rule)]" />
-      {onBulkLabel && labels.length > 0 && (
+      {isMulti && onBulkLabel && labels.length > 0 && (
         <Select
           value={sharedLabel}
           onChange={(nextLabel) => {
@@ -88,7 +94,7 @@ export default function SelectionActionBar({
           options={classOptions}
         />
       )}
-      {onBulkConfirmed && (
+      {isMulti && onBulkConfirmed && (
         <button
           type="button"
           onClick={() => {
@@ -110,7 +116,36 @@ export default function SelectionActionBar({
           <span>{allConfirmed ? t('annotate.bulkUnconfirm') : t('annotate.bulkConfirm')}</span>
         </button>
       )}
-      {canMerge && onMerge && (
+      {onCopy && (
+        <button
+          type="button"
+          onClick={() => {
+            const copied = onCopy(ids)
+            const total = typeof copied === 'number' ? copied : count
+            if (total > 0) onAnnounce?.(tn('canvas.announceBlocksCopied', total))
+          }}
+          title={t('annotate.copyBlocksTitle')}
+          className="btn btn-sm whitespace-nowrap"
+        >
+          <IconCopy size={12} />
+          <span>{t('annotate.copyBlocks')}</span>
+        </button>
+      )}
+      {onDuplicate && (
+        <button
+          type="button"
+          onClick={() => {
+            const created = onDuplicate(ids)
+            const total = Array.isArray(created) ? created.length : count
+            if (total > 0) onAnnounce?.(tn('canvas.announceBlocksDuplicated', total))
+          }}
+          title={t('annotate.duplicateBlocksTitle')}
+          className="btn btn-sm whitespace-nowrap"
+        >
+          <span>{t('annotate.duplicateBlocks')}</span>
+        </button>
+      )}
+      {isMulti && canMerge && onMerge && (
         <button
           type="button"
           onClick={() => {
