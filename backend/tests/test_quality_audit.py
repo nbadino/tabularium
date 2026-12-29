@@ -85,13 +85,13 @@ def _series_id(client: TestClient, pid: int) -> str:
     return r.json()["items"][0]["id"]
 
 
-def test_migration_v40_and_evidence_survives_block_deletion(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DB_PATH", tmp_path / "mig40.db")
+def test_migration_v41_and_evidence_survives_block_deletion(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "mig41.db")
     db.init_db()
     with connect() as conn:
         conn.execute("DROP TABLE quality_audit_cells")
         conn.execute("DROP TABLE quality_audits")
-        conn.execute("UPDATE meta SET value='39' WHERE key='schema_version'")
+        conn.execute("UPDATE meta SET value='40' WHERE key='schema_version'")
         conn.commit()
 
     db.init_db()
@@ -176,7 +176,7 @@ def test_blindness_invariant_unfinished_gate_correction_and_training_exclusion(p
         pilot_out = pilot.sample_pilot(project, target=30, seed=42)
         assert {p["id"] for p in pilot_out["pages"]} == set()
 
-        # Record a manual value on (block1, 1, 1) ("120") to verify correction reconciles it.
+        # Record a manual value on (block1, 1, 1) ("120") to verify the correction keeps it.
         client.put(
             f"/api/projects/{project}/blocks/{block1}/cell-values",
             json={"r": 1, "c": 1, "value": "120", "text_at_decision": "120"},
@@ -251,7 +251,7 @@ def test_blindness_invariant_unfinished_gate_correction_and_training_exclusion(p
         assert api_cell["source"] == "manual"
         assert api_cell["verified"] is True
 
-        # Underlying table grid WAS corrected to "125" and stale cell_values entry dropped.
+        # Underlying table grid WAS corrected to "125" and the manual value is kept (ignored while stale).
         with connect() as conn:
             grid = json.loads(
                 conn.execute("SELECT grid_json FROM tables WHERE block_id=?", (block1,)).fetchone()[
@@ -263,7 +263,7 @@ def test_blindness_invariant_unfinished_gate_correction_and_training_exclusion(p
             manual_left = conn.execute(
                 "SELECT COUNT(*) FROM cell_values WHERE block_id=?", (block1,)
             ).fetchone()[0]
-            assert manual_left == 0
+            assert manual_left == 1
 
         # Close audit -> full report still records the 1 error out of 6!
         closed = client.post(f"/api/projects/{project}/quality-audits/{audit_id}/close")
@@ -530,6 +530,32 @@ def test_audit_live_notify_and_soft_deleted_page_guard(project, monkeypatch):
             f"/api/projects/{project}/quality-audits/{audit_id}/cells/{del_num['id']}/read",
             json={"reading": "205", "illegible": False},
         )
+
+        # A cell edited after the draw keeps its newer text, and the verdict is not recorded.
+        def set_cell(text: str) -> None:
+            with connect() as conn:
+                raw = conn.execute(
+                    "SELECT grid_json FROM tables WHERE block_id=?", (block_live,)
+                ).fetchone()["grid_json"]
+                grid = json.loads(raw)
+                next(c for c in grid["cells"] if c["r"] == 1 and c["c"] == 1)["text"] = text
+                conn.execute(
+                    "UPDATE tables SET grid_json=? WHERE block_id=?",
+                    (json.dumps(grid), block_live),
+                )
+
+        settle_live = f"/api/projects/{project}/quality-audits/{audit_id}/cells/{live_num['id']}"
+        set_cell("107")
+        refused = client.post(
+            f"{settle_live}/settle", json={"verdict": "dataset_wrong", "apply_correction": True}
+        )
+        assert refused.status_code == 409
+        assert refused.json()["code"] == "audit_cell_changed"
+        table = client.get(f"/api/blocks/{block_live}/table").json()["grid"]
+        assert next(c["text"] for c in table["cells"] if c["r"] == 1 and c["c"] == 1) == "107"
+        after = client.get(f"/api/projects/{project}/quality-audits/{audit_id}").json()
+        assert next(c for c in after["cells"] if c["id"] == live_num["id"])["verdict"] is None
+        set_cell("100")
 
         # Applying a correction on the active page emits a live WS notification.
         s1 = client.post(

@@ -22,6 +22,7 @@ from . import (
     iiif,
     live,
     models,
+    page_tags,
     page_work,
     pages,
     playground,
@@ -50,6 +51,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(users.router)
     app.include_router(projects.router)
     app.include_router(pages.router)
+    app.include_router(page_tags.router)
     app.include_router(collections.router)
     app.include_router(consensus.router)
     app.include_router(zip_imports.router)

@@ -936,9 +936,35 @@ _MIGRATIONS: list[tuple[str, str]] = [
             ON pages(project_id, sort_order, rel_path, pdf_page, id);
     """,
     ),
-    # Value layer manual cell overrides (stored only with the transcription text they were decided on).
+    # Project-scoped color page tags and many-to-many page-to-tag assignments.
+    # Kept separate from `block_tags`, which stores inline text-span annotations on blocks.
     (
         "39",
+        """
+        CREATE TABLE IF NOT EXISTS page_tags (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            name       TEXT    NOT NULL,
+            color      TEXT    NOT NULL DEFAULT 'slate',
+            created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT    NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(project_id, name COLLATE NOCASE)
+        );
+        CREATE INDEX IF NOT EXISTS idx_page_tags_project ON page_tags(project_id);
+
+        CREATE TABLE IF NOT EXISTS page_tag_assignments (
+            page_id    INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+            tag_id     INTEGER NOT NULL REFERENCES page_tags(id) ON DELETE CASCADE,
+            created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (page_id, tag_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_page_tag_assignments_tag
+            ON page_tag_assignments(tag_id, page_id);
+    """,
+    ),
+    # Value layer manual cell overrides (stored only with the transcription text they were decided on).
+    (
+        "40",
         """
         CREATE TABLE IF NOT EXISTS cell_values (
             block_id         INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
@@ -955,7 +981,7 @@ _MIGRATIONS: list[tuple[str, str]] = [
     ),
     # Quality audit samples and blind readings (no FK cascade on block_id/page_id so evidence survives deletion).
     (
-        "40",
+        "41",
         """
         CREATE TABLE IF NOT EXISTS quality_audits (
             id                 INTEGER PRIMARY KEY AUTOINCREMENT,
