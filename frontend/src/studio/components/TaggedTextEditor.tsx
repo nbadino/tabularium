@@ -226,10 +226,10 @@ export default function TaggedTextEditor({
                       )
                     }
                   }}
-                  className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  className={`segmented-btn ${
                     active
-                      ? 'border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig)]'
-                      : 'border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
+                      ? '!border-[color:var(--color-sig)] !bg-[color:var(--color-sig-wash)] !text-[color:var(--color-sig)]'
+                      : '!border-[color:var(--color-rule)] !bg-[color:var(--color-fill)]'
                   }`}
                 >
                   {tagLabel(kind)}

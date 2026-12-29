@@ -2059,7 +2059,7 @@ export default function ProjectDetailPage() {
                 {canEdit && collections && !hasCollections && (
                   <button
                     type="button"
-                    className="text-[12px] text-[color:var(--color-sig-text)] underline-offset-2 hover:underline"
+                    className="btn-link-sm text-[12px] text-[color:var(--color-sig-text)]"
                     onClick={() => setNameDialog({ collection: null })}
                   >
                     + {t('collections.createFirst')}
