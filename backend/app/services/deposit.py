@@ -19,17 +19,22 @@ import unicodedata
 import zipfile
 from collections import Counter
 from datetime import date
+from fractions import Fraction
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 from .. import config
+from ..adapters import cell_values as cellvaluestore
 from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
 from ..adapters import runs as runstore
 from ..domain import table_series as domain
+from ..domain import values as value_domain
 from ..errors import AppError
-from . import table_series
+from . import quality_audit, table_series, value_layer
 from .table_checks import check_grid
+
+_NUMERIC_RULE_TYPES = frozenset({"number", "money", "quantity"})
 
 LICENSES = {
     "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/",
@@ -65,6 +70,21 @@ PAGES = (
     ("iiif_manifest", "string", "IIIF manifest the page was imported from"),
     ("iiif_canvas", "string", "IIIF canvas of the page"),
     ("rights", "string", "Rights statement the library gives for the image"),
+)
+AUDIT_COLUMNS = (
+    ("audit_id", "integer", "Identifier of the closed quality audit"),
+    ("stratum", "string", "Sampling stratum (__empty__ isolates blank cells)"),
+    ("block_id", "integer", "Table block identifier at draw time"),
+    ("page_id", "integer", "Source page identifier"),
+    ("r", "integer", "Zero-based row index inside the table grid"),
+    ("c", "integer", "Zero-based column index inside the table grid"),
+    ("column_name", "string", "Column header name"),
+    ("issue_date", "string", "Issue date of the source page, when recorded"),
+    ("text_at_draw", "string", "Dataset cell transcription frozen when the sample was drawn"),
+    ("reading", "string", "Independent blind reading entered by the auditor"),
+    ("illegible", "boolean", "Whether the auditor marked the print illegible"),
+    ("verdict", "string", "Settlement outcome (match, dataset_wrong, auditor_misread, ambiguous)"),
+    ("read_at", "string", "UTC timestamp when the blind reading was recorded"),
 )
 NO_AUDIT = (
     "No random sample of cells was checked against the scans, so the error rate is not known."
@@ -116,29 +136,107 @@ def _model(source: str | None, run_id: int | None, runs: dict[int, dict]) -> str
 class _Table:
     """One series on its way to disk."""
 
-    def __init__(self, folder: Path, number: int, series: domain.Series):
+    def __init__(
+        self,
+        folder: Path,
+        number: int,
+        series: domain.Series,
+        rules: dict[str, value_domain.ColumnRule] | None = None,
+    ):
         titles = _slug("-".join(series.titles))
         self.name = f"table-{number:02d}" + (f"-{titles}" if titles else "")
         self.path = folder / f"{self.name}.csv"
-        reserved = tuple(name for name, _, _ in ORIGIN)
-        self.columns = domain.column_names(series.titles, series.tables[0].cols, reserved)
+        self.reserved = tuple(name for name, _, _ in ORIGIN)
+        self.columns = domain.column_names(series.titles, series.tables[0].cols, self.reserved)
+        self.active_rules = (
+            {col: rules[col] for col in self.columns if col in rules} if rules else {}
+        )
+        self.continuation_ids = {s.block_id for s in series.continuations}
+        self.export_columns: list[str] = []
+        for col in self.columns:
+            self.export_columns.append(col)
+            if col in self.active_rules:
+                self.export_columns.append(f"{col}_value")
+                self.export_columns.append(f"{col}_rule")
         self.rows = self.tables = self.verified = 0
+        self._buffered: list[tuple[dict[str, Any], value_domain.RowInput]] = []
+        self._evaluated: list[dict[str, value_domain.EvaluatedCell]] = []
+        self._finalized = False
         with self.path.open("w", encoding="utf-8", newline="") as out:
-            csv.writer(out).writerow([*reserved, *self.columns])
+            csv.writer(out).writerow([*self.reserved, *self.export_columns])
 
     def add(self, row: dict, shape: domain.Shape, grid: dict) -> None:
         verified = bool(row["confirmed"])
         self.tables += 1
         self.verified += verified
         width = len(self.columns)
+        if not self.active_rules:
+            with self.path.open("a", encoding="utf-8", newline="") as out:
+                writer = csv.writer(out)
+                for number, cells in domain.data_rows(shape, grid):
+                    cells = (cells + [""] * width)[:width]
+                    writer.writerow(
+                        [row["page_id"], row["block_id"], number, str(verified).lower(), *cells]
+                    )
+                    self.rows += 1
+            return
+        block_id = int(row["block_id"])
+        page_id = int(row["page_id"])
+        is_cont = block_id in self.continuation_ids
+        for number, cells, coords, raw_cells in domain.data_rows_with_coords(shape, grid):
+            padded_cells = (cells + [""] * width)[:width]
+            padded_coords = (coords + [(number - 1, idx) for idx in range(width)])[:width]
+            padded_raw = (raw_cells + [""] * width)[:width]
+            meta = {
+                "page_id": page_id,
+                "block_id": block_id,
+                "table_row": number,
+                "verified": verified,
+                "cells": padded_cells,
+            }
+            self._buffered.append(
+                (
+                    meta,
+                    value_domain.RowInput(
+                        block_id=block_id,
+                        page_id=page_id,
+                        table_row=number,
+                        issue_date=row.get("issue_date"),
+                        is_continuation=is_cont,
+                        cells=tuple(padded_cells),
+                        coords=tuple(padded_coords),
+                        raw_cells=tuple(padded_raw),
+                    ),
+                )
+            )
+            self.rows += 1
+
+    def finalize(self, manual_values: dict[tuple[int, int, int], dict[str, Any]]) -> None:
+        if self._finalized or not self.active_rules:
+            return
+        self._evaluated = value_domain.evaluate_rows(
+            self.columns,
+            self.active_rules,
+            [item[1] for item in self._buffered],
+            manual_values,
+        )
         with self.path.open("a", encoding="utf-8", newline="") as out:
             writer = csv.writer(out)
-            for number, cells in domain.data_rows(shape, grid):
-                cells = (cells + [""] * width)[:width]
-                writer.writerow(
-                    [row["page_id"], row["block_id"], number, str(verified).lower(), *cells]
-                )
-                self.rows += 1
+            for (meta, _), eval_row in zip(self._buffered, self._evaluated):
+                record: list[Any] = [
+                    meta["page_id"],
+                    meta["block_id"],
+                    meta["table_row"],
+                    str(meta["verified"]).lower(),
+                ]
+                for idx, col in enumerate(self.columns):
+                    record.append(meta["cells"][idx])
+                    if col in self.active_rules:
+                        cell = eval_row[col]
+                        record.append(value_domain.format_value(cell.value))
+                        record.append(cell.rule)
+                writer.writerow(record)
+        self._finalized = True
 
     def write_parquet(self) -> Path:
         import pyarrow as pa
@@ -146,14 +244,57 @@ class _Table:
         import pyarrow.parquet as pq
 
         kinds = {"integer": pa.int64(), "boolean": pa.bool_()}
-        types = {name: kinds[kind] for name, kind, _ in ORIGIN} | {
-            name: pa.string() for name in self.columns
-        }
         path = self.path.with_suffix(".parquet")
-        reader = pacsv.open_csv(self.path, convert_options=pacsv.ConvertOptions(column_types=types))
-        with reader, pq.ParquetWriter(path, reader.schema) as out:
-            for batch in reader:
-                out.write_batch(batch)
+        if not self.active_rules:
+            types = {name: kinds[kind] for name, kind, _ in ORIGIN} | {
+                name: pa.string() for name in self.columns
+            }
+            reader = pacsv.open_csv(
+                self.path, convert_options=pacsv.ConvertOptions(column_types=types)
+            )
+            with reader, pq.ParquetWriter(path, reader.schema) as out:
+                for batch in reader:
+                    out.write_batch(batch)
+            return path
+
+        schema_fields: list[tuple[str, pa.DataType]] = [
+            (name, kinds[kind]) for name, kind, _ in ORIGIN
+        ]
+        for col in self.columns:
+            schema_fields.append((col, pa.string()))
+            rule = self.active_rules.get(col)
+            if rule is not None:
+                val_type = pa.float64() if rule.type in _NUMERIC_RULE_TYPES else pa.string()
+                schema_fields.append((f"{col}_value", val_type))
+                schema_fields.append((f"{col}_rule", pa.string()))
+        schema = pa.schema(schema_fields)
+        data: dict[str, list[Any]] = {name: [] for name, _ in schema_fields}
+        for (meta, _), eval_row in zip(self._buffered, self._evaluated):
+            data["page_id"].append(meta["page_id"])
+            data["table_id"].append(meta["block_id"])
+            data["table_row"].append(meta["table_row"])
+            data["verified"].append(meta["verified"])
+            for idx, col in enumerate(self.columns):
+                data[col].append(meta["cells"][idx])
+                rule = self.active_rules.get(col)
+                if rule is not None:
+                    cell = eval_row[col]
+                    is_num = rule.type in _NUMERIC_RULE_TYPES
+                    if cell.value is None:
+                        data[f"{col}_value"].append(None)
+                    elif isinstance(cell.value, Fraction):
+                        data[f"{col}_value"].append(
+                            float(cell.value)
+                            if is_num
+                            else value_domain.fraction_to_decimal_str(cell.value)
+                        )
+                    elif is_num:
+                        data[f"{col}_value"].append(None)
+                    else:
+                        data[f"{col}_value"].append(str(cell.value))
+                    data[f"{col}_rule"].append(cell.rule)
+        arrays = [pa.array(data[name], type=dtype) for name, dtype in schema_fields]
+        pq.write_table(pa.Table.from_arrays(arrays, schema=schema), path)
         return path
 
 
@@ -193,6 +334,32 @@ def _write_pages(path: Path, project_id: int, page_ids: set[int]) -> list[dict[s
                 ]
             )
     return list(volumes.values())
+
+
+def _write_audit_csv(path: Path, audit_entries: list[tuple[int, list[dict[str, Any]]]]) -> None:
+    """Write frozen sample evidence of all matched closed quality audits."""
+    with path.open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out)
+        writer.writerow([name for name, _, _ in AUDIT_COLUMNS])
+        for audit_id, cells in audit_entries:
+            for cell in cells:
+                writer.writerow(
+                    [
+                        audit_id,
+                        cell["stratum"],
+                        cell["block_id"],
+                        cell["page_id"],
+                        cell["r"],
+                        cell["c"],
+                        cell["column_name"],
+                        cell.get("issue_date") or "",
+                        cell["text_at_draw"],
+                        "" if cell.get("reading") is None else cell["reading"],
+                        "true" if cell.get("illegible") else "false",
+                        cell.get("verdict") or "",
+                        cell.get("read_at") or "",
+                    ]
+                )
 
 
 def _sha256(path: Path) -> str:
@@ -255,6 +422,65 @@ def _citation(meta: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _readme_one_audit(entry: dict[str, Any], deposit_verified_only: bool) -> list[str]:
+    lines: list[str] = []
+    table_ref = entry.get("table") or entry.get("series_key") or "unknown table"
+    prefix = f"`{table_ref}` (series `{entry['series_key']}`, audit #{entry['audit_id']})"
+    if entry.get("performed") and entry.get("headline"):
+        line = f"- Audited {prefix}: {entry['headline']}"
+        if entry.get("illegible_count"):
+            share = float(entry.get("illegible_share") or 0.0) * 100.0
+            line += f" ({entry['illegible_count']} illegible, {share:.1f} % of sample)."
+        lines.append(line)
+        if entry.get("stale"):
+            n = int(entry.get("changed_since_audit") or 0)
+            lines.append(
+                f"- Warning: audit #{entry['audit_id']} is older than the data ({n} sampled "
+                "cell(s) changed since the audit was drawn)."
+            )
+    else:
+        reason = entry.get("reason") or NO_AUDIT
+        lines.append(
+            f"- Audit #{entry['audit_id']} for {prefix} closed with no readable cells ({reason})."
+        )
+    audit_verified_only = bool((entry.get("scope") or {}).get("verified_only", False))
+    if audit_verified_only != deposit_verified_only:
+        if audit_verified_only:
+            lines.append(
+                f"- Warning: scope mismatch — audit #{entry['audit_id']} sampled verified tables "
+                "only, while this deposit includes unverified tables."
+            )
+        else:
+            lines.append(
+                f"- Warning: scope mismatch — audit #{entry['audit_id']} sampled all tables "
+                "(including unverified), while this deposit contains verified tables only."
+            )
+    return lines
+
+
+def _readme_audit_lines(audit_meta: dict[str, Any]) -> list[str]:
+    entries = audit_meta.get("series_audits") or []
+    if not audit_meta.get("audit_id") and not entries:
+        return [f"- {NO_AUDIT}"]
+    deposit_verified_only = bool(
+        (audit_meta.get("deposit_scope") or {}).get("verified_only", False)
+    )
+    lines: list[str] = []
+    if entries:
+        for entry in entries:
+            lines.extend(_readme_one_audit(entry, deposit_verified_only))
+    else:
+        lines.extend(_readme_one_audit(audit_meta, deposit_verified_only))
+    unaudited = audit_meta.get("unaudited_tables") or []
+    if unaudited:
+        names = ", ".join(f"`{name}`" for name in unaudited)
+        lines.append(f"- Not audited in this package: {names}.")
+    lines.append("- Full sample evidence is included in `audit.csv`.")
+    if note := audit_meta.get("unrecognized_rows_note"):
+        lines.append(f"- {note}")
+    return lines
+
+
 def _readme(
     meta: dict, tables: list[_Table], made: dict, volumes: list[dict], columns: dict
 ) -> str:
@@ -284,8 +510,18 @@ def _readme(
         "`pages.csv` lists the source pages; `page_id` joins it to the tables. `datapackage.json` describes every "
         "column (Frictionless Data Package). `SHA256SUMS` holds the checksums.",
         "",
-        "Cells are given as transcribed: numbers, fractions, ditto marks and abbreviations are not interpreted, "
-        "so every column of the source is text.",
+        *(
+            [
+                "Source columns are given as transcribed (text). When value rules are configured for a column, "
+                "derived `<column>_value` and `<column>_rule` columns follow it, and the rules are declared in "
+                "`datapackage.json` (`unread` marks cells no rule understood).",
+            ]
+            if any(t.active_rules for t in tables)
+            else [
+                "Cells are given as transcribed: numbers, fractions, ditto marks and abbreviations are not interpreted, "
+                "so every column of the source is text.",
+            ]
+        ),
         "",
         "## Quality",
         "",
@@ -295,7 +531,7 @@ def _readme(
         + (f"; {sums['misprints']} more are misprints of the source." if sums["misprints"] else ".")
         if sums["checked"]
         else "- The tables have no printed sums to check.",
-        f"- {NO_AUDIT}",
+        *_readme_audit_lines(made["error_rate_audit"]),
         "",
         "## How it was made",
         "",
@@ -348,7 +584,11 @@ def build(
 
     base = work / (_slug(meta["title"]) or f"project-{project_id}")
     (base / "tables").mkdir(parents=True)
-    tables = [_Table(base / "tables", n, series) for n, series in enumerate(chosen, 1)]
+    project_rules = value_layer.load_project_rules(project_id)
+    tables = [
+        _Table(base / "tables", n, series, rules=project_rules)
+        for n, series in enumerate(chosen, 1)
+    ]
     target = {
         shape.block_id: (table, shape)
         for table, series in zip(tables, chosen)
@@ -369,9 +609,90 @@ def build(
         outcome = check_grid(grid)
         for key in ("passed", "failed", "misprints"):
             sums[key] += outcome[key]
+    if any(t.active_rules for t in tables):
+        ruled_block_ids = [
+            block_id for block_id, (table, _) in target.items() if table.active_rules
+        ]
+        manual_values = cellvaluestore.get_for_blocks(ruled_block_ids)
+        for table in tables:
+            if table.active_rules:
+                table.finalize(manual_values)
     volumes = _write_pages(base / "pages.csv", project_id, pages)
 
     described = {name: meta["columns"].get(name) or {} for t in tables for name in t.columns}
+    table_files_by_series = {
+        series.id: f"tables/{table.name}.csv" for series, table in zip(chosen, tables)
+    }
+    audit_infos = quality_audit.deposit_summaries(project_id, [s.id for s in chosen])
+    error_rate_audit: dict[str, Any]
+    if not audit_infos:
+        error_rate_audit = {"performed": False, "reason": NO_AUDIT}
+    else:
+        deposit_scope = {
+            "verified_only": bool(verified_only),
+            "continuations": bool(continuations),
+        }
+        series_audits: list[dict[str, Any]] = []
+        matched_series_ids: set[str] = set()
+        for info in audit_infos:
+            audit_row = info["audit"]
+            report = info["report"]
+            changed_since_audit = int(info["changed_since_audit"])
+            series_key = str(audit_row["series_key"])
+            matched_series_ids.add(series_key)
+            scope = dict(audit_row.get("scope") or {})
+            audit_verified_only = bool(scope.get("verified_only", False))
+            entry: dict[str, Any] = {
+                "performed": bool(report["performed"]),
+                "audit_id": int(audit_row["id"]),
+                "series_key": series_key,
+                "table": table_files_by_series.get(series_key),
+                "scope": scope,
+                "scope_mismatch": audit_verified_only != bool(verified_only),
+                "seed": int(audit_row["seed"]),
+                "size": int(audit_row["size"]),
+                "population": int(audit_row["population"]),
+                "closed_at": audit_row["closed_at"],
+                "error_rate": report["rate"],
+                "ci_95": report["ci_95"],
+                "digits_error_rate": report["digits_error_rate"],
+                "digits_ci_95": report["digits_ci_95"],
+                "checked_nonempty": report["checked_nonempty"],
+                "wrong_nonempty": report["wrong_nonempty"],
+                "illegible_count": report["illegible_count"],
+                "illegible_share": report["illegible_share"],
+                "ambiguous_count": report["ambiguous_count"],
+                "empty_checked": report["empty_checked"],
+                "empty_missed": report["empty_missed"],
+                "empty_missed_rate": report["empty_missed_rate"],
+                "changed_since_audit": changed_since_audit,
+                "stale": changed_since_audit > 0,
+                "by_column": report["by_column"],
+                "by_period": report["by_period"],
+                "headline": report["headline"],
+                "unrecognized_rows_note": report["unrecognized_rows_note"],
+            }
+            if not report["performed"]:
+                entry["reason"] = report["reason"]
+            series_audits.append(entry)
+
+        primary = max(
+            series_audits,
+            key=lambda e: (str(e["closed_at"] or ""), int(e["audit_id"])),
+        )
+        audited_tables = [table_files_by_series[s.id] for s in chosen if s.id in matched_series_ids]
+        unaudited_tables = [
+            table_files_by_series[s.id] for s in chosen if s.id not in matched_series_ids
+        ]
+        error_rate_audit = {
+            **primary,
+            "deposit_scope": deposit_scope,
+            "scope_mismatch": any(bool(e["scope_mismatch"]) for e in series_audits),
+            "audited_tables": audited_tables,
+            "unaudited_tables": unaudited_tables,
+            "series_audits": series_audits,
+        }
+
     made = {
         "software": f"Tabularium {config.VERSION}",
         "tables": sum(t.tables for t in tables),
@@ -383,7 +704,7 @@ def build(
             "failed": sums["failed"],
             "misprints": sums["misprints"],
         },
-        "error_rate_audit": {"performed": False, "reason": NO_AUDIT},
+        "error_rate_audit": error_rate_audit,
     }
     resources = [
         _resource(
@@ -395,6 +716,21 @@ def build(
             {"primaryKey": "page_id"},
         )
     ]
+    if audit_infos:
+        audit_csv = base / "audit.csv"
+        _write_audit_csv(
+            audit_csv, [(int(info["audit"]["id"]), info["cells"]) for info in audit_infos]
+        )
+        resources.append(
+            _resource(
+                audit_csv,
+                base,
+                "audit",
+                "Quality audit sample",
+                _fields(AUDIT_COLUMNS),
+                {},
+            )
+        )
     link = {
         "foreignKeys": [
             {"fields": "page_id", "reference": {"resource": "pages", "fields": "page_id"}}
@@ -402,17 +738,42 @@ def build(
     }
     for table in tables:
         table.write_parquet()
-        fields = _fields(ORIGIN)
+        fields: list[dict[str, Any]] = list(_fields(ORIGIN))
         for name in table.columns:
             text, unit = (described[name].get(key, "") for key in ("description", "unit"))
-            fields.append(
-                {
-                    "name": name,
-                    "type": "string",
-                    **({"description": text} if text else {}),
-                    **({"unit": unit} if unit else {}),
-                }
-            )
+            rule = table.active_rules.get(name)
+            field_entry: dict[str, Any] = {
+                "name": name,
+                "type": "string",
+                **({"description": text} if text else {}),
+                **({"unit": unit} if unit else {}),
+            }
+            if rule is not None:
+                field_entry["valueRule"] = value_domain.rule_to_dict(rule)
+            fields.append(field_entry)
+            if rule is not None:
+                val_kind = (
+                    "number"
+                    if rule.type in _NUMERIC_RULE_TYPES
+                    else ("date" if rule.type == "date" else "string")
+                )
+                derived_unit = rule.unit or ("gbp" if rule.type == "money" else unit)
+                fields.append(
+                    {
+                        "name": f"{name}_value",
+                        "type": val_kind,
+                        "description": f"Derived value for {name} (rule type: {rule.type})",
+                        **({"unit": derived_unit} if derived_unit else {}),
+                        "valueRule": value_domain.rule_to_dict(rule),
+                    }
+                )
+                fields.append(
+                    {
+                        "name": f"{name}_rule",
+                        "type": "string",
+                        "description": f"Rule that produced {name}_value (unread means no rule understood the cell)",
+                    }
+                )
         resources.append(
             _resource(table.path, base, table.name, ", ".join(table.columns), fields, link)
         )

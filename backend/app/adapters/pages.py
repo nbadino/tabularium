@@ -211,6 +211,28 @@ def table_grids_by_block_ids(block_ids: list[int]) -> dict[int, str]:
     return out
 
 
+def active_table_grids_by_block_ids(block_ids: list[int]) -> dict[int, str]:
+    """Fetch `{block_id: grid_json}` only for blocks on non-deleted pages."""
+    if not block_ids:
+        return {}
+    out: dict[int, str] = {}
+    with connect() as conn:
+        for i in range(0, len(block_ids), _SQLITE_BIND_CHUNK):
+            chunk = block_ids[i : i + _SQLITE_BIND_CHUNK]
+            marks = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                "SELECT t.block_id, t.grid_json "
+                "FROM tables t "
+                "JOIN blocks b ON b.id = t.block_id "
+                "JOIN pages p ON p.id = b.page_id "
+                f"WHERE t.block_id IN ({marks}) AND p.deleted_at IS NULL",
+                tuple(chunk),
+            ).fetchall()
+            for row in rows:
+                out[int(row["block_id"])] = row["grid_json"]
+    return out
+
+
 def backfill_grid_hashes(pairs: list[tuple[str, int]]) -> None:
     """Backfill `grid_hash` for rows whose stored hash is NULL or empty."""
     if not pairs:

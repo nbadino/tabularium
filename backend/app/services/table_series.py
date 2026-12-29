@@ -12,12 +12,15 @@ import csv
 import json
 import re
 from collections.abc import Iterator
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
 from ..adapters import pages as pagestore
 from ..domain import table_series as domain
+from ..domain import values as value_domain
 from ..errors import AppError
+from . import value_layer
 from .table_checks import number
 
 FORMATS = {
@@ -33,6 +36,7 @@ _GRID_CHUNK = 500
 _PARQUET_BATCH = 20_000
 # Characters XML 1.0 cannot hold, which would make the workbook unreadable.
 _NOT_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+_NUMERIC_RULE_TYPES = frozenset({"number", "money", "quantity"})
 
 
 def read_grid(raw: str | None) -> dict:
@@ -85,6 +89,40 @@ def _selected_tables(
     return [(table, taken[block_id]) for block_id, table in tables.items() if block_id in taken]
 
 
+def _build_preview(
+    project_id: int,
+    columns: list[str],
+    selected: list[tuple[dict[str, Any], domain.Shape]],
+    cont_ids: set[int],
+) -> dict[str, Any]:
+    active_rules = value_layer.rules_for_columns(project_id, columns)
+    if not active_rules:
+        return {"columns": columns, "rows": _preview_rows(selected)}
+    rows, evaluated = value_layer.evaluate_series_rows(
+        columns, active_rules, selected, continuation_ids=cont_ids, row_limit=PREVIEW_ROWS
+    )
+    out_rows: list[dict[str, Any]] = []
+    for row, eval_row in zip(rows, evaluated):
+        values_list = [
+            value_domain.format_value(eval_row[col].value) if col in eval_row else ""
+            for col in columns
+        ]
+        rules_list = [eval_row[col].rule if col in eval_row else "" for col in columns]
+        out_rows.append(
+            {
+                **{k: v for k, v in row.items() if k not in ("coords", "raw_cells")},
+                "values": values_list,
+                "rules": rules_list,
+            }
+        )
+    return {
+        "columns": columns,
+        "rows": out_rows,
+        "value_columns": [col for col in columns if col in active_rules],
+        "value_rules": {col: value_domain.rule_to_dict(rule) for col, rule in active_rules.items()},
+    }
+
+
 def list_series(
     project_id: int,
     *,
@@ -114,18 +152,33 @@ def list_series(
     if include_preview and found:
         first = found[0]
         selected = _selected_tables(first, tables, continuations)
-        out["preview"] = {"columns": _columns(first), "rows": _preview_rows(selected)}
+        cont_ids = {s.block_id for s in first.continuations}
+        out["preview"] = _build_preview(project_id, _columns(first), selected, cont_ids)
     return out
+
+
+def select_series(
+    project_id: int,
+    series_id: str,
+    *,
+    continuations: bool,
+    verified_only: bool,
+) -> tuple[list[str], list[tuple[dict[str, Any], domain.Shape]], set[int]]:
+    found, tables = read(project_id, verified_only)
+    series = next((s for s in found if s.id == series_id), None)
+    if series is None:
+        raise AppError(404, "table_series_gone")
+    cont_ids = {s.block_id for s in series.continuations}
+    return _columns(series), _selected_tables(series, tables, continuations), cont_ids
 
 
 def _select(
     project_id: int, series_id: str, continuations: bool, verified_only: bool
 ) -> tuple[list[str], list[tuple[dict[str, Any], domain.Shape]]]:
-    found, tables = read(project_id, verified_only)
-    series = next((s for s in found if s.id == series_id), None)
-    if series is None:
-        raise AppError(404, "table_series_gone")
-    return _columns(series), _selected_tables(series, tables, continuations)
+    columns, selected, _ = select_series(
+        project_id, series_id, continuations=continuations, verified_only=verified_only
+    )
+    return columns, selected
 
 
 def _rows(
@@ -183,8 +236,51 @@ def preview(
     continuations: bool,
     verified_only: bool,
 ) -> dict[str, Any]:
-    columns, selected = _select(project_id, series_id, continuations, verified_only)
-    return {"columns": columns, "rows": _preview_rows(selected)}
+    columns, selected, cont_ids = select_series(
+        project_id, series_id, continuations=continuations, verified_only=verified_only
+    )
+    return _build_preview(project_id, columns, selected, cont_ids)
+
+
+def _export_columns(
+    columns: list[str],
+    active_rules: dict[str, value_domain.ColumnRule],
+    *,
+    include_rules: bool,
+) -> tuple[list[str], dict[str, str]]:
+    """Return ``(header_names, numeric_value_col_map)`` expanding ruled columns inline."""
+    names = [*ORIGIN]
+    col_kinds: dict[str, str] = {}
+    for col in columns:
+        names.append(col)
+        col_kinds[col] = "string"
+        rule = active_rules.get(col)
+        if rule is not None:
+            val_name = f"{col}_value"
+            names.append(val_name)
+            col_kinds[val_name] = "float64" if rule.type in _NUMERIC_RULE_TYPES else "string"
+            if include_rules:
+                rule_name = f"{col}_rule"
+                names.append(rule_name)
+                col_kinds[rule_name] = "string"
+    return names, col_kinds
+
+
+def _format_cell_for_export(
+    value: Fraction | str | None,
+    *,
+    fmt: str,
+    is_numeric_col: bool,
+) -> Any:
+    if value is None:
+        return None if fmt in ("parquet", "xlsx") else ""
+    if isinstance(value, Fraction):
+        if fmt in ("parquet", "xlsx"):
+            return float(value)
+        return value_domain.fraction_to_decimal_str(value)
+    if fmt == "parquet" and is_numeric_col:
+        return None
+    return value
 
 
 def export(
@@ -196,35 +292,72 @@ def export(
     continuations: bool,
     verified_only: bool,
     base_url: str,
+    include_rules: bool = True,
 ) -> None:
     """Write the assembled table to `path`."""
-    columns, selected = _select(project_id, series_id, continuations, verified_only)
+    columns, selected, cont_ids = select_series(
+        project_id, series_id, continuations=continuations, verified_only=verified_only
+    )
     total = sum(shape.data_rows for _, shape in selected)
     if fmt == "xlsx" and total + 1 > EXCEL_MAX_ROWS:
         raise AppError(
             409, "table_series_too_long", params={"rows": total, "max": EXCEL_MAX_ROWS - 1}
         )
 
-    def records() -> Iterator[list[Any]]:
-        for row in _rows(selected):
-            page = row["pdf_page"] + 1 if row["pdf_page"] is not None else None
-            link = (
-                f"{base_url.rstrip('/')}/progetti/{project_id}/studio"
-                f"?page={row['page_id']}&block={row['block_id']}"
-            )
-            yield [
-                row["rel_path"],
-                str(page) if page is not None else row["page_no"],
-                row["issue_date"],
-                row["block_id"],
-                row["table_row"],
-                row["verified"],
-                link,
-                *row["cells"],
-            ]
+    active_rules = value_layer.rules_for_columns(project_id, columns)
 
-    writers = {"xlsx": _write_xlsx, "parquet": _write_parquet, "csv": _write_csv}
-    writers[fmt](path, [*ORIGIN, *columns], records())
+    def _origin(row: dict[str, Any]) -> list[Any]:
+        page = row["pdf_page"] + 1 if row["pdf_page"] is not None else None
+        link = (
+            f"{base_url.rstrip('/')}/progetti/{project_id}/studio"
+            f"?page={row['page_id']}&block={row['block_id']}"
+        )
+        return [
+            row["rel_path"],
+            str(page) if page is not None else row["page_no"],
+            row["issue_date"],
+            row["block_id"],
+            row["table_row"],
+            row["verified"],
+            link,
+        ]
+
+    if not active_rules:
+
+        def records() -> Iterator[list[Any]]:
+            for row in _rows(selected):
+                yield [*_origin(row), *row["cells"]]
+
+        writers = {"xlsx": _write_xlsx, "parquet": _write_parquet, "csv": _write_csv}
+        writers[fmt](path, [*ORIGIN, *columns], records())
+        return
+
+    emit_rules = True if fmt != "xlsx" else include_rules
+    names, col_kinds = _export_columns(columns, active_rules, include_rules=emit_rules)
+    rows, evaluated = value_layer.evaluate_series_rows(
+        columns, active_rules, selected, continuation_ids=cont_ids
+    )
+
+    def derived_records() -> Iterator[list[Any]]:
+        for row, eval_row in zip(rows, evaluated):
+            out = _origin(row)
+            for idx, col in enumerate(columns):
+                out.append(row["cells"][idx])
+                rule = active_rules.get(col)
+                if rule is not None:
+                    cell = eval_row[col]
+                    is_num = rule.type in _NUMERIC_RULE_TYPES
+                    out.append(_format_cell_for_export(cell.value, fmt=fmt, is_numeric_col=is_num))
+                    if emit_rules:
+                        out.append(cell.rule)
+            yield out
+
+    if fmt == "csv":
+        _write_csv(path, names, derived_records())
+    elif fmt == "xlsx":
+        _write_xlsx(path, names, derived_records())
+    else:
+        _write_parquet(path, names, derived_records(), col_kinds=col_kinds)
 
 
 def _write_csv(path: Path, names: list[str], records: Iterator[list[Any]]) -> None:
@@ -269,11 +402,25 @@ def _write_xlsx(path: Path, names: list[str], records: Iterator[list[Any]]) -> N
     book.save(path)
 
 
-def _write_parquet(path: Path, names: list[str], records: Iterator[list[Any]]) -> None:
+def _write_parquet(
+    path: Path,
+    names: list[str],
+    records: Iterator[list[Any]],
+    *,
+    col_kinds: dict[str, str] | None = None,
+) -> None:
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    types = {"table_id": pa.int64(), "table_row": pa.int64(), "verified": pa.bool_()}
+    types: dict[str, pa.DataType] = {
+        "table_id": pa.int64(),
+        "table_row": pa.int64(),
+        "verified": pa.bool_(),
+    }
+    if col_kinds:
+        for name, kind in col_kinds.items():
+            if name not in types:
+                types[name] = pa.float64() if kind == "float64" else pa.string()
     schema = pa.schema([(name, types.get(name, pa.string())) for name in names])
 
     def write(batch: list[list[Any]]) -> None:
