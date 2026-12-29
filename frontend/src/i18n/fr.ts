@@ -5067,6 +5067,12 @@ export const fr: Dict = {
     save: 'Enregistrer le clavier',
     saving: 'Enregistrement…',
     cancel: 'Annuler',
+    unsavedChanges: 'Modifications non enregistrées',
+    discardConfirmTitle: 'Abandonner les modifications du clavier ?',
+    discardConfirmMessage:
+      'Vous avez des modifications non enregistrées dans le clavier virtuel du projet. Fermer maintenant les supprimera.',
+    discardConfirmAccept: 'Abandonner',
+    discardConfirmCancel: 'Continuer l’édition',
     readOnlyHint:
       'Accès en lecture seule : vous pouvez utiliser et exporter ce clavier, mais seuls les éditeurs et propriétaires peuvent le modifier.',
     keyCount: '{count} / {max} touches',
@@ -5076,6 +5082,10 @@ export const fr: Dict = {
     newGroupPlaceholder: 'Nom du nouveau groupe…',
     addGroup: 'Ajouter un groupe',
     renameGroupAria: 'Nom du groupe',
+    directionAria: 'Direction du groupe',
+    directionLtr: 'LTR',
+    directionRtl: 'RTL',
+    rtlBadge: 'RTL',
     moveGroupUp: 'Monter le groupe',
     moveGroupDown: 'Descendre le groupe',
     deleteGroup: 'Supprimer le groupe',

@@ -4900,6 +4900,12 @@ export const en: Dict = {
     save: 'Save keyboard',
     saving: 'Saving…',
     cancel: 'Cancel',
+    unsavedChanges: 'Unsaved changes',
+    discardConfirmTitle: 'Discard keyboard changes?',
+    discardConfirmMessage:
+      'You have unsaved changes to the project virtual keyboard. Closing now will discard them.',
+    discardConfirmAccept: 'Discard changes',
+    discardConfirmCancel: 'Keep editing',
     readOnlyHint:
       'Read-only access: you can use and export this keyboard, but only editors and owners can modify it.',
     keyCount: '{count} / {max} keys',
@@ -4909,6 +4915,10 @@ export const en: Dict = {
     newGroupPlaceholder: 'New group name…',
     addGroup: 'Add group',
     renameGroupAria: 'Group name',
+    directionAria: 'Group direction',
+    directionLtr: 'LTR',
+    directionRtl: 'RTL',
+    rtlBadge: 'RTL',
     moveGroupUp: 'Move group up',
     moveGroupDown: 'Move group down',
     deleteGroup: 'Delete group',

@@ -1219,9 +1219,22 @@ class VirtualKeyboardKey(BaseModel):
 class VirtualKeyboardGroup(BaseModel):
     id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    dir: Literal["ltr", "rtl"] | None = None
     keys: list[VirtualKeyboardKey] = Field(
         default_factory=list, max_length=VIRTUAL_KEYBOARD_MAX_KEYS
     )
+
+    @field_validator("dir", mode="before")
+    @classmethod
+    def _normalize_dir(cls, v: object) -> object:
+        if v is None:
+            return None
+        if isinstance(v, str):
+            cleaned = v.strip().lower()
+            if not cleaned:
+                return None
+            return cleaned
+        return v
 
 
 class VirtualKeyboardIn(BaseModel):

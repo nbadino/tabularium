@@ -5010,6 +5010,12 @@ export const it = {
     save: 'Salva tastiera',
     saving: 'Salvataggio…',
     cancel: 'Annulla',
+    unsavedChanges: 'Modifiche non salvate',
+    discardConfirmTitle: 'Scartare le modifiche alla tastiera?',
+    discardConfirmMessage:
+      'Hai modifiche non salvate alla tastiera virtuale del progetto. Chiudendo ora verranno perse.',
+    discardConfirmAccept: 'Scarta modifiche',
+    discardConfirmCancel: 'Continua a modificare',
     readOnlyHint:
       'Accesso in sola lettura: puoi usare ed esportare questa tastiera, ma solo editor e proprietari possono modificarla.',
     keyCount: '{count} / {max} tasti',
@@ -5019,6 +5025,10 @@ export const it = {
     newGroupPlaceholder: 'Nome del nuovo gruppo…',
     addGroup: 'Aggiungi gruppo',
     renameGroupAria: 'Nome del gruppo',
+    directionAria: 'Direzione del gruppo',
+    directionLtr: 'LTR',
+    directionRtl: 'RTL',
+    rtlBadge: 'RTL',
     moveGroupUp: 'Sposta gruppo su',
     moveGroupDown: 'Sposta gruppo giù',
     deleteGroup: 'Elimina gruppo',
