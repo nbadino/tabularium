@@ -23,7 +23,7 @@ export interface VirtualKeyboardStripProps {
 interface StripTab {
   id: string
   label: string
-  dir?: 'rtl'
+  dir?: 'ltr' | 'rtl'
   keys: VirtualKeyboardKey[]
 }
 
@@ -43,6 +43,7 @@ export default function VirtualKeyboardStrip({
         group.id === 'project_set' && group.name === 'Project set'
           ? t('virtualKeyboard.defaultGroupName')
           : group.name,
+      dir: group.dir ?? undefined,
       keys: group.keys,
     }))
     const presetTabs: StripTab[] = BUILTIN_KEYBOARD_PRESETS.map((preset) => ({
