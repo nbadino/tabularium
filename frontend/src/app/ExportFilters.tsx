@@ -283,12 +283,12 @@ export function ExportPagePicker({
               id={pickerListId}
               className="rounded-[var(--radius-md)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)]"
             >
-              <div className="flex items-center justify-end gap-3 border-b border-[color:var(--color-rule)] px-2.5 py-1.5 text-2xs">
+              <div className="flex items-center justify-end gap-2 border-b border-[color:var(--color-rule)] px-2 py-0.5">
                 <button
                   type="button"
                   disabled={disabled}
                   onClick={onSelectAll}
-                  className="font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
+                  className="btn-link-sm text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
                 >
                   {t('project.export.selectAll')}
                 </button>
@@ -296,7 +296,7 @@ export function ExportPagePicker({
                   type="button"
                   disabled={disabled}
                   onClick={onClear}
-                  className="font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
+                  className="btn-link-sm text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
                 >
                   {t('project.export.clearSelection')}
                 </button>
@@ -404,7 +404,7 @@ export function ExportContentFilters({
             <div
               role="group"
               aria-labelledby={inlineTagsId}
-              className="inline-flex rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] p-0.5"
+              className="segmented"
             >
               {(
                 [
@@ -419,11 +419,7 @@ export function ExportContentFilters({
                   disabled={disabled}
                   aria-pressed={tagMode === value}
                   onClick={() => onTagModeChange(value)}
-                  className={`rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                    tagMode === value
-                      ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[color:var(--color-ink)] shadow-xs'
-                      : 'text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
-                  }`}
+                  className="segmented-btn"
                 >
                   {t(key)}
                 </button>

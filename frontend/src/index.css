@@ -616,6 +616,37 @@
     font-size: 12px;
   }
 
+  /* Compact numeric and inline fields meeting WCAG 2.2 SC 2.5.8 (W3C C42) 24px minimum target. */
+  .fld-compact {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 2px 6px;
+    border: 1px solid var(--color-rule-field);
+    border-radius: var(--radius-sm);
+    background: var(--color-sheet);
+    color: var(--color-ink);
+    font-size: 11px;
+    line-height: 1.2;
+    transition: border-color 120ms ease;
+  }
+  .fld-compact:hover:not(:disabled) {
+    border-color: var(--color-ink-3);
+  }
+  .fld-compact:focus {
+    border-color: var(--color-sig);
+    outline: none;
+  }
+  .fld-compact:focus-visible {
+    outline: 2px solid var(--color-sig);
+    outline-offset: -1px;
+    box-shadow: none;
+  }
+  .fld-compact:disabled {
+    background: var(--color-fill);
+    color: var(--color-ink-3);
+    cursor: not-allowed;
+  }
+
   /* Primary action: solid signal plate. */
   .btn {
     display: inline-flex;
@@ -734,6 +765,134 @@
   }
   .btn-icon-sm:disabled {
     cursor: not-allowed;
+  }
+
+  /* Compact text-action button meeting WCAG 2.2 SC 2.5.8 (W3C C42) 24x24px minimum target size. */
+  .btn-link-sm {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: color 120ms ease;
+  }
+  .btn-link-sm:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .btn-link-sm:disabled {
+    cursor: default;
+    opacity: 0.4;
+    text-decoration: none;
+  }
+
+  /* Compact segmented control group and buttons (WCAG 2.2 SC 2.5.8 / C42, >= 24x24px per option). */
+  .segmented {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--color-rule-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-fill);
+  }
+  .segmented-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 2px 8px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--color-ink-2);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
+  }
+  .segmented-btn:hover:not(:disabled) {
+    background: var(--color-fill-2);
+    color: var(--color-ink);
+  }
+  .segmented-btn[aria-pressed="true"] {
+    border-color: var(--color-rule-strong);
+    background: var(--color-sheet);
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+  .segmented-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* 24px-tall interactive range slider (WCAG 2.2 SC 2.5.8 / C42) with a 4px painted track
+     across Chromium and Firefox. */
+  .range-target,
+  input[type="range"] {
+    display: block;
+    width: 100%;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    margin: 0;
+    padding: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    cursor: pointer;
+  }
+  .range-target:disabled,
+  input[type="range"]:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .range-target::-webkit-slider-runnable-track,
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--color-rule-strong);
+  }
+  .range-target::-webkit-slider-thumb,
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border: 1.5px solid var(--color-sheet);
+    border-radius: 999px;
+    background: var(--color-sig);
+    box-shadow: 0 1px 2px rgb(17 17 17 / 0.2);
+  }
+  .range-target::-moz-range-track,
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--color-rule-strong);
+  }
+  .range-target::-moz-range-thumb,
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 1.5px solid var(--color-sheet);
+    border-radius: 999px;
+    background: var(--color-sig);
+    box-shadow: 0 1px 2px rgb(17 17 17 / 0.2);
   }
 
   /* 24x24px interactive checkbox and radio targets (WCAG 2.2 SC 2.5.8 / C42) with crisp 14px
@@ -859,6 +1018,50 @@
     input[type="radio"]:checked::after {
       background: Highlight;
       forced-color-adjust: none;
+    }
+    .segmented-btn[aria-pressed="true"] {
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+    .range-target::-webkit-slider-runnable-track,
+    input[type="range"]::-webkit-slider-runnable-track {
+      background: ButtonText;
+      forced-color-adjust: none;
+    }
+    .range-target::-webkit-slider-thumb,
+    input[type="range"]::-webkit-slider-thumb {
+      border-color: Canvas;
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+    .range-target::-moz-range-track,
+    input[type="range"]::-moz-range-track {
+      background: ButtonText;
+      forced-color-adjust: none;
+    }
+    .range-target::-moz-range-thumb,
+    input[type="range"]::-moz-range-thumb {
+      border-color: Canvas;
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+    .switch-track {
+      border-color: ButtonText;
+      background: Canvas;
+      forced-color-adjust: none;
+    }
+    .switch-thumb {
+      background: ButtonText;
+      forced-color-adjust: none;
+    }
+    [role="switch"][aria-checked="true"] .switch-track {
+      border-color: Highlight;
+      background: Highlight;
+    }
+    [role="switch"][aria-checked="true"] .switch-thumb {
+      background: HighlightText;
     }
   }
 
@@ -1538,4 +1741,22 @@
       animation-iteration-count: 1 !important;
     }
   }
+}
+
+/* UniverJS formula-bar Defined names box: keep the popover trigger at >= 24x24px and reserve
+   right padding + 24px minimum height on the text input so neither control violates WCAG 2.2
+   SC 2.5.8 or overlaps the other (unlayered so it overrides Univer's unlayered utility styles). */
+.sheet-host [data-u-comp="defined-name"] {
+  align-items: center;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.sheet-host [data-u-comp="defined-name"] input[type="text"] {
+  min-height: 24px;
+  padding-right: 26px;
+}
+.sheet-host [data-u-comp="defined-name"] a[data-slot="popover-trigger"] {
+  min-width: 24px;
+  min-height: 24px;
+  box-sizing: border-box;
 }

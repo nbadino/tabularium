@@ -24,6 +24,8 @@ function pxValue(body: string, prop: string): number {
 describe('target size minimum (WCAG 2.2 SC 2.5.8 / C42)', () => {
   for (const selector of [
     '.btn-sm',
+    '.btn-link-sm',
+    '.segmented-btn',
     '.menu-choice',
     '.section-link',
     '.top-link',
@@ -42,11 +44,40 @@ describe('target size minimum (WCAG 2.2 SC 2.5.8 / C42)', () => {
     })
   }
 
+  for (const selector of ['.range-target', 'input[type="range"]']) {
+    it(`${selector} enforces a 24px interactive height with 4px Chromium and Firefox tracks`, () => {
+      const body = ruleBody(selector)
+      expect(pxValue(body, 'min-width')).toBeGreaterThanOrEqual(24)
+      expect(pxValue(body, 'min-height')).toBeGreaterThanOrEqual(24)
+      expect(pxValue(body, 'height')).toBeGreaterThanOrEqual(24)
+      expect(pxValue(ruleBody(`${selector}::-webkit-slider-runnable-track`), 'height')).toBe(4)
+      expect(pxValue(ruleBody(`${selector}::-moz-range-track`), 'height')).toBe(4)
+    })
+  }
+
+  it('.fld-compact enforces at least 24x24px minimum dimensions', () => {
+    const body = ruleBody('.fld-compact')
+    expect(pxValue(body, 'min-width')).toBeGreaterThanOrEqual(24)
+    expect(pxValue(body, 'min-height')).toBeGreaterThanOrEqual(24)
+  })
+
   it('details > summary enforces at least 24px min-height with vertical flex centering', () => {
     const body = ruleBody('details > summary')
     expect(pxValue(body, 'min-height')).toBeGreaterThanOrEqual(24)
     expect(body).toMatch(/display:\s*(?:inline-)?flex/)
     expect(body).toMatch(/align-items:\s*center/)
+  })
+
+  it('UniverJS defined-name override enforces >= 24x24px trigger and non-overlapping input padding', () => {
+    const triggerBody = ruleBody(
+      '.sheet-host [data-u-comp="defined-name"] a[data-slot="popover-trigger"]',
+    )
+    expect(pxValue(triggerBody, 'min-width')).toBeGreaterThanOrEqual(24)
+    expect(pxValue(triggerBody, 'min-height')).toBeGreaterThanOrEqual(24)
+
+    const inputBody = ruleBody('.sheet-host [data-u-comp="defined-name"] input[type="text"]')
+    expect(pxValue(inputBody, 'min-height')).toBeGreaterThanOrEqual(24)
+    expect(pxValue(inputBody, 'padding-right')).toBeGreaterThanOrEqual(24)
   })
 
   it('BlockLayer polygon handle hit target enforces at least 24 CSS px', () => {

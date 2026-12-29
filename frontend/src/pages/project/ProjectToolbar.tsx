@@ -114,7 +114,7 @@ export function ProjectToolbar({
         {showCreateCollection && (
           <button
             type="button"
-            className="text-xs text-[color:var(--color-sig-text)] underline-offset-2 hover:underline"
+            className="btn-link-sm text-xs text-[color:var(--color-sig-text)]"
             onClick={onCreateCollection}
           >
             + {t('collections.createFirst')}

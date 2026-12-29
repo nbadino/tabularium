@@ -179,20 +179,12 @@ export function TextDiffPanel({
         {countLabel}
       </span>
 
-      <div
-        role="group"
-        aria-label={t('diff.viewModeLabel')}
-        className="inline-flex rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] p-0.5"
-      >
+      <div role="group" aria-label={t('diff.viewModeLabel')} className="segmented">
         <button
           type="button"
           aria-pressed={viewMode === 'inline'}
           onClick={() => setViewMode('inline')}
-          className={`rounded-[3px] px-2 py-0.5 text-2xs font-medium transition-colors ${
-            viewMode === 'inline'
-              ? 'bg-[color:var(--color-fill-2)] text-[color:var(--color-ink)]'
-              : 'text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
-          }`}
+          className="segmented-btn"
         >
           {t('diff.inline')}
         </button>
@@ -200,30 +192,18 @@ export function TextDiffPanel({
           type="button"
           aria-pressed={viewMode === 'side-by-side'}
           onClick={() => setViewMode('side-by-side')}
-          className={`rounded-[3px] px-2 py-0.5 text-2xs font-medium transition-colors ${
-            viewMode === 'side-by-side'
-              ? 'bg-[color:var(--color-fill-2)] text-[color:var(--color-ink)]'
-              : 'text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
-          }`}
+          className="segmented-btn"
         >
           {t('diff.sideBySide')}
         </button>
       </div>
 
-      <div
-        role="group"
-        aria-label={t('diff.granularityLabel')}
-        className="inline-flex rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] p-0.5"
-      >
+      <div role="group" aria-label={t('diff.granularityLabel')} className="segmented">
         <button
           type="button"
           aria-pressed={granularity === 'char'}
           onClick={() => setGranularity('char')}
-          className={`rounded-[3px] px-2 py-0.5 text-2xs font-medium transition-colors ${
-            granularity === 'char'
-              ? 'bg-[color:var(--color-fill-2)] text-[color:var(--color-ink)]'
-              : 'text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
-          }`}
+          className="segmented-btn"
         >
           {t('diff.granularityChar')}
         </button>
@@ -231,11 +211,7 @@ export function TextDiffPanel({
           type="button"
           aria-pressed={granularity === 'word'}
           onClick={() => setGranularity('word')}
-          className={`rounded-[3px] px-2 py-0.5 text-2xs font-medium transition-colors ${
-            granularity === 'word'
-              ? 'bg-[color:var(--color-fill-2)] text-[color:var(--color-ink)]'
-              : 'text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
-          }`}
+          className="segmented-btn"
         >
           {t('diff.granularityWord')}
         </button>

@@ -1387,7 +1387,7 @@ export function TableWorkspacePanel({
                   if (n === (grid.header_rows ?? 0)) return
                   commitModelChange({ ...grid, header_rows: n })
                 }}
-                className="w-12 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-panel)] px-1 py-0.5 text-2xs"
+                className="fld-compact w-12"
               />
             </label>
             {projectId != null && (
