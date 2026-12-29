@@ -472,6 +472,31 @@ def provision_vast_server(payload: dict, _admin: AdminUser) -> dict:
         raise_mapped_error(502, "cloud_provision_error", exc, logger=logger)
 
 
+@router.post("/api/system/cloud/vast/idle-stop")
+def set_vast_idle_stop(payload: dict, _admin: AdminUser) -> dict:
+    """Pause the instance by itself after some minutes without use (0: never)."""
+    from ..services import cloud_manager
+
+    host = str(payload.get("host") or "").strip()
+    port = payload.get("port")
+    if not host or not port:
+        raise AppError(400, "ssh_host_port_required")
+    try:
+        return cloud_manager.set_vast_idle_stop(
+            host,
+            int(port),
+            int(payload.get("minutes") or 0),
+            user=str(payload.get("user") or "root"),
+        )
+    except ValueError as exc:
+        raise_mapped_error(400, "cloud_provision_error", exc, logger=logger)
+    except cloud_manager.VastSshError as exc:
+        raise_mapped_error(409, "cloud_ssh_error", exc, logger=logger)
+    except Exception as exc:
+        # 424 as for the log: Cloudflare replaces a 502 with a page of its own.
+        raise_mapped_error(424, "cloud_provision_error", exc, logger=logger)
+
+
 @router.post("/api/system/cloud/vast/publish-checkpoint")
 def publish_vast_checkpoint(payload: dict, _admin: AdminUser) -> dict:
     """Transfer a local fine-tuned checkpoint and serve it on Vast.ai."""

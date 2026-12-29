@@ -96,6 +96,8 @@ export interface VastSetupLog {
   failed: boolean
   error: string
   present: boolean
+  /** Minutes without use after which the instance pauses itself; null when it does not. */
+  idle_stop_minutes?: number | null
   /** Model the log is about: there is one log per instance, not per model. */
   adapter_id?: string
 }

@@ -28,6 +28,8 @@ interface Options extends Feedback {
   resolveMonkeyRef: () => Promise<string>
 }
 
+const DEFAULT_IDLE_MINUTES = 30
+
 /** Step 3: prepare the chosen instance and follow what happens on it, also after a refresh. */
 export function useVastServer({
   account,
@@ -51,6 +53,9 @@ export function useVastServer({
   /** Instance whose server state has already been read: one probe per instance. */
   const [probedId, setProbedId] = useState<string | null>(null)
   const [probing, setProbing] = useState(false)
+  /** Minutes chosen for the automatic pause (0: never), and what the instance answers. */
+  const [idleMinutes, setIdleMinutes] = useState(DEFAULT_IDLE_MINUTES)
+  const [idleStop, setIdleStop] = useState<'unknown' | 'on' | 'off'>('unknown')
   /** Another model found on the GPU (the remote log is one per instance). */
   const [otherModel, setOtherModel] = useState<{
     adapterId: string
@@ -70,6 +75,34 @@ export function useVastServer({
         types: pin.key_types.join(', '),
       }),
     )
+  }
+
+  /** The instance watches itself: it pauses also when this computer is closed. */
+  const applyIdleStop = async (endpoint: { host: string; port: number }, minutes: number) => {
+    const res = await apiPost<{ idle_stop_minutes: number | null }>(
+      '/system/cloud/vast/idle-stop',
+      { host: endpoint.host, port: endpoint.port, minutes },
+    )
+    setIdleStop(res.idle_stop_minutes ? 'on' : 'off')
+  }
+
+  /** A new choice: applied at once on a GPU already prepared, with the preparation otherwise. */
+  const chooseIdleMinutes = async (minutes: number) => {
+    const endpoint = gpus.selectedEndpoint
+    if (!endpoint || (phase !== 'ready' && !tunnel.ready)) {
+      setIdleMinutes(minutes)
+      return
+    }
+    setBusy(true)
+    try {
+      await applyIdleStop(endpoint, minutes)
+      setIdleMinutes(minutes)
+    } catch (e) {
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
+    } finally {
+      setBusy(false)
+    }
   }
 
   // The remote setup lasts minutes: the log is followed until vLLM is listening, then the tunnel
@@ -98,6 +131,8 @@ export function useVastServer({
     consecutiveFailuresRef.current = 0
     setLog(res.lines)
     setPhase(res.phase)
+    setIdleStop(res.idle_stop_minutes ? 'on' : 'off')
+    if (res.idle_stop_minutes) setIdleMinutes(res.idle_stop_minutes)
     if (!res.present) {
       // A running instance does not imply that Tabularium has already started the
       // provisioning. Without this reset the target hung on "not prepared" and the button
@@ -216,6 +251,10 @@ export function useVastServer({
           lines: 60,
         })
         setLog(res.lines)
+        if (res.present) {
+          setIdleStop(res.idle_stop_minutes ? 'on' : 'off')
+          setIdleMinutes(res.idle_stop_minutes ?? (res.ready ? 0 : DEFAULT_IDLE_MINUTES))
+        }
         if (
           res.present &&
           res.adapter_id &&
@@ -272,6 +311,7 @@ export function useVastServer({
       await apiPost('/system/cloud/vast/ssh-key', { ...credential, instance_id: inst.id })
       await account.refreshSshKey()
       await pinHostKey(endpoint)
+      await applyIdleStop(endpoint, idleMinutes)
       const res = await apiPost<{ served_model_name: string; already_ready?: boolean }>(
         '/system/cloud/vast/provision',
         {
@@ -328,6 +368,7 @@ export function useVastServer({
     }
     setBusy(true)
     try {
+      await applyIdleStop(endpoint, idleMinutes)
       notify(t('cloud.control.checkpointUploading'))
       const res = await apiPost<{ served_model_name: string }>(
         '/system/cloud/vast/publish-checkpoint',
@@ -383,6 +424,8 @@ export function useVastServer({
     setPhase('')
     setLog([])
     setOtherModel(null)
+    setIdleStop('unknown')
+    setIdleMinutes(DEFAULT_IDLE_MINUTES)
   }
 
   return {
@@ -392,6 +435,9 @@ export function useVastServer({
     probing,
     otherModel,
     customCheckpoint,
+    idleMinutes,
+    idleStop,
+    chooseIdleMinutes,
     select,
     provision,
     publish,

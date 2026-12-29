@@ -1646,8 +1646,7 @@ export const en: Dict = {
         'no GPU needed: an ONNX Runtime environment ({size} of models) installs on first start; it uses the NVIDIA GPU when there is one.',
       modalBody: 'You pay only for the seconds the model works; it switches itself off.',
       modalNeeds: 'a Modal account.',
-      vastBody:
-        'Rent a GPU by the hour: Tabularium sets it up and switches it off when you are done.',
+      vastBody: 'Rent a GPU by the hour: Tabularium sets it up and pauses it when it sits idle.',
       vastNeeds: 'a Vast.ai account with credit.',
       runpodBody: 'Rent a GPU on RunPod: Tabularium reaches it over the internet.',
       runpodNeeds: 'a RunPod account.',
@@ -4042,6 +4041,13 @@ export const en: Dict = {
         'No datacenter offer matches these filters: raise the budget or turn off "Datacenter hosts only". Community hosts are not shown instead.',
       verified: 'verified',
       offerSpecs: '{vram} GB VRAM · {disk} GB disk · {net} Mbps',
+      idleStopLabel: 'Automatic pause',
+      idleStopHint:
+        'The GPU pauses itself when it is not working and receives no pages, even with your computer off. The data stays and only the disk is still billed. Resuming needs the GPU to be still free; the server is then prepared again.',
+      idleStopAfter: 'after {minutes} minutes without work',
+      idleStopNever: 'never',
+      idleStopOn: 'On: after {minutes} minutes without work the GPU is paused.',
+      idleStopOff: 'Off: the GPU is billed until you pause or destroy it.',
       recommended: 'recommended',
       sessionCost: '≈ ${cost} for {hours} h',
       sessionCostNote:

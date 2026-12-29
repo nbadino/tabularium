@@ -7,6 +7,8 @@ Notable changes to Tabularium. The format follows
 ## [Unreleased]
 
 ### Added
+- A rented Vast.ai GPU pauses itself after 30 minutes without work (or 15, 60, 120, never), also when
+  the computer running Tabularium is off. It is never destroyed: the disk is kept, and still billed.
 - Renting a Vast.ai GPU: the offers show the estimated cost of a two-hour session, downloads included,
   are sorted by it, and the cheapest one on a reliable, fast host is marked as recommended. Models that
   read faster on a CPU (Indra OCR) say that no GPU is needed.

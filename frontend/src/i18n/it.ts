@@ -1678,7 +1678,8 @@ export const it = {
         "niente GPU necessaria: un ambiente ONNX Runtime ({size} di modelli) si installa al primo avvio; usa la GPU NVIDIA se c'è.",
       modalBody: 'Paghi solo i secondi in cui il modello lavora; si spegne da solo.',
       modalNeeds: 'un account Modal.',
-      vastBody: 'Noleggi una GPU a ore: Tabularium la prepara e la spegne quando hai finito.',
+      vastBody:
+        'Noleggi una GPU a ore: Tabularium la prepara e la mette in pausa quando resta inattiva.',
       vastNeeds: 'un account Vast.ai con credito.',
       runpodBody: 'Noleggi una GPU su RunPod: Tabularium la usa via internet.',
       runpodNeeds: 'un account RunPod.',
@@ -4136,6 +4137,13 @@ export const it = {
         'Nessuna offerta datacenter entro questi filtri: alza il budget o disattiva «Solo host datacenter». Gli host community non vengono mostrati al loro posto.',
       verified: 'verificata',
       offerSpecs: '{vram} GB VRAM · {disk} GB disco · {net} Mbps',
+      idleStopLabel: 'Pausa automatica',
+      idleStopHint:
+        'La GPU si mette in pausa da sola quando non lavora e non riceve pagine, anche a computer spento. I dati restano e si continua a pagare solo il disco. Per ripartire serve che la GPU sia ancora libera; poi il server va preparato di nuovo.',
+      idleStopAfter: 'dopo {minutes} minuti senza lavoro',
+      idleStopNever: 'mai',
+      idleStopOn: 'Attiva: dopo {minutes} minuti senza lavoro la GPU va in pausa.',
+      idleStopOff: 'Non attiva: la GPU costa finché non la metti in pausa o la distruggi.',
       recommended: 'consigliata',
       sessionCost: '≈ ${cost} per {hours} h',
       sessionCostNote:
