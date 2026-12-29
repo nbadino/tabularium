@@ -34,11 +34,15 @@ def pytest_unconfigure():
 
 
 @pytest.fixture(autouse=True)
-def _no_background_runtime_install(monkeypatch):
-    """`list_models` installs the Paddle runtime (over 1 GB) in a background thread."""
-    monkeypatch.setattr(
-        "app.services.model_registry.ensure_runtime_async", lambda _adapter_id: None
-    )
+def _no_background_runtime_install():
+    """`list_models` installs the Paddle runtime (over 1 GB) in a background thread.
+
+    Its own patch, not the shared `monkeypatch`: requested here, that fixture would be undone
+    after the test files' own fixtures and put back what they had just restored.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("app.services.model_registry.ensure_runtime_async", lambda _adapter_id: None)
+        yield
 
 
 @pytest.fixture(autouse=True)
