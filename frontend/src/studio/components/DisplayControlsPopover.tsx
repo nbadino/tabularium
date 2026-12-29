@@ -240,6 +240,19 @@ export default function DisplayControlsPopover({
                   {t('display.peekHint')}
                 </p>
 
+                <div className="flex items-center justify-between pt-0.5">
+                  <span className="text-[12px] text-[color:var(--color-ink)]">
+                    {t('display.autoCenterSelection')}
+                  </span>
+                  <Switch
+                    checked={settings.autoCenterSelection}
+                    label={t('display.autoCenterSelection')}
+                    onToggle={() =>
+                      onChange({ autoCenterSelection: !settings.autoCenterSelection })
+                    }
+                  />
+                </div>
+
                 <div className="border-t border-[color:var(--color-rule)]" />
 
                 <div>

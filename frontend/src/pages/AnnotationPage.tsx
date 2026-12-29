@@ -424,10 +424,30 @@ function AnnotationStudio() {
     [display.settings, display.update, onResetViewing],
   )
 
+  const [selectionOrigin, setSelectionOrigin] = useState<'canvas' | 'external'>('external')
+  const [selectionSeq, setSelectionSeq] = useState(0)
+
   const onCanvasSelect = useCallback(
     (id: string | null, opts?: { toggle?: boolean; range?: boolean }) => {
+      setSelectionOrigin('canvas')
       ann.selectBlock(id, opts)
       if (id && !opts?.toggle && !opts?.range) reviewRef.current.selectFromBlock(id)
+    },
+    [ann.selectBlock],
+  )
+  // Drawing selects the new block: it is already in view, so the canvas must not re-center on it.
+  const onAddBlock = useCallback(
+    (block: Parameters<typeof ann.addBlock>[0]) => {
+      setSelectionOrigin('canvas')
+      return ann.addBlock(block)
+    },
+    [ann.addBlock],
+  )
+  const onPaneSelect = useCallback(
+    (id: string | null, opts?: { toggle?: boolean; range?: boolean }) => {
+      setSelectionOrigin('external')
+      if (id !== null) setSelectionSeq((n) => n + 1)
+      ann.selectBlock(id, opts)
     },
     [ann.selectBlock],
   )
@@ -892,7 +912,7 @@ function AnnotationStudio() {
                     showFlow={showFlow}
                     colorFor={ann.colorFor}
                     onSelect={onCanvasSelect}
-                    onAddBlock={ann.addBlock}
+                    onAddBlock={onAddBlock}
                     onUpdateBlock={tables.moveBox}
                     onMoveBlocks={onMoveBlocks}
                     onDeleteBlock={deleteBlock}
@@ -910,6 +930,9 @@ function AnnotationStudio() {
                     showOverlays={display.settings.showOverlays}
                     overlayOpacity={display.settings.overlayOpacity}
                     onToggleOverlays={onToggleOverlays}
+                    autoCenterSelection={display.settings.autoCenterSelection}
+                    selectionOrigin={selectionOrigin}
+                    selectionSeq={selectionSeq}
                     draftPreview={draftPreview}
                     overlay={canvasOverlay}
                   />
@@ -962,7 +985,7 @@ function AnnotationStudio() {
               labels={labels}
               selectedId={ann.selectedId}
               selectedIds={ann.selectedIds}
-              onSelect={ann.selectBlock}
+              onSelect={onPaneSelect}
               canMerge={ann.canMerge}
               onMergeBlocks={onMergeBlocks}
               onContent={ann.setBlockContent}
