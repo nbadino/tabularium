@@ -894,3 +894,97 @@ def test_an_evaluation_is_on_disk_before_it_is_announced_as_ended(monkeypatch):
         assert seen == [("running", "running"), ("done", "running")]
     finally:
         evmod._JOBS.pop(990001, None)
+
+
+def test_evaluate_cancel_mid_run_exits_cleanly(tmp_path: Path, monkeypatch):
+    """Cancelling an active evaluation stops before the next page and settles to cancelled."""
+    import threading
+
+    from app.db import connect
+
+    archive = tmp_path / "archive_cancel"
+    archive.mkdir(parents=True)
+    Image.new("RGB", (900, 1300), (215, 215, 215)).save(archive / "p1.png")
+    Image.new("RGB", (900, 1300), (215, 215, 214)).save(archive / "p2.png")
+
+    first_started = threading.Event()
+    release_first = threading.Event()
+    evaluated_pages: list[int] = []
+
+    class SlowFakeClient(FakeClient):
+        def layout(self, image):
+            evaluated_pages.append(len(evaluated_pages) + 1)
+            if len(evaluated_pages) == 1:
+                first_started.set()
+                release_first.wait(timeout=5)
+            return super().layout(image)
+
+    monkeypatch.setattr(infmod, "VllmClient", SlowFakeClient)
+
+    with TestClient(app) as client:
+        pid = client.post(
+            "/api/projects", json={"name": "CancelEval", "archive_dir": str(archive)}
+        ).json()["id"]
+        client.post(f"/api/projects/{pid}/scan")
+        pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
+        for pg in pages:
+            client.put(
+                f"/api/pages/{pg['id']}/annotations",
+                json={
+                    "items": [
+                        {
+                            "label": "Text",
+                            "kind": "rect",
+                            "points": [[10, 100], [890, 900]],
+                            "content": "Maritime intelligence.",
+                            "order_idx": 1,
+                        }
+                    ]
+                },
+            )
+        with connect() as conn:
+            conn.execute("UPDATE pages SET status='approved' WHERE project_id=?", (pid,))
+
+        start_res = client.post(
+            f"/api/projects/{pid}/evaluate",
+            json={"server_url": "http://127.0.0.1:8888/v1", "with_text": False},
+        )
+        assert start_res.status_code == 200
+        assert first_started.wait(timeout=5), "worker did not start first page"
+
+        cancel_res = client.post(f"/api/projects/{pid}/evaluate/cancel")
+        assert cancel_res.status_code == 200
+        cancel_body = cancel_res.json()
+        assert cancel_body["state"] == "cancelling"
+        assert "cancel_event" not in cancel_body
+
+        release_first.set()
+        status = {}
+        for _ in range(100):
+            status = client.get(f"/api/projects/{pid}/evaluate/status").json()
+            if status["state"] not in {"running", "cancelling"}:
+                break
+            time.sleep(0.05)
+
+    assert status["state"] == "cancelled"
+    assert status.get("report") is None
+    assert len(evaluated_pages) == 1, "second page must not run after cancel"
+
+
+def test_evaluate_cancel_idempotent_when_idle(tmp_path: Path):
+    pid, _page = _setup(tmp_path)
+    evmod._JOBS.pop(pid, None)
+    with TestClient(app) as client:
+        res = client.post(f"/api/projects/{pid}/evaluate/cancel")
+        assert res.status_code == 200
+        assert res.json()["state"] == "idle"
+
+
+def test_evaluate_orphaned_cancelling_reconciles_to_error(tmp_path: Path, monkeypatch):
+    state_file = tmp_path / "eval_state.json"
+    state_file.write_text(json.dumps({"state": "cancelling", "lang": "en"}), encoding="utf-8")
+    monkeypatch.setattr(evmod, "_state_path", lambda _pid: state_file)
+    evmod._JOBS.pop(990002, None)
+    status = evmod.evaluation_status(990002)
+    assert status["state"] == "error"
+    assert status.get("error")

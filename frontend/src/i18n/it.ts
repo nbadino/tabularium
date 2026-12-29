@@ -3483,6 +3483,11 @@ export const it = {
     withText: 'Misura anche testo e tabelle',
     run: 'Esegui benchmark',
     running: 'In corso…',
+    cancel: 'Annulla',
+    cancelling: 'Annullamento…',
+    cancellingNote:
+      'Annullamento in corso: il benchmark si fermerà al termine della pagina corrente e chiuderà l’eventuale server locale.',
+    cancelledNote: 'Benchmark annullato. I modelli già completati restano visibili qui sotto.',
     order: 'Ordine (↓)',
     tables: 'Tabelle ok',
     seconds: 'Secondi',
@@ -3608,6 +3613,11 @@ export const it = {
     withText: 'Riconosci anche testo e tabelle',
     running: 'Valutazione in corso…',
     runBtn: 'Esegui valutazione',
+    cancel: 'Annulla',
+    cancelling: 'Annullamento…',
+    cancellingNote:
+      'Annullamento in corso: la valutazione si fermerà al termine della pagina corrente.',
+    cancelledNote: 'Valutazione annullata.',
     runningNote:
       'Ogni pagina approvata (dopo un addestramento, solo quelle del validation split) viene inviata al server e confrontata con le tue annotazioni. Con il riconoscimento del testo attivo può richiedere diversi minuti.',
     pagesEvaluated: 'Pagine valutate',

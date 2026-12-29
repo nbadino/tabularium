@@ -181,9 +181,19 @@ def _start_local(adapter_id: str, log_dir: Path) -> dict | None:
     }
 
 
-def _wait_ready(port: int, timeout: float = 600.0) -> bool:
+class _BenchmarkCancelled(Exception):
+    """Internal signal raised when an active benchmark is cancelled cooperatively."""
+
+
+def _wait_ready(
+    port: int,
+    timeout: float = 600.0,
+    cancel_event: threading.Event | None = None,
+) -> bool:
     deadline = time.time() + timeout
     while time.time() < deadline:
+        if cancel_event is not None and cancel_event.is_set():
+            return False
         try:
             r = safe_request(
                 "GET", f"http://127.0.0.1:{port}/v1/models", timeout=3, allow_local=True
@@ -192,7 +202,11 @@ def _wait_ready(port: int, timeout: float = 600.0) -> bool:
                 return True
         except Exception:  # noqa: BLE001 - server still starting
             pass
-        time.sleep(2)
+        if cancel_event is not None:
+            if cancel_event.wait(2):
+                return False
+        else:
+            time.sleep(2)
     return False
 
 
@@ -304,6 +318,7 @@ def _evaluate_target(
     schema_labels: list | None = None,
     on_page=None,
     table_only: bool = False,
+    cancel_event: threading.Event | None = None,
 ) -> dict:
     warnings: list[str] = []
     target = dict(target)
@@ -317,19 +332,25 @@ def _evaluate_target(
     # loaded in memory.
     if endpoint_is_local and url and _endpoint_alive(url):
         endpoint_is_local = False
-    if endpoint_is_local:
-        local = _start_local(target["adapter_id"], _cache_dir(project_id))
-        if local is not None:
-            # The pid goes into the state: if the backend restarts in the middle of a run, the
-            # local server is orphaned and `benchmark_status` switches it off.
-            _write_state(project_id, serve_pid=local["proc"].pid)
-            if not _wait_ready(local["port"]):
-                warnings.append(f"local server '{target['adapter_id']}' not ready")
-            target["url"] = local["url"]
-            target["model"] = local["repo"]
-            target["provider"] = "local"
 
     try:
+        if cancel_event is not None and cancel_event.is_set():
+            raise _BenchmarkCancelled
+        if endpoint_is_local:
+            local = _start_local(target["adapter_id"], _cache_dir(project_id))
+            if local is not None:
+                # The pid goes into the state: if the backend restarts in the middle of a run, the
+                # local server is orphaned and `benchmark_status` switches it off.
+                _write_state(project_id, serve_pid=local["proc"].pid)
+                ready = _wait_ready(local["port"], cancel_event=cancel_event)
+                if cancel_event is not None and cancel_event.is_set():
+                    raise _BenchmarkCancelled
+                if not ready:
+                    warnings.append(f"local server '{target['adapter_id']}' not ready")
+                target["url"] = local["url"]
+                target["model"] = local["repo"]
+                target["provider"] = "local"
+
         try:
             client = _target_client(target)
         except ValueError as exc:
@@ -358,6 +379,8 @@ def _evaluate_target(
         seconds = 0.0
         total_pages = len(page_data)
         for page_index, (pid, data) in enumerate(page_data.items(), start=1):
+            if cancel_event is not None and cancel_event.is_set():
+                raise _BenchmarkCancelled
             if on_page is not None:
                 on_page(page_index, total_pages)
             revision = revisions[pid]
@@ -523,6 +546,7 @@ def run_benchmark(
     on_page=None,
     on_target=None,
     table_only: bool = False,
+    cancel_event: threading.Event | None = None,
 ) -> dict:
     """Run the candidates on the same gold pages and return the report.
 
@@ -537,6 +561,8 @@ def run_benchmark(
     schema_labels = evmod._schema_labels(project_id)  # noqa: SLF001
     entries = []
     for index, target in enumerate(targets):
+        if cancel_event is not None and cancel_event.is_set():
+            raise _BenchmarkCancelled
         if on_progress is not None:
             on_progress(index, len(targets), target.get("adapter_id", ""))
         entry = _evaluate_target(
@@ -551,6 +577,7 @@ def run_benchmark(
             schema_labels=schema_labels,
             on_page=on_page,
             table_only=table_only,
+            cancel_event=cancel_event,
         )
         # The key reached the client; report.json is readable by every project member.
         (entry.get("target") or {}).pop("api_key", None)
@@ -559,6 +586,8 @@ def run_benchmark(
         # without waiting for all the candidates to end).
         if on_target is not None:
             on_target(entry)
+    if cancel_event is not None and cancel_event.is_set():
+        raise _BenchmarkCancelled
     leaderboard = sorted(
         [e for e in entries if not e.get("failed") and "error" not in e], key=_score, reverse=True
     )
@@ -648,10 +677,10 @@ def benchmark_status(project_id: int) -> dict:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"state": "idle"}
-    # A backend restart kills the thread: a "running" state without a live thread is an
-    # interruption, not work in progress. The local server the benchmark started is orphaned: it
-    # is switched off here (pid recorded in the state).
-    if state.get("state") == "running" and project_id not in _ACTIVE:
+    # A backend restart kills the thread: a "running" or "cancelling" state without a live thread
+    # is an interruption, not work in progress. The local server the benchmark started is orphaned:
+    # it is switched off here (pid recorded in the state).
+    if state.get("state") in {"running", "cancelling"} and project_id not in _ACTIVE:
         _kill_orphan_server(state.get("serve_pid"))
         state["state"] = "error"
         state["error"] = "benchmark interrupted (backend restarted)"
@@ -660,8 +689,8 @@ def benchmark_status(project_id: int) -> dict:
 
 
 def reconcile_benchmarks() -> None:
-    """At startup: a `running` benchmark has no live thread (new process) and the local server
-    it had started is orphaned. Switch it off and mark it interrupted."""
+    """At startup: a `running` or `cancelling` benchmark has no live thread (new process) and the
+    local server it had started is orphaned. Switch it off and mark it interrupted."""
     root = config.ROOT_DIR / "projects"
     if not root.is_dir():
         return
@@ -670,7 +699,7 @@ def reconcile_benchmarks() -> None:
             state = json.loads(state_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if state.get("state") != "running":
+        if state.get("state") not in {"running", "cancelling"}:
             continue
         _kill_orphan_server(state.get("serve_pid"))
         state.update(
@@ -680,6 +709,18 @@ def reconcile_benchmarks() -> None:
             state_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         except OSError:
             pass
+
+
+def cancel_benchmark(project_id: int) -> dict:
+    """Cooperatively cancel an active benchmark, or return current status if idle/done."""
+    with _LOCK:
+        active = _ACTIVE.get(project_id)
+        if active is not None:
+            event = active.get("cancel_event")
+            if isinstance(event, threading.Event):
+                event.set()
+            _write_state(project_id, state="cancelling")
+    return benchmark_status(project_id)
 
 
 def start_benchmark(
@@ -699,6 +740,7 @@ def start_benchmark(
     with _LOCK:
         if project_id in _ACTIVE:
             return {"started": False, "already_running": True, **benchmark_status(project_id)}
+        cancel_event = threading.Event()
         _write_state(
             project_id,
             state="running",
@@ -736,6 +778,9 @@ def start_benchmark(
                 )
                 _write_state(project_id, results=results)
 
+            report: dict | None = None
+            err: str | None = None
+            cancelled = False
             try:
                 report = run_benchmark(
                     project_id,
@@ -751,21 +796,39 @@ def start_benchmark(
                     on_page=lambda i, n: _write_state(project_id, page_index=i, page_total=n),
                     on_target=record,
                     table_only=table_only,
+                    cancel_event=cancel_event,
                 )
-                _write_state(
-                    project_id,
-                    state="done",
-                    index=len(targets),
-                    report_dir=report.get("bench_dir"),
-                    gold_pages=report.get("gold_pages"),
-                    error=None,
-                )
+            except _BenchmarkCancelled:
+                cancelled = True
             except Exception as exc:  # noqa: BLE001 - the error goes into the state, it is not lost
-                _write_state(project_id, state="error", error=str(exc))
+                if cancel_event.is_set():
+                    cancelled = True
+                else:
+                    err = str(exc)
             finally:
-                _ACTIVE.pop(project_id, None)
+                with _LOCK:
+                    if cancelled or cancel_event.is_set():
+                        _write_state(
+                            project_id,
+                            state="cancelled",
+                            error=None,
+                            serve_pid=None,
+                            results=results,
+                        )
+                    elif err is not None:
+                        _write_state(project_id, state="error", error=err)
+                    elif report is not None:
+                        _write_state(
+                            project_id,
+                            state="done",
+                            index=len(targets),
+                            report_dir=report.get("bench_dir"),
+                            gold_pages=report.get("gold_pages"),
+                            error=None,
+                        )
+                    _ACTIVE.pop(project_id, None)
 
         thread = threading.Thread(target=worker, name=f"benchmark-{project_id}", daemon=True)
-        _ACTIVE[project_id] = {"thread": thread}
+        _ACTIVE[project_id] = {"thread": thread, "cancel_event": cancel_event}
         thread.start()
     return {"started": True, **benchmark_status(project_id)}
