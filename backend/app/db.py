@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "38"
+SCHEMA_VERSION = "39"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -854,6 +854,32 @@ _MIGRATIONS: list[tuple[str, str]] = [
         ALTER TABLE pages ADD COLUMN sort_order INTEGER;
         CREATE INDEX IF NOT EXISTS idx_pages_project_sort
             ON pages(project_id, sort_order, rel_path, pdf_page, id);
+    """,
+    ),
+    # Project-scoped color page tags and many-to-many page-to-tag assignments.
+    # Kept separate from `block_tags`, which stores inline text-span annotations on blocks.
+    (
+        "39",
+        """
+        CREATE TABLE IF NOT EXISTS page_tags (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            name       TEXT    NOT NULL,
+            color      TEXT    NOT NULL DEFAULT 'slate',
+            created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT    NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(project_id, name COLLATE NOCASE)
+        );
+        CREATE INDEX IF NOT EXISTS idx_page_tags_project ON page_tags(project_id);
+
+        CREATE TABLE IF NOT EXISTS page_tag_assignments (
+            page_id    INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+            tag_id     INTEGER NOT NULL REFERENCES page_tags(id) ON DELETE CASCADE,
+            created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (page_id, tag_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_page_tag_assignments_tag
+            ON page_tag_assignments(tag_id, page_id);
     """,
     ),
 ]

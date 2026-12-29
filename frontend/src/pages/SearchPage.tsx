@@ -9,6 +9,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../app/auth'
 import { parseCollectionFilter, UNASSIGNED } from '../app/collections'
+import { useConfirm } from '../app/confirm'
+import { IconWarn } from '../app/icons'
 import { projectAccess } from '../app/projectAccess'
 import { projectPath } from '../app/projectPaths'
 import { Badge, ErrorNotice, Field, PageHeader, ScrollRegion, SkeletonLines } from '../app/ui'
@@ -45,6 +47,60 @@ type PlaceItem = {
 
 type PlacePassage = {
   box: [number, number, number, number] | null
+}
+
+type ReplaceParamsSnapshot = {
+  find: string
+  replace: string
+  case_sensitive: boolean
+  whole_word: boolean
+  include_tables: boolean
+  collection_id: number | 'none' | null
+  status: 'all' | 'draft' | 'confirmed'
+}
+
+type ConflictPageInfo = {
+  page_id: number
+  label: string
+  expected_revision?: number
+  current_revision?: number
+}
+
+function isSearchReplaceConflictError(
+  err: unknown,
+): err is { status: number; code: string; body: string } {
+  return (
+    err != null &&
+    typeof err === 'object' &&
+    'status' in err &&
+    'code' in err &&
+    'body' in err &&
+    (err as { status: unknown }).status === 409 &&
+    (err as { code: unknown }).code === 'search_replace_conflict' &&
+    typeof (err as { body: unknown }).body === 'string'
+  )
+}
+
+function extractConflictPages(err: unknown): ConflictPageInfo[] {
+  if (!isSearchReplaceConflictError(err)) {
+    return []
+  }
+  try {
+    const parsed = JSON.parse(err.body) as {
+      detail?: { conflicting_pages?: unknown }
+    }
+    const list = parsed?.detail?.conflicting_pages
+    if (!Array.isArray(list)) return []
+    return list.filter(
+      (item): item is ConflictPageInfo =>
+        item != null &&
+        typeof item === 'object' &&
+        typeof (item as ConflictPageInfo).page_id === 'number' &&
+        typeof (item as ConflictPageInfo).label === 'string',
+    )
+  } catch {
+    return []
+  }
 }
 
 /** The scan with the passage marked, scrolled to it. */
@@ -108,6 +164,7 @@ function PagePlace({ item, passage }: { item: PlaceItem; passage: PlacePassage }
 
 export default function SearchPage() {
   const { t } = useI18n()
+  const confirm = useConfirm()
   const projectId = Number(useParams().id)
   const auth = useAuth()
   const [params, setParams] = useSearchParams()
@@ -270,7 +327,7 @@ export default function SearchPage() {
   const [collectionFilter, setCollectionFilter] = useState<string>('all')
   const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'confirmed'>('all')
   const [preview, setPreview] = useState<SearchReplaceOut | null>(null)
-  const [previewFind, setPreviewFind] = useState('')
+  const [previewParams, setPreviewParams] = useState<ReplaceParamsSnapshot | null>(null)
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set())
   const [activeReplace, setActiveReplace] = useState<{
     item: SearchReplaceItem
@@ -284,34 +341,85 @@ export default function SearchPage() {
     replacements: number
   } | null>(null)
 
-  const parsedCollectionId = (): number | 'none' | null => {
+  const liveCollectionId = useMemo<number | 'none' | null>(() => {
     if (collectionFilter === 'all') return null
     if (collectionFilter === UNASSIGNED) return 'none'
     const num = Number(collectionFilter)
     return Number.isInteger(num) && num > 0 ? num : null
-  }
+  }, [collectionFilter])
 
-  const runPreview = async (e?: SubmitEvent<HTMLFormElement>) => {
+  const liveReplaceParams = useMemo<ReplaceParamsSnapshot>(
+    () => ({
+      find: findText,
+      replace: replaceText,
+      case_sensitive: caseSensitive,
+      whole_word: wholeWord,
+      include_tables: includeTables,
+      collection_id: liveCollectionId,
+      status: statusFilter,
+    }),
+    [
+      findText,
+      replaceText,
+      caseSensitive,
+      wholeWord,
+      includeTables,
+      liveCollectionId,
+      statusFilter,
+    ],
+  )
+
+  const isPreviewStale = useMemo(() => {
+    if (!preview || !previewParams) return false
+    return (
+      liveReplaceParams.find !== previewParams.find ||
+      liveReplaceParams.replace !== previewParams.replace ||
+      liveReplaceParams.case_sensitive !== previewParams.case_sensitive ||
+      liveReplaceParams.whole_word !== previewParams.whole_word ||
+      liveReplaceParams.include_tables !== previewParams.include_tables ||
+      liveReplaceParams.collection_id !== previewParams.collection_id ||
+      liveReplaceParams.status !== previewParams.status
+    )
+  }, [preview, previewParams, liveReplaceParams])
+
+  const isReplaceConflict = isSearchReplaceConflictError(replaceError)
+  const conflictPages = useMemo(() => extractConflictPages(replaceError), [replaceError])
+
+  const runPreview = async (
+    e?: SubmitEvent<HTMLFormElement>,
+    options?: { preserveSelection?: boolean },
+  ) => {
     e?.preventDefault()
     setReplaceBusy('preview')
     setReplaceError(null)
     setAppliedSummary(null)
+    const snapshot: ReplaceParamsSnapshot = { ...liveReplaceParams }
     try {
       const payload: SearchReplaceIn = {
-        find: findText,
-        replace: replaceText,
-        case_sensitive: caseSensitive,
-        whole_word: wholeWord,
-        collection_id: parsedCollectionId(),
-        status: statusFilter,
-        include_tables: includeTables,
+        ...snapshot,
         dry_run: true,
       }
       const out = await apiPost<SearchReplaceOut>(`/projects/${projectId}/search/replace`, payload)
       setPreview(out)
-      setPreviewFind(findText)
-      setCheckedIds(new Set(out.items.map((item) => item.block_id)))
-      const first = out.items.find((item) => item.passages.length > 0)
+      setPreviewParams(snapshot)
+      if (options?.preserveSelection) {
+        const matchingIds = new Set(out.items.map((item) => item.block_id))
+        setCheckedIds((prev) => {
+          const kept = new Set<number>()
+          for (const id of prev) {
+            if (matchingIds.has(id)) kept.add(id)
+          }
+          return kept
+        })
+      } else {
+        setCheckedIds(new Set(out.items.map((item) => item.block_id)))
+      }
+      const activeBlockId = options?.preserveSelection ? activeReplace?.item.block_id : undefined
+      const preferred =
+        activeBlockId != null
+          ? out.items.find((item) => item.block_id === activeBlockId && item.passages.length > 0)
+          : undefined
+      const first = preferred ?? out.items.find((item) => item.passages.length > 0)
       setActiveReplace(first ? { item: first, passage: first.passages[0] } : null)
     } catch (err) {
       setReplaceError(err)
@@ -321,24 +429,44 @@ export default function SearchPage() {
   }
 
   const runApply = async () => {
-    if (!preview || checkedIds.size === 0) return
+    if (!preview || !previewParams || isPreviewStale || checkedIds.size === 0) return
+    const snapshot = previewParams
+    const selectedItems = preview.items.filter((item) => checkedIds.has(item.block_id))
+    if (selectedItems.length === 0) return
+    const selectedPages = new Set(selectedItems.map((item) => item.page_id)).size
+    const selectedReplacements = selectedItems.reduce(
+      (sum, item) => sum + item.replacement_count,
+      0,
+    )
+    const isDeletion = snapshot.replace === ''
+    const pagesText = tn('search.previewSummaryPages', selectedPages)
+    const ok = await confirm({
+      title: isDeletion
+        ? tn('search.confirmDeleteTitle', selectedReplacements)
+        : tn('search.confirmApplyTitle', selectedReplacements),
+      message: isDeletion
+        ? tn('search.confirmDeleteMessage', selectedItems.length, { pages: pagesText })
+        : tn('search.confirmApplyMessage', selectedItems.length, { pages: pagesText }),
+      acceptLabel: isDeletion ? t('search.confirmDeleteAction') : t('search.confirmApplyAction'),
+    })
+    if (!ok) return
+
     setReplaceBusy('apply')
     setReplaceError(null)
     setAppliedSummary(null)
     try {
-      const selectedItems = preview.items.filter((item) => checkedIds.has(item.block_id))
       const expectedRevisions: Record<number, number> = {}
       for (const item of selectedItems) {
         expectedRevisions[item.page_id] = item.annotation_revision
       }
       const payload: SearchReplaceIn = {
-        find: previewFind,
-        replace: replaceText,
-        case_sensitive: caseSensitive,
-        whole_word: wholeWord,
-        collection_id: parsedCollectionId(),
-        status: statusFilter,
-        include_tables: includeTables,
+        find: snapshot.find,
+        replace: snapshot.replace,
+        case_sensitive: snapshot.case_sensitive,
+        whole_word: snapshot.whole_word,
+        collection_id: snapshot.collection_id,
+        status: snapshot.status,
+        include_tables: snapshot.include_tables,
         dry_run: false,
         block_ids: selectedItems.map((item) => item.block_id),
         expected_revisions: expectedRevisions,
@@ -346,6 +474,7 @@ export default function SearchPage() {
       const out = await apiPost<SearchReplaceOut>(`/projects/${projectId}/search/replace`, payload)
       setAppliedSummary({ blocks: out.blocks, pages: out.pages, replacements: out.replacements })
       setPreview(null)
+      setPreviewParams(null)
       setCheckedIds(new Set())
       setActiveReplace(null)
     } catch (err) {
@@ -747,8 +876,55 @@ export default function SearchPage() {
             </div>
           </form>
 
+          {isPreviewStale && (
+            <div
+              role="status"
+              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] px-3 py-2 text-[13px] text-[color:var(--color-warn)]"
+            >
+              <span className="inline-flex items-center gap-2 font-medium">
+                <IconWarn size={14} className="shrink-0" />
+                <span>{t('search.stalePreviewNotice')}</span>
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={replaceBusy !== null}
+                onClick={() => void runPreview()}
+              >
+                {t('search.refreshPreview')}
+              </button>
+            </div>
+          )}
+
           {replaceError != null && (
-            <ErrorNotice error={replaceError} onDismiss={() => setReplaceError(null)} />
+            <div className="mb-3">
+              <ErrorNotice
+                error={replaceError}
+                onDismiss={() => setReplaceError(null)}
+                onRetry={
+                  isReplaceConflict
+                    ? () => void runPreview(undefined, { preserveSelection: true })
+                    : undefined
+                }
+                retrying={replaceBusy === 'preview'}
+                retryLabel={isReplaceConflict ? t('search.refreshPreview') : undefined}
+              >
+                {conflictPages.length > 0 && (
+                  <div className="mt-2 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2.5 py-2 text-[12px]">
+                    <p className="font-medium text-[color:var(--color-ink)]">
+                      {t('search.conflictPagesLabel')}
+                    </p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[color:var(--color-ink-2)]">
+                      {conflictPages.map((p) => (
+                        <li key={p.page_id} className="mono">
+                          {p.label}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </ErrorNotice>
+            </div>
           )}
 
           {appliedSummary && (
@@ -768,7 +944,7 @@ export default function SearchPage() {
 
           {preview && preview.items.length === 0 && (
             <p role="status" className="text-[13px]">
-              {t('search.previewNone', { find: previewFind })}
+              {t('search.previewNone', { find: previewParams?.find ?? '' })}
             </p>
           )}
 
@@ -806,7 +982,7 @@ export default function SearchPage() {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={checkedIds.size === 0 || replaceBusy !== null}
+                  disabled={checkedIds.size === 0 || replaceBusy !== null || isPreviewStale}
                   onClick={() => void runApply()}
                 >
                   {tn('search.applyAction', selectedStats.blocks)}
@@ -874,11 +1050,9 @@ export default function SearchPage() {
                               {passage.segments.map((s, k) =>
                                 s.hit ? (
                                   <span key={k}>
-                                    <del className="rounded bg-[color:var(--color-sig-wash)] px-1 text-[color:var(--color-sig-text)] line-through">
-                                      {s.text}
-                                    </del>
+                                    <del className="diff-del px-1">{s.text}</del>
                                     {s.replacement != null && s.replacement !== '' && (
-                                      <ins className="ml-0.5 rounded bg-[color:var(--color-ok-wash)] px-1 font-medium text-[color:var(--color-ok)] no-underline">
+                                      <ins className="diff-ins ml-0.5 px-1 font-medium">
                                         {s.replacement}
                                       </ins>
                                     )}

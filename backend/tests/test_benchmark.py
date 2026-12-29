@@ -376,3 +376,171 @@ def test_unreachable_target_marked_failed_and_excluded_from_leaderboard(tmp_path
     assert entry["failed"] is True
     assert entry["pages_evaluated"] == 0
     assert entry.get("error")
+
+
+def test_benchmark_cancel_mid_run_preserves_completed_targets(tmp_path, monkeypatch):
+    """Cancelling mid-run preserves already completed targets and settles to cancelled."""
+    import threading
+    import time
+
+    second_started = threading.Event()
+    release_second = threading.Event()
+    calls: list[str] = []
+
+    BaseFake = _fake_client_factory(calls)
+
+    class BlockingFakeClient(BaseFake):
+        def end2end(self, image):
+            if self.model == "bad":
+                second_started.set()
+                release_second.wait(timeout=5)
+            return super().end2end(image)
+
+    monkeypatch.setattr(infmod, "VllmClient", BlockingFakeClient)
+    monkeypatch.setattr(
+        "app.services.evaluate.pagesvc.load_source_image",
+        lambda page: Image.new("RGB", (900, 1300)),
+    )
+
+    with TestClient(app) as client:
+        pid = _gold_project(client, tmp_path)
+        res = client.post(
+            f"/api/projects/{pid}/benchmark",
+            json={
+                "targets": [
+                    {
+                        "adapter_id": "lightonocr-3",
+                        "model": "good",
+                        "url": "http://127.0.0.1:8888/v1",
+                    },
+                    {
+                        "adapter_id": "lightonocr-3",
+                        "model": "bad",
+                        "url": "http://127.0.0.1:8889/v1",
+                    },
+                ],
+                "limit": 2,
+                "with_text": False,
+                "use_cache": False,
+            },
+        )
+        assert res.status_code == 200
+        assert second_started.wait(timeout=5), "benchmark did not reach second target"
+
+        cancel_res = client.post(f"/api/projects/{pid}/benchmark/cancel")
+        assert cancel_res.status_code == 200
+        assert cancel_res.json()["state"] == "cancelling"
+
+        release_second.set()
+        status = {}
+        for _ in range(100):
+            status = client.get(f"/api/projects/{pid}/benchmark/status").json()
+            if status["state"] not in {"running", "cancelling"}:
+                break
+            time.sleep(0.05)
+
+    assert status["state"] == "cancelled"
+    assert [r["model"] for r in status.get("results", [])] == ["good"]
+    assert calls.count("bad") == 1, "remaining pages of cancelled target must not run"
+
+
+def test_benchmark_cancel_idempotent_when_idle(tmp_path):
+    with TestClient(app) as client:
+        pid = _gold_project(client, tmp_path)
+        res = client.post(f"/api/projects/{pid}/benchmark/cancel")
+        assert res.status_code == 200
+        assert res.json()["state"] == "idle"
+
+
+def test_benchmark_cancel_during_wait_ready_stops_local_server(tmp_path, monkeypatch):
+    """Cancelling while waiting for a spawned local MLX server tears it down immediately."""
+    import threading
+    import time
+
+    waiting = threading.Event()
+    stopped: list[dict] = []
+
+    class FakeProc:
+        pid = 77777
+
+    monkeypatch.setattr(benchmod, "_endpoint_alive", lambda _url: False)
+    monkeypatch.setattr(
+        benchmod,
+        "_start_local",
+        lambda adapter_id, log_dir: {
+            "proc": FakeProc(),
+            "port": 19999,
+            "repo": "fake/mlx",
+            "url": "http://127.0.0.1:19999/v1",
+            "native_url": None,
+        },
+    )
+    monkeypatch.setattr(benchmod, "_stop_local", lambda local: stopped.append(local))
+
+    def fake_safe_request(*_args, **_kwargs):
+        waiting.set()
+        raise ConnectionError("still starting")
+
+    monkeypatch.setattr(benchmod, "safe_request", fake_safe_request)
+
+    with TestClient(app) as client:
+        pid = _gold_project(client, tmp_path)
+        res = client.post(
+            f"/api/projects/{pid}/benchmark",
+            json={
+                "targets": [{"adapter_id": "paddleocr-vl", "url": "http://127.0.0.1:8888/v1"}],
+                "limit": 1,
+                "with_text": False,
+                "use_cache": False,
+            },
+        )
+        assert res.status_code == 200
+        assert waiting.wait(timeout=5), "benchmark did not enter _wait_ready"
+
+        started_cancel = time.monotonic()
+        cancel_res = client.post(f"/api/projects/{pid}/benchmark/cancel")
+        assert cancel_res.status_code == 200
+
+        status = {}
+        for _ in range(100):
+            status = client.get(f"/api/projects/{pid}/benchmark/status").json()
+            if status["state"] not in {"running", "cancelling"}:
+                break
+            time.sleep(0.05)
+        elapsed = time.monotonic() - started_cancel
+
+    assert status["state"] == "cancelled"
+    assert status.get("serve_pid") is None
+    assert len(stopped) == 1
+    assert elapsed < 3.0, "cancel should wake _wait_ready immediately"
+
+
+def test_reconcile_marks_orphaned_cancelling_benchmark_and_kills_server(tmp_path, monkeypatch):
+    import os
+
+    from app import config
+
+    monkeypatch.setattr(config, "ROOT_DIR", tmp_path)
+    state_path = tmp_path / "projects" / "1" / "eval" / "bench_state.json"
+    state_path.parent.mkdir(parents=True)
+    state_path.write_text(json.dumps({"state": "cancelling", "serve_pid": 5353}), encoding="utf-8")
+
+    killed: list[int] = []
+    monkeypatch.setattr(os, "kill", lambda pid, sig: killed.append(pid))
+    monkeypatch.setattr(
+        "app.services.serve_manager._is_our_serving_process", lambda pid: pid == 5353
+    )
+
+    benchmod.reconcile_benchmarks()
+    assert killed == [5353]
+    reconciled = json.loads(state_path.read_text(encoding="utf-8"))
+    assert reconciled["state"] == "error"
+    assert reconciled["serve_pid"] is None
+
+    # benchmark_status also reconciles an orphaned cancelling state if reconcile_benchmarks wasn't called.
+    state_path.write_text(json.dumps({"state": "cancelling", "serve_pid": 5353}), encoding="utf-8")
+    monkeypatch.setattr(benchmod, "_state_path", lambda _pid: state_path)
+    status = benchmod.benchmark_status(1)
+    assert status["state"] == "error"
+    assert status["serve_pid"] is None
+    assert killed == [5353, 5353]
