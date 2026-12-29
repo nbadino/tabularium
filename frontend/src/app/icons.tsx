@@ -235,6 +235,14 @@ export const IconChevron = (p: IconProps) => (
   </Icon>
 )
 
+/** Tag: project-scoped color label for pages. */
+export const IconTag = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M2.5 2.5h5.2l5.8 5.8-5.2 5.2-5.8-5.8z" />
+    <circle cx="5.7" cy="5.7" r="0.8" fill="currentColor" stroke="none" />
+  </Icon>
+)
+
 /** Alarm: the error channel, distinct by shape and not only by colour. */
 export const IconAlert = (p: IconProps) => (
   <Icon {...p}>
