@@ -104,6 +104,8 @@ def load_line_reader(model_dir: str, filename: str):
     if folder not in sys.path:
         sys.path.insert(0, folder)
     spec = importlib.util.spec_from_file_location(f"tabularium_line_reader_{path.stem}", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load line reader from {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -181,7 +183,7 @@ class Gateway:
         self.pool: Pool | None = None
         self.error = ""
         self.providers: list[str] = []
-        self.reader_module = None
+        self.reader_module: Any = None
 
     def load(self) -> None:
         try:
@@ -249,6 +251,8 @@ class Gateway:
         return "failed" if self.error else "starting"
 
     def parse(self, body: bytes) -> dict:
+        if self.pool is None:
+            raise RuntimeError("Indra OCR gateway is not ready")
         import numpy as np
         from PIL import Image
 

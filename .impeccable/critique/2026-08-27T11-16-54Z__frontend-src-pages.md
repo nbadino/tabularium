@@ -10,8 +10,8 @@ slug: frontend-src-pages
 ---
 # Critique — annotation and tables
 
-**Mode:** Operate
-**Provenance:** dual-agent assessment; A examined UX and source without seeing B, B ran detector and browser without seeing A.
+**Mode:** Operate  
+**Provenance:** dual-agent assessment; A examined UX and source without seeing B, B ran detector and browser without seeing A.  
 **Target:** `/home/cappannonno/tabularium/frontend/src/pages` and the annotation studio.
 
 ## Verdict

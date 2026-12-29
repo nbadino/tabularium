@@ -12,6 +12,7 @@ import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from PIL import Image
 
@@ -36,7 +37,7 @@ def main() -> int:
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     ocr = OcrEngine(args.ocr)
-    report = {"created_at": datetime.now(UTC).isoformat(), "items": []}
+    report: dict[str, Any] = {"created_at": datetime.now(UTC).isoformat(), "items": []}
     for source in args.images:
         original = Image.open(source).convert("RGB")
         for engine in args.engines:

@@ -1,11 +1,11 @@
 # Tabularium Frontend UX & Workflow Audit Track
 
-**Status:** Resolved (99/99 Fixed)
-**Audit Date:** 2026-11-22
-**Commit SHA:** `5216840` (`frontend_ux_audit_tabularium`)
-**Target Instance:** `http://127.0.0.1:8789` (isolated `TABULARIUM_ROOT` in `./data`, `TABULARIUM_AUTH=on`)
-**Viewports Tested:** Desktop (`1440×900`), Medium Laptop (`1100×760`), Mobile/Narrow (`390×844`)
-**Locales Tested:** `it` (default), `en`, `fr`
+**Status:** Resolved (99/99 Fixed)  
+**Audit Date:** 2026-11-22  
+**Commit SHA:** `5216840` (`frontend_ux_audit_tabularium`)  
+**Target Instance:** `http://127.0.0.1:8789` (isolated `TABULARIUM_ROOT` in `./data`, `TABULARIUM_AUTH=on`)  
+**Viewports Tested:** Desktop (`1440×900`), Medium Laptop (`1100×760`), Mobile/Narrow (`390×844`)  
+**Locales Tested:** `it` (default), `en`, `fr`  
 **Test Accounts Created:**
 - `audit_admin` (`admin`, email: `admin@audit.local`) — created via first-run `SetupPage`
 - `audit_editor` (`editor`) — invited via `/invito` link (Stage G), tested on shared Project 1 & Studio review submission
