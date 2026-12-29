@@ -11,7 +11,7 @@ import { pageLabel } from '../lib/pageLabel'
 import { saveBlob } from '../lib/saveBlob'
 import type { TableSeries, TableSeriesListResponse, TableSeriesPreview } from '../lib/types'
 
-type Format = 'xlsx' | 'parquet'
+type Format = 'xlsx' | 'parquet' | 'csv'
 
 export default function TableSeriesPage() {
   const { t } = useI18n()
@@ -53,7 +53,12 @@ export default function TableSeriesPage() {
         if (!alive) return
         const cur = selectedIdRef.current
         const nextId = out.items.some((item) => item.id === cur) ? cur : (out.items[0]?.id ?? null)
-        if (out.preview && nextId != null && nextId === out.items[0]?.id) {
+        if (
+          out.preview &&
+          nextId != null &&
+          nextId === out.items[0]?.id &&
+          reqContinuations === continuationsRef.current
+        ) {
           const reqQuery = `verified_only=${verifiedOnly}&continuations=${reqContinuations}`
           bundledPreviewRef.current = {
             key: `${projectId}:${nextId}:${reqQuery}:${previewRetryRef.current}`,
@@ -278,6 +283,14 @@ export default function TableSeriesPage() {
                   {exporting === 'parquet'
                     ? t('tableSeries.exporting')
                     : t('tableSeries.exportParquet')}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={exporting != null}
+                  onClick={() => void download('csv')}
+                >
+                  {exporting === 'csv' ? t('tableSeries.exporting') : t('tableSeries.exportCsv')}
                 </button>
               </div>
               <p className="mb-4 mt-1 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">

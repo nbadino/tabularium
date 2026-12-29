@@ -37,6 +37,11 @@ describe('DisplayControlsPopover', () => {
     fireEvent.change(screen.getByLabelText('Opacità riquadri'), { target: { value: '60' } })
     expect(onChange).toHaveBeenCalledWith({ overlayOpacity: 60 })
 
+    const autoCenterSwitch = screen.getByRole('switch', { name: 'Centra blocco selezionato' })
+    expect(autoCenterSwitch).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(autoCenterSwitch)
+    expect(onChange).toHaveBeenCalledWith({ autoCenterSelection: false })
+
     rerender(
       <DisplayControlsPopover
         settings={{ ...DISPLAY_DEFAULTS, brightness: 130 }}
@@ -68,6 +73,7 @@ describe('DisplayControlsPopover', () => {
     expect(screen.getByLabelText('Luminosità')).toBeInTheDocument()
     expect(screen.getByLabelText('Contrasto')).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: 'Riquadri blocchi' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'Centra blocco selezionato' })).toBeNull()
     expect(screen.queryByRole('group', { name: 'Direzione del testo di trascrizione' })).toBeNull()
   })
 

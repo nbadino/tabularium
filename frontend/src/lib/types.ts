@@ -1434,7 +1434,7 @@ export interface BenchmarkReport {
 }
 
 export interface BenchStatus {
-  state: 'idle' | 'running' | 'done' | 'error'
+  state: 'idle' | 'running' | 'cancelling' | 'done' | 'cancelled' | 'error'
   index?: number
   total?: number
   current_adapter?: string

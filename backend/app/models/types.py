@@ -577,6 +577,3 @@ class SettingsSpec:
 
     def workflow_defaults(self) -> dict[str, Any]:
         return {field.key: field.default for field in self.workflow}
-
-    def workflow_fields(self) -> tuple[WorkflowField, ...]:
-        return self.workflow

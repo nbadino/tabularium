@@ -14,24 +14,6 @@ from .deps import ResourceRead, ResourceWrite
 router = APIRouter(tags=["page-work"])
 
 
-def notify(out: dict, user: dict):
-    # After the commit: the client can read the updated state again at once.
-    try:
-        live.hub.publish(
-            out["page_id"],
-            {
-                "type": "annotations_changed",
-                "page_id": out["page_id"],
-                "revision": out["annotation_revision"],
-                "action": "workflow",
-                "author": {"id": user.get("id"), "username": user.get("username")},
-            },
-        )
-    except Exception:  # The commit stays valid even if the live notification fails.
-        pass
-    return out
-
-
 class AssignmentIn(BaseModel):
     assignee_id: int | None = None
     reviewer_id: int | None = None
@@ -84,7 +66,8 @@ def assign(page_id: int, payload: AssignmentIn, user: ResourceWrite):
             payload.expected_version,
             user,
         )
-    return notify(out, user)
+    live.notify_annotations_changed(out["page_id"], out["annotation_revision"], "workflow", user)
+    return out
 
 
 @router.post("/api/projects/{project_id}/pages/bulk-work")
@@ -102,7 +85,9 @@ def bulk_assign(project_id: int, payload: BulkAssignmentIn, request: Request, us
             confirm_reassign=payload.confirm_reassign,
         )
     for item in report["items"]:
-        notify(item, user)
+        live.notify_annotations_changed(
+            item["page_id"], item["annotation_revision"], "workflow", user
+        )
     return report
 
 
@@ -117,7 +102,8 @@ def submit(page_id: int, payload: SubmissionIn, request: Request, user: Resource
             user,
             parse_lang(request.headers.get("accept-language")),
         )
-    return notify(out, user)
+    live.notify_annotations_changed(out["page_id"], out["annotation_revision"], "workflow", user)
+    return out
 
 
 @router.post("/api/pages/{page_id}/work/review")
@@ -133,7 +119,8 @@ def review(page_id: int, payload: ReviewIn, request: Request, user: ResourceWrit
             user,
             parse_lang(request.headers.get("accept-language")),
         )
-    return notify(out, user)
+    live.notify_annotations_changed(out["page_id"], out["annotation_revision"], "workflow", user)
+    return out
 
 
 @router.post("/api/pages/{page_id}/work/reopen")
@@ -146,4 +133,5 @@ def reopen(page_id: int, payload: ReopenIn, user: ResourceWrite):
             payload.note,
             user,
         )
-    return notify(out, user)
+    live.notify_annotations_changed(out["page_id"], out["annotation_revision"], "workflow", user)
+    return out
