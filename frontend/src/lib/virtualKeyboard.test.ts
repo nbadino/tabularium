@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  areKeyboardLayoutsEqual,
   BUILTIN_KEYBOARD_PRESETS,
+  cloneKeyboardLayout,
   countKeyboardKeys,
   DEFAULT_PROJECT_KEYBOARD,
   expandUnicodeRange,
@@ -163,5 +165,61 @@ describe('virtualKeyboard utilities', () => {
     )
     expect(overLimit.ok).toBe(false)
     if (!overLimit.ok) expect(overLimit.code).toBe('too_many_keys')
+  })
+
+  it('preserves group dir across clone, JSON export, and JSON import, and rejects invalid dir', () => {
+    const layout = {
+      version: 1,
+      groups: [
+        {
+          id: 'g-ar',
+          name: 'Arabic Paleography',
+          dir: 'rtl' as const,
+          keys: [{ id: 'k1', value: 'ا', description: 'Alef' }],
+        },
+        {
+          id: 'g-lat',
+          name: 'Latin',
+          dir: 'ltr' as const,
+          keys: [{ id: 'k2', value: 'ſ' }],
+        },
+      ],
+    }
+
+    const cloned = cloneKeyboardLayout(layout)
+    expect(cloned.groups[0].dir).toBe('rtl')
+    expect(cloned.groups[1].dir).toBe('ltr')
+
+    const exported = serializeVirtualKeyboardJson(layout)
+    const parsed = parseVirtualKeyboardJson(exported)
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) {
+      expect(parsed.layout.groups[0].dir).toBe('rtl')
+      expect(parsed.layout.groups[1].dir).toBe('ltr')
+      expect(areKeyboardLayoutsEqual(layout, parsed.layout)).toBe(true)
+    }
+
+    // Unset dir and explicit 'ltr' are equivalent for dirty comparison, while 'rtl' differs
+    expect(
+      areKeyboardLayoutsEqual(
+        { version: 1, groups: [{ id: 'g1', name: 'Set', keys: [] }] },
+        { version: 1, groups: [{ id: 'g1', name: 'Set', dir: 'ltr', keys: [] }] },
+      ),
+    ).toBe(true)
+    expect(
+      areKeyboardLayoutsEqual(
+        { version: 1, groups: [{ id: 'g1', name: 'Set', keys: [] }] },
+        { version: 1, groups: [{ id: 'g1', name: 'Set', dir: 'rtl', keys: [] }] },
+      ),
+    ).toBe(false)
+
+    const badDir = parseVirtualKeyboardJson(
+      JSON.stringify({
+        version: 1,
+        groups: [{ id: 'g1', name: 'Bad', dir: 'vertical', keys: [] }],
+      }),
+    )
+    expect(badDir.ok).toBe(false)
+    if (!badDir.ok) expect(badDir.code).toBe('structure')
   })
 })

@@ -897,7 +897,9 @@ body:has(.tb-home) .md-footer {
   display: block;
   width: 100%;
   padding: 16px 0;
+  padding-inline-start: 14px;
   border: 0;
+  border-inline-start: 3px solid transparent;
   background: none;
   text-align: left;
   cursor: pointer;
@@ -924,8 +926,16 @@ body:has(.tb-home) .md-footer {
   line-height: 1.48;
 }
 
-.tb-steps button.is-active b {
+.tb-steps button.is-active,
+.tb-steps button[aria-current="step"] {
+  border-inline-start-color: var(--tb-sig);
+}
+
+.tb-steps button.is-active b,
+.tb-steps button[aria-current="step"] b {
   color: var(--tb-sig);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* --- Interactive Aden example --- */

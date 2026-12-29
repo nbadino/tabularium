@@ -11,6 +11,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, useLocation } from 'react-router'
+import { ConfirmProvider } from '../../app/confirm'
+import { UnsavedChangesProvider } from '../../app/unsavedChanges'
 import SettingsPage from './SettingsPage'
 
 /** Probe: MemoryRouter does not touch `window.location`, the route is read from here. */
@@ -76,10 +78,14 @@ vi.mock('../../lib/api', () => ({
 
 const renderPage = (url = '/settings') =>
   render(
-    <MemoryRouter initialEntries={[url]}>
-      <SettingsPage />
-      <LocationProbe />
-    </MemoryRouter>,
+    <ConfirmProvider>
+      <UnsavedChangesProvider>
+        <MemoryRouter initialEntries={[url]}>
+          <SettingsPage />
+          <LocationProbe />
+        </MemoryRouter>
+      </UnsavedChangesProvider>
+    </ConfirmProvider>,
   )
 
 const renderLegacyComputeLink = () => renderPage('/settings?s=calcolo')
@@ -152,5 +158,46 @@ describe('SettingsPage', () => {
     expect(screen.queryByRole('button', { name: 'Dati e backup' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Ambiente' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Identità e accesso' })).toBeNull()
+  })
+
+  it('prompts before switching tabs when AccountSection has unsaved email edits', async () => {
+    const user = userEvent.setup()
+    renderPage('/settings')
+    const emailInput = await screen.findByDisplayValue('x@y.z')
+    await user.clear(emailInput)
+    await user.type(emailInput, 'new@example.org')
+
+    await user.click(screen.getByRole('button', { name: 'Istanza' }))
+    expect(await screen.findByRole('dialog', { name: 'Modifiche non salvate' })).toBeInTheDocument()
+
+    // Canceling stays on Account and preserves the typed email.
+    await user.click(screen.getByRole('button', { name: 'Resta qui' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByDisplayValue('new@example.org')).toBeInTheDocument()
+
+    // Confirming switches to Instance tab.
+    await user.click(screen.getByRole('button', { name: 'Istanza' }))
+    await user.click(await screen.findByRole('button', { name: 'Scarta modifiche' }))
+    expect(await screen.findByRole('region', { name: 'Identità e accesso' })).toBeInTheDocument()
+  })
+
+  it('prompts before switching tabs when InstanceSection has unsaved edits', async () => {
+    const user = userEvent.setup()
+    renderPage('/settings?s=instance')
+    const nameInput = await screen.findByDisplayValue('Archivio')
+    await user.type(nameInput, ' Storico')
+
+    await user.click(screen.getByRole('button', { name: 'Dati e backup' }))
+    expect(await screen.findByRole('dialog', { name: 'Modifiche non salvate' })).toBeInTheDocument()
+
+    // Canceling stays on Instance and preserves the typed instance name.
+    await user.click(screen.getByRole('button', { name: 'Resta qui' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByDisplayValue('Archivio Storico')).toBeInTheDocument()
+
+    // Confirming switches to Data tab.
+    await user.click(screen.getByRole('button', { name: 'Dati e backup' }))
+    await user.click(await screen.findByRole('button', { name: 'Scarta modifiche' }))
+    expect(await screen.findByRole('region', { name: 'Backup del database' })).toBeInTheDocument()
   })
 })

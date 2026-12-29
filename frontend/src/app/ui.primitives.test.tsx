@@ -118,6 +118,56 @@ describe('Tabs', () => {
     expect(tabOne).toHaveClass('tab-off')
     expect(tabTwo).toHaveClass('tab-on')
   })
+
+  it('falls back to the first enabled tab when the selected value is disabled and handles empty or all-disabled lists', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <Tabs
+        ariaLabel="Fallback tabs"
+        value="a"
+        onChange={onChange}
+        items={[
+          { value: 'a', label: 'Alpha', disabled: true, panel: <p>Panel A</p> },
+          { value: 'b', label: 'Beta', panel: <p>Panel B</p> },
+          { value: 'c', label: 'Gamma', panel: <p>Panel C</p> },
+        ]}
+      />,
+    )
+
+    const tabA = screen.getByRole('tab', { name: 'Alpha' })
+    const tabB = screen.getByRole('tab', { name: 'Beta' })
+    const tabC = screen.getByRole('tab', { name: 'Gamma' })
+
+    expect(tabA).toHaveAttribute('tabindex', '-1')
+    expect(tabB).toHaveAttribute('tabindex', '0')
+    expect(tabC).toHaveAttribute('tabindex', '-1')
+
+    // Keydown on disabled tab is ignored; vertical arrows are ignored in horizontal Tabs.
+    fireEvent.keyDown(tabA, { key: 'ArrowRight' })
+    fireEvent.keyDown(tabB, { key: 'ArrowDown' })
+    expect(onChange).not.toHaveBeenCalled()
+
+    // All-disabled list leaves all tabs non-tabbable and ignores keyboard navigation.
+    rerender(
+      <Tabs
+        ariaLabel="Fallback tabs"
+        value="a"
+        onChange={onChange}
+        items={[
+          { value: 'a', label: 'Alpha', disabled: true, panel: <p>Panel A</p> },
+          { value: 'b', label: 'Beta', disabled: true, panel: <p>Panel B</p> },
+        ]}
+      />,
+    )
+    expect(screen.getByRole('tab', { name: 'Alpha' })).toHaveAttribute('tabindex', '-1')
+    expect(screen.getByRole('tab', { name: 'Beta' })).toHaveAttribute('tabindex', '-1')
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Alpha' }), { key: 'ArrowRight' })
+    expect(onChange).not.toHaveBeenCalled()
+
+    // Empty item list renders cleanly without throwing.
+    rerender(<Tabs ariaLabel="Fallback tabs" value="a" onChange={onChange} items={[]} />)
+    expect(screen.getByRole('tablist', { name: 'Fallback tabs' })).toBeEmptyDOMElement()
+  })
 })
 
 describe('Listbox', () => {
@@ -235,6 +285,51 @@ describe('Listbox', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
     expect(screen.getByText('No revisions yet')).toBeInTheDocument()
   })
+
+  it('falls back to the first enabled option when the selected value is disabled and handles all-disabled options', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <Listbox
+        ariaLabel="Revisions"
+        value={1}
+        onChange={onChange}
+        options={[
+          { value: 1, label: 'Rev 1', disabled: true },
+          { value: 2, label: 'Rev 2' },
+          { value: 3, label: 'Rev 3' },
+        ]}
+      />,
+    )
+
+    const opt1 = screen.getByRole('option', { name: 'Rev 1' })
+    const opt2 = screen.getByRole('option', { name: 'Rev 2' })
+    const opt3 = screen.getByRole('option', { name: 'Rev 3' })
+
+    expect(opt1).toHaveAttribute('tabindex', '-1')
+    expect(opt2).toHaveAttribute('tabindex', '0')
+    expect(opt3).toHaveAttribute('tabindex', '-1')
+
+    // Horizontal arrows and Space are not intercepted by Listbox.
+    fireEvent.keyDown(opt2, { key: 'ArrowRight' })
+    fireEvent.keyDown(opt2, { key: ' ' })
+    expect(onChange).not.toHaveBeenCalled()
+
+    rerender(
+      <Listbox
+        ariaLabel="Revisions"
+        value={1}
+        onChange={onChange}
+        options={[
+          { value: 1, label: 'Rev 1', disabled: true },
+          { value: 2, label: 'Rev 2', disabled: true },
+        ]}
+      />,
+    )
+    expect(screen.getByRole('option', { name: 'Rev 1' })).toHaveAttribute('tabindex', '-1')
+    expect(screen.getByRole('option', { name: 'Rev 2' })).toHaveAttribute('tabindex', '-1')
+    fireEvent.keyDown(screen.getByRole('option', { name: 'Rev 1' }), { key: 'ArrowDown' })
+    expect(onChange).not.toHaveBeenCalled()
+  })
 })
 
 describe('RadioGroup', () => {
@@ -292,5 +387,62 @@ describe('RadioGroup', () => {
     fireEvent.keyDown(mid, { key: 'Home' })
     expect(low).toHaveFocus()
     expect(low).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('selects on Space, falls back when selected value is disabled, and handles empty or all-disabled options', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <RadioGroup
+        ariaLabel="Priority"
+        value="low"
+        onChange={onChange}
+        options={[
+          { value: 'low', label: 'Low', disabled: true },
+          { value: 'mid', label: 'Medium' },
+          { value: 'high', label: 'High' },
+        ]}
+      />,
+    )
+
+    const low = screen.getByRole('radio', { name: 'Low' })
+    const mid = screen.getByRole('radio', { name: 'Medium' })
+    const high = screen.getByRole('radio', { name: 'High' })
+
+    // Disabled current value falls back to the first enabled option.
+    expect(low).toHaveAttribute('tabindex', '-1')
+    expect(mid).toHaveAttribute('tabindex', '0')
+    expect(high).toHaveAttribute('tabindex', '-1')
+
+    // Space on an enabled radio selects it and prevents default scrolling.
+    const spaceEvt = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+    mid.dispatchEvent(spaceEvt)
+    expect(spaceEvt.defaultPrevented).toBe(true)
+    expect(onChange).toHaveBeenCalledWith('mid')
+
+    // Space on a disabled radio is ignored.
+    onChange.mockClear()
+    fireEvent.keyDown(low, { key: ' ' })
+    expect(onChange).not.toHaveBeenCalled()
+
+    // All-disabled list leaves every radio non-tabbable and ignores keydown.
+    rerender(
+      <RadioGroup
+        ariaLabel="Priority"
+        value="low"
+        onChange={onChange}
+        options={[
+          { value: 'low', label: 'Low', disabled: true },
+          { value: 'mid', label: 'Medium', disabled: true },
+        ]}
+      />,
+    )
+    expect(screen.getByRole('radio', { name: 'Low' })).toHaveAttribute('tabindex', '-1')
+    expect(screen.getByRole('radio', { name: 'Medium' })).toHaveAttribute('tabindex', '-1')
+    fireEvent.keyDown(screen.getByRole('radio', { name: 'Low' }), { key: 'ArrowRight' })
+    expect(onChange).not.toHaveBeenCalled()
+
+    // Empty option list renders cleanly.
+    rerender(<RadioGroup ariaLabel="Priority" value="low" onChange={onChange} options={[]} />)
+    expect(screen.getByRole('radiogroup', { name: 'Priority' })).toBeEmptyDOMElement()
   })
 })
