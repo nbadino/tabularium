@@ -18,7 +18,8 @@ def read_version() -> tuple[str, tuple[int, int, int]]:
     match = SEMVER.fullmatch(version)
     if not match:
         raise SystemExit(f"VERSION is not valid SemVer: {version!r}")
-    return version, tuple(map(int, match.groups()))
+    major, minor, patch = match.groups()
+    return version, (int(major), int(minor), int(patch))
 
 
 def write_version(version: str, previous: str | None = None) -> None:

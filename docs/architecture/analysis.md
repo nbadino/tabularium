@@ -144,8 +144,9 @@ best evidence of why the invariants exist.
 
 ## 8. Open work
 
-- **Product**: the OCR offline import; OIDC "test connection" and group→role mapping; the
-  remaining screens that could read more from the payload.
+- **Product**: the OCR offline import; the remaining screens that could read more from
+  the payload. OIDC "test connection" and group→role mapping (with opt-in login sync and
+  last-admin protection) are now implemented.
 - **Structure**: `table_detect` is pure but deprecated and still in `services/`; the
   adapters could be read as one layer once the filesystem moves there too (paths, crops,
   run directories are still touched directly).

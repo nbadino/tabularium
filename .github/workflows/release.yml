@@ -176,7 +176,8 @@ jobs:
             echo "tabularium server failed to become healthy" >&2
             exit 1
           fi
-          curl -fsS http://127.0.0.1:8790/ | grep -q '<div id="root">'
+          HOME_HTML="$(curl -fsS http://127.0.0.1:8790/)"
+          grep -q '<div id="root">' <<< "$HOME_HTML"
 
       - name: Assemble archives
         env:
@@ -190,7 +191,7 @@ jobs:
           # Tells run.sh / run.ps1 that this build is prebuilt: never rebuild it.
           echo "${VERSION}" > "stage/${NAME}/frontend/dist/.prebuilt"
           (cd stage && tar -czf "../out/${NAME}.tar.gz" "${NAME}" && zip -qr "../out/${NAME}.zip" "${NAME}")
-          (cd out && sha256sum *.tar.gz *.zip *.whl > SHA256SUMS.txt)
+          (cd out && sha256sum -- *.tar.gz *.zip *.whl > SHA256SUMS.txt)
           ls -l out
 
       - name: Release notes from CHANGELOG
@@ -221,8 +222,8 @@ jobs:
             echo
             echo '```bash'
             echo "cd tabularium-${VERSION}"
-            echo "./scripts/setup_backend.sh   # Windows: scripts\\setup_backend.ps1"
-            echo "./scripts/run.sh             # Windows: scripts\\run.ps1"
+            printf '%s\n' './scripts/setup_backend.sh   # Windows: scripts\setup_backend.ps1'
+            printf '%s\n' './scripts/run.sh             # Windows: scripts\run.ps1'
             echo '```'
             echo
             echo "Container: \`docker pull ghcr.io/nbadino/tabularium:${VERSION}\`."
@@ -370,9 +371,9 @@ jobs:
         run: |
           IMAGE="ghcr.io/$(printf '%s' "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
           VERSION="$(tr -d '[:space:]' < VERSION)"
-          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           {
+            echo "image=${IMAGE}"
+            echo "version=${VERSION}"
             echo "tags<<EOF"
             echo "${IMAGE}:${VERSION}"
             echo "${IMAGE}:sha-${GITHUB_SHA}"

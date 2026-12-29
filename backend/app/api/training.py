@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -15,8 +16,9 @@ from ..errors import AppError, raise_mapped_error
 from ..schemas import TrainConfig
 from ..services import audit as auditsvc
 from ..services import auth as authsvc
-from ..services import auto_training, checkpoint_prepare, custom_models, trainer
+from ..services import auto_training, checkpoint_prepare, custom_models, model_archive, trainer
 from ..services.i18n import parse_lang
+from ..services.model_adapters import get_adapter
 from .deps import ResourceRead, ResourceWrite
 
 router = APIRouter(
@@ -355,6 +357,72 @@ def training_register_model(
             payload={"run_id": model.get("source_run_id"), "adapter_id": model.get("id")},
         )
     return model
+
+
+@router.get("/api/projects/{project_id}/training/runs/{run_id}/checkpoint/export")
+def training_export_checkpoint(
+    project_id: int,
+    run_id: str,
+    _user: AdminWrite,
+    variant: str | None = None,
+) -> StreamingResponse:
+    """Stream a finished training run's checkpoint as a `.tar.gz` bundle."""
+    _require_project(project_id)
+    try:
+        run_dir, meta = trainer._load_run(project_id, run_id)  # noqa: SLF001
+    except FileNotFoundError as exc:
+        raise_mapped_error(404, "training_run_not_found", exc, logger=logger)
+
+    checkpoint = trainer.checkpoint_info(run_dir)
+    if checkpoint is None:
+        raise AppError(404, "model_not_installed")
+
+    choice = (variant or "").strip().lower()
+    if choice == "raw":
+        selected_path = Path(checkpoint["path"])
+        train_type = str(checkpoint.get("train_type") or "lora")
+    elif checkpoint.get("merged_path"):
+        selected_path = Path(checkpoint["merged_path"])
+        train_type = "full"
+    else:
+        selected_path = Path(checkpoint["path"])
+        train_type = str(checkpoint.get("train_type") or "full")
+
+    if not selected_path.is_dir():
+        raise AppError(404, "model_not_installed")
+
+    cfg = meta.get("config") or {}
+    base_id = str(cfg.get("adapter_id") or "").strip() or None
+    base = None
+    if base_id:
+        try:
+            base = get_adapter(base_id)
+        except ValueError:
+            base = None
+
+    display_name = (
+        f"{base.capabilities.display_name} · fine-tuned {run_id}"
+        if base is not None
+        else f"Fine-tuned {run_id}"
+    )
+    manifest = model_archive.build_manifest(
+        adapter_id=f"custom-{run_id}",
+        display_name=display_name,
+        base_adapter_id=base_id,
+        hf_repo=base.capabilities.hf_repo if base is not None else "",
+        hf_revision=base.capabilities.hf_revision if base is not None else None,
+        served_model_name=f"tabularium-{base_id or 'model'}-{run_id}",
+        max_model_len=base.capabilities.max_model_len if base is not None else None,
+        source_train_type=train_type,
+        source_run_id=run_id,
+    )
+    filename = model_archive.safe_archive_filename(f"{base_id or 'checkpoint'}-{run_id}")
+    stream = model_archive.stream_checkpoint_archive(selected_path, manifest)
+    return StreamingResponse(
+        stream,
+        media_type="application/gzip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/api/projects/{project_id}/training/stream")

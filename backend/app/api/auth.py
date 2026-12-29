@@ -400,13 +400,17 @@ def oidc_callback(request: Request, code: str = "", state: str = "") -> Redirect
         return _login_error(exc.code)
     if not setup.email_allowed(identity["email"]):
         return _login_error("oidc_domain")
+    role = oidc.resolve_role(setup, claims)
     with connect() as conn:
+        if setup.sync_roles_on_login:
+            conn.execute("BEGIN IMMEDIATE")
         try:
             user = usersvc.ensure_oidc_user(
                 conn,
                 email=identity["email"],
                 username=identity["username"],
-                role=setup.default_role,
+                role=role,
+                sync_role=setup.sync_roles_on_login,
             )
         except HTTPException as exc:
             # A typed, never confirmed email is not proof of identity (see migration 23).

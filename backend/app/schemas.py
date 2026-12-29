@@ -115,6 +115,9 @@ class SettingsOut(BaseModel):
     oidc_scopes: str = "openid profile email"
     oidc_allowed_domains: list[str] = []
     oidc_button_label: str = "SSO"
+    oidc_groups_claim: str = "groups"
+    oidc_group_role_map: dict[str, str] = Field(default_factory=dict)
+    oidc_sync_roles_on_login: bool = False
     # Never the secret itself: the panel only needs to know that one exists.
     oidc_client_secret_set: bool = False
 
@@ -129,6 +132,9 @@ class SettingsIn(BaseModel):
     oidc_scopes: str | None = Field(default=None, max_length=300)
     oidc_allowed_domains: list[str] | None = None
     oidc_button_label: str | None = Field(default=None, max_length=40)
+    oidc_groups_claim: str | None = Field(default=None, max_length=120)
+    oidc_group_role_map: dict[str, Literal["admin", "editor", "viewer"]] | None = None
+    oidc_sync_roles_on_login: bool | None = None
     # Write-only: stored in the vault, never returned.
     oidc_client_secret: str | None = Field(default=None, max_length=500)
     oidc_client_secret_clear: bool | None = None
@@ -139,6 +145,27 @@ class SettingsIn(BaseModel):
         if v is not None and not v.strip():
             raise ValueError("empty instance name")
         return v
+
+
+class OidcTestIn(BaseModel):
+    """Optional unsaved draft overrides merged over stored settings for a live probe."""
+
+    issuer: str | None = Field(default=None, max_length=300)
+    client_id: str | None = Field(default=None, max_length=200)
+    scopes: str | None = Field(default=None, max_length=300)
+
+
+class OidcTestOut(BaseModel):
+    ok: bool
+    issuer: str = ""
+    authorization_endpoint: str | None = None
+    token_endpoint: str | None = None
+    userinfo_endpoint: str | None = None
+    pkce_s256_supported: bool | None = None
+    scopes_supported: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    error_code: str | None = None
+    detail: str | None = None
 
 
 class SecretIn(BaseModel):
@@ -520,6 +547,9 @@ class TableSeriesRow(BaseModel):
     # Present only when at least one column in the series has a value rule.
     values: list[str] | None = None
     rules: list[str] | None = None
+    # Present only when at least one column in the series is configured as an entity column.
+    entities: list[str] | None = None
+    entity_ids: list[str] | None = None
 
 
 class TableSeriesPreview(BaseModel):
@@ -528,6 +558,8 @@ class TableSeriesPreview(BaseModel):
     # Present only when at least one column in the series has a value rule.
     value_columns: list[str] | None = None
     value_rules: dict[str, ColumnValueRule] | None = None
+    # Present only when at least one column in the series is configured as an entity column.
+    entity_columns: dict[str, str] | None = None
 
 
 class TableSeriesOut(BaseModel):
@@ -1393,3 +1425,84 @@ class QualityAuditReadIn(BaseModel):
 class QualityAuditSettleIn(BaseModel):
     verdict: Literal["dataset_wrong", "auditor_misread", "ambiguous"]
     apply_correction: bool = False
+
+
+# --- Entity layer ----------------------------------------------------------------
+EntityKind = Literal["place", "person", "vessel", "organization", "commodity", "other"]
+EntityAuthority = Literal["wikidata", "geonames", "viaf", "custom"]
+
+
+class EntityCreateIn(BaseModel):
+    kind: EntityKind
+    canonical_name: str = Field(min_length=1, max_length=200)
+    external_id: str | None = Field(default=None, max_length=200)
+    authority: EntityAuthority | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class EntityUpdateIn(BaseModel):
+    kind: EntityKind | None = None
+    canonical_name: str | None = Field(default=None, max_length=200)
+    external_id: str | None = Field(default=None, max_length=200)
+    authority: EntityAuthority | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class EntityOut(BaseModel):
+    id: int
+    project_id: int
+    kind: str
+    canonical_name: str
+    external_id: str | None = None
+    authority: str | None = None
+    notes: str | None = None
+    entity_ref: str
+    created_by: int | None = None
+    created_at: str
+
+
+class EntityListOut(BaseModel):
+    items: list[EntityOut]
+
+
+class EntityCandidateOut(BaseModel):
+    entity_id: int
+    canonical_name: str
+    kind: str
+    entity_ref: str
+    score: float
+    exact: bool = False
+
+
+class EntityMentionSummaryOut(BaseModel):
+    column_name: str
+    kind: str
+    mention_norm: str
+    mention_raw: str
+    count: int
+    status: Literal["confirmed", "rejected", "suggested", "unresolved"]
+    entity_id: int | None = None
+    canonical_name: str | None = None
+    entity_ref: str | None = None
+    candidates: list[EntityCandidateOut] = Field(default_factory=list)
+
+
+class SeriesEntitiesOut(BaseModel):
+    series_id: str
+    columns: list[str]
+    entity_columns: dict[str, str]
+    entities: list[EntityOut]
+    mentions: list[EntityMentionSummaryOut]
+    confirmed_count: int
+    pending_count: int
+
+
+class EntityColumnsPutIn(BaseModel):
+    columns: dict[str, str] = Field(default_factory=dict, max_length=200)
+
+
+class EntityMentionDecisionIn(BaseModel):
+    column_name: str = Field(min_length=1, max_length=200)
+    mention_raw: str = Field(min_length=1, max_length=500)
+    action: Literal["confirm", "reject", "clear"] = "confirm"
+    entity_id: int | None = Field(default=None, ge=1)

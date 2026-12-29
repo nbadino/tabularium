@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { leaveUpload } from '../app/pendingUpload'
+import { setLocale } from '../i18n'
 import { apiGet, apiPatch, apiPost } from '../lib/api'
 import { TestQueryProvider } from '../test/queryWrapper'
 import ProjectDetailPage from './ProjectDetailPage'
@@ -742,5 +743,212 @@ describe('ProjectDetailPage — Pages tab', () => {
         page_no: '7',
       }),
     )
+  })
+
+  it('shows Transform menu in selection bar, runs Rotate 90° CW, and refreshes thumbnails', async () => {
+    setLocale('en')
+    const defaultGet = vi.mocked(apiGet).getMockImplementation()!
+    const defaultPost = vi.mocked(apiPost).getMockImplementation()!
+    state.pages = [page(1, 'new', 0), page(2, 'new', 0)]
+    let pollCalls = 0
+
+    vi.mocked(apiPost).mockImplementation(async (path: string, body?: unknown) => {
+      state.posted.push({ path, body })
+      if (path === '/projects/5/pages/transform') {
+        return { job_id: 'tr-1', status: 'running', total: 2 }
+      }
+      return defaultPost(path, body)
+    })
+    vi.mocked(apiGet).mockImplementation(
+      async (path: string, options?: { signal?: AbortSignal }) => {
+        if (path === '/projects/5/pages/transform/tr-1') {
+          pollCalls += 1
+          return {
+            id: 'tr-1',
+            project_id: 5,
+            status: 'done',
+            operation: 'rotate',
+            angle: 90,
+            current: 2,
+            total: 2,
+            transformed_ids: [1, 2],
+            skipped_ids: [],
+            noop_ids: [],
+            failed: [],
+            cancelled: false,
+          }
+        }
+        return defaultGet(path, options)
+      },
+    )
+
+    try {
+      renderPage()
+      await screen.findByText('p1.png')
+      fireEvent.click(screen.getByRole('button', { name: 'Select all (2)' }))
+      const bar = await screen.findByTestId('selection-bar')
+      const menuTrigger = within(bar).getByText('Transform')
+      fireEvent.click(menuTrigger)
+
+      expect(screen.getByRole('button', { name: 'Rotate 90° CCW' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Rotate 90° CW' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Rotate 180°' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Auto-deskew' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Reset transform' })).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Rotate 90° CW' }))
+
+      await waitFor(() =>
+        expect(state.posted).toContainEqual({
+          path: '/projects/5/pages/transform',
+          body: { page_ids: [1, 2], operation: 'rotate', angle: 90 },
+        }),
+      )
+
+      const banner = await screen.findByTestId('batch-transform-banner')
+      await waitFor(() => expect(pollCalls).toBeGreaterThanOrEqual(1))
+      await waitFor(() => expect(banner).toHaveTextContent('Rotate 90° CW completed'))
+      expect(banner).toHaveTextContent('2 transformed')
+
+      // Thumbnails get a cache-busting ?v= query parameter without a full reload.
+      await waitFor(() => {
+        const imgs = document.querySelectorAll<HTMLImageElement>('img[src*="/pages/1/thumbnail"]')
+        expect(imgs.length).toBeGreaterThan(0)
+        expect(imgs[0].getAttribute('src')).toMatch(/\/pages\/1\/thumbnail\?v=\d+/)
+      })
+    } finally {
+      setLocale('it')
+      vi.mocked(apiGet).mockImplementation(defaultGet)
+      vi.mocked(apiPost).mockImplementation(defaultPost)
+    }
+  })
+
+  it('says annotated pages are skipped and reports how many', async () => {
+    setLocale('en')
+    const defaultGet = vi.mocked(apiGet).getMockImplementation()!
+    const defaultPost = vi.mocked(apiPost).getMockImplementation()!
+    state.pages = [page(1, 'annotated', 3), page(2, 'new', 0)]
+
+    vi.mocked(apiPost).mockImplementation(async (path: string, body?: unknown) => {
+      state.posted.push({ path, body })
+      if (path === '/projects/5/pages/transform') {
+        return { job_id: 'tr-2', status: 'running', total: 2 }
+      }
+      return defaultPost(path, body)
+    })
+    vi.mocked(apiGet).mockImplementation(
+      async (path: string, options?: { signal?: AbortSignal }) => {
+        if (path === '/projects/5/pages/transform/tr-2') {
+          return {
+            id: 'tr-2',
+            project_id: 5,
+            status: 'done',
+            operation: 'deskew',
+            angle: null,
+            current: 2,
+            total: 2,
+            transformed_ids: [2],
+            skipped_ids: [1],
+            noop_ids: [],
+            failed: [],
+            cancelled: false,
+          }
+        }
+        return defaultGet(path, options)
+      },
+    )
+
+    try {
+      renderPage()
+      await screen.findByText('p1.png')
+      fireEvent.click(screen.getByRole('button', { name: 'Select all (2)' }))
+      const bar = await screen.findByTestId('selection-bar')
+      fireEvent.click(within(bar).getByText('Transform'))
+      expect(screen.getByText('1 annotated page will be skipped')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Auto-deskew' }))
+
+      await waitFor(() =>
+        expect(state.posted).toContainEqual({
+          path: '/projects/5/pages/transform',
+          body: { page_ids: [1, 2], operation: 'deskew' },
+        }),
+      )
+      const banner = await screen.findByTestId('batch-transform-banner')
+      await waitFor(() => expect(banner).toHaveTextContent('1 skipped'))
+    } finally {
+      setLocale('it')
+      vi.mocked(apiGet).mockImplementation(defaultGet)
+      vi.mocked(apiPost).mockImplementation(defaultPost)
+    }
+  })
+
+  it('cancels an in-progress batch transform from the banner and reports exact counts', async () => {
+    setLocale('en')
+    const defaultGet = vi.mocked(apiGet).getMockImplementation()!
+    const defaultPost = vi.mocked(apiPost).getMockImplementation()!
+    state.pages = [page(1, 'new', 0), page(2, 'new', 0), page(3, 'new', 0)]
+    let cancelled = false
+
+    vi.mocked(apiPost).mockImplementation(async (path: string, body?: unknown) => {
+      state.posted.push({ path, body })
+      if (path === '/projects/5/pages/transform') {
+        return { job_id: 'tr-3', status: 'running', total: 3 }
+      }
+      if (path === '/projects/5/pages/transform/tr-3/cancel') {
+        cancelled = true
+        return { cancelling: true }
+      }
+      return defaultPost(path, body)
+    })
+    vi.mocked(apiGet).mockImplementation(
+      async (path: string, options?: { signal?: AbortSignal }) => {
+        if (path === '/projects/5/pages/transform/tr-3') {
+          return {
+            id: 'tr-3',
+            project_id: 5,
+            status: cancelled ? 'cancelled' : 'running',
+            operation: 'deskew',
+            angle: null,
+            current: 1,
+            total: 3,
+            transformed_ids: [1],
+            skipped_ids: [],
+            noop_ids: [],
+            failed: [],
+            cancelled,
+          }
+        }
+        return defaultGet(path, options)
+      },
+    )
+
+    try {
+      renderPage()
+      await screen.findByText('p1.png')
+      fireEvent.click(screen.getByRole('button', { name: 'Select all (3)' }))
+      const bar = await screen.findByTestId('selection-bar')
+      fireEvent.click(within(bar).getByText('Transform'))
+      fireEvent.click(screen.getByRole('button', { name: 'Auto-deskew' }))
+
+      const cancelBtn = await screen.findByTestId('batch-transform-cancel')
+      fireEvent.click(cancelBtn)
+
+      await waitFor(() =>
+        expect(state.posted).toContainEqual({
+          path: '/projects/5/pages/transform/tr-3/cancel',
+          body: undefined,
+        }),
+      )
+
+      const banner = await screen.findByTestId('batch-transform-banner')
+      await waitFor(() => expect(banner).toHaveTextContent('Auto-deskew cancelled'))
+      expect(banner).toHaveTextContent('1 transformed')
+      expect(banner).toHaveTextContent('2 remaining')
+    } finally {
+      setLocale('it')
+      vi.mocked(apiGet).mockImplementation(defaultGet)
+      vi.mocked(apiPost).mockImplementation(defaultPost)
+    }
   })
 })

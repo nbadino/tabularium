@@ -1,0 +1,3 @@
+# Fail on Dockerfile parse errors, ShellCheck errors, and error-level Hadolint rules
+# while preserving existing CUDA/ML training Dockerfiles' apt/pip/layering conventions.
+failure-threshold: error

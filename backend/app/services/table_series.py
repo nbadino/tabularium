@@ -17,9 +17,11 @@ from pathlib import Path
 from typing import Any
 
 from ..adapters import pages as pagestore
+from ..domain import entities as entity_domain
 from ..domain import table_series as domain
 from ..domain import values as value_domain
 from ..errors import AppError
+from . import entities as entity_service
 from . import value_layer
 from .table_checks import number
 
@@ -96,31 +98,55 @@ def _build_preview(
     cont_ids: set[int],
 ) -> dict[str, Any]:
     active_rules = value_layer.rules_for_columns(project_id, columns)
-    if not active_rules:
+    active_entity_cols, confirmed_links, entities_by_id = entity_service.resolve_series_columns(
+        project_id, columns
+    )
+    if not active_rules and not active_entity_cols:
         return {"columns": columns, "rows": _preview_rows(selected)}
+    if not active_rules:
+        raw_rows = _preview_rows(selected)
+        out_rows: list[dict[str, Any]] = []
+        for row in raw_rows:
+            ent_names, ent_ids = entity_service.resolve_row_entities(
+                row["cells"], columns, active_entity_cols, confirmed_links, entities_by_id
+            )
+            out_rows.append({**row, "entities": ent_names, "entity_ids": ent_ids})
+        return {
+            "columns": columns,
+            "rows": out_rows,
+            "entity_columns": active_entity_cols,
+        }
     rows, evaluated = value_layer.evaluate_series_rows(
         columns, active_rules, selected, continuation_ids=cont_ids, row_limit=PREVIEW_ROWS
     )
-    out_rows: list[dict[str, Any]] = []
+    out_rows = []
     for row, eval_row in zip(rows, evaluated):
         values_list = [
             value_domain.format_value(eval_row[col].value) if col in eval_row else ""
             for col in columns
         ]
         rules_list = [eval_row[col].rule if col in eval_row else "" for col in columns]
-        out_rows.append(
-            {
-                **{k: v for k, v in row.items() if k not in ("coords", "raw_cells")},
-                "values": values_list,
-                "rules": rules_list,
-            }
-        )
-    return {
+        row_entry: dict[str, Any] = {
+            **{k: v for k, v in row.items() if k not in ("coords", "raw_cells")},
+            "values": values_list,
+            "rules": rules_list,
+        }
+        if active_entity_cols:
+            ent_names, ent_ids = entity_service.resolve_row_entities(
+                row["cells"], columns, active_entity_cols, confirmed_links, entities_by_id
+            )
+            row_entry["entities"] = ent_names
+            row_entry["entity_ids"] = ent_ids
+        out_rows.append(row_entry)
+    result: dict[str, Any] = {
         "columns": columns,
         "rows": out_rows,
         "value_columns": [col for col in columns if col in active_rules],
         "value_rules": {col: value_domain.rule_to_dict(rule) for col, rule in active_rules.items()},
     }
+    if active_entity_cols:
+        result["entity_columns"] = active_entity_cols
+    return result
 
 
 def list_series(
@@ -245,10 +271,11 @@ def preview(
 def _export_columns(
     columns: list[str],
     active_rules: dict[str, value_domain.ColumnRule],
+    active_entity_cols: dict[str, str],
     *,
     include_rules: bool,
 ) -> tuple[list[str], dict[str, str]]:
-    """Return ``(header_names, numeric_value_col_map)`` expanding ruled columns inline."""
+    """Return ``(header_names, col_kinds)`` expanding ruled and entity columns inline."""
     names = [*ORIGIN]
     col_kinds: dict[str, str] = {}
     for col in columns:
@@ -263,6 +290,13 @@ def _export_columns(
                 rule_name = f"{col}_rule"
                 names.append(rule_name)
                 col_kinds[rule_name] = "string"
+        if col in active_entity_cols:
+            ent_name = f"{col}_entity"
+            ent_id = f"{col}_entity_id"
+            names.append(ent_name)
+            names.append(ent_id)
+            col_kinds[ent_name] = "string"
+            col_kinds[ent_id] = "string"
     return names, col_kinds
 
 
@@ -305,6 +339,9 @@ def export(
         )
 
     active_rules = value_layer.rules_for_columns(project_id, columns)
+    active_entity_cols, confirmed_links, entities_by_id = entity_service.resolve_series_columns(
+        project_id, columns
+    )
 
     def _origin(row: dict[str, Any]) -> list[Any]:
         page = row["pdf_page"] + 1 if row["pdf_page"] is not None else None
@@ -322,7 +359,7 @@ def export(
             link,
         ]
 
-    if not active_rules:
+    if not active_rules and not active_entity_cols:
 
         def records() -> Iterator[list[Any]]:
             for row in _rows(selected):
@@ -333,31 +370,63 @@ def export(
         return
 
     emit_rules = True if fmt != "xlsx" else include_rules
-    names, col_kinds = _export_columns(columns, active_rules, include_rules=emit_rules)
-    rows, evaluated = value_layer.evaluate_series_rows(
-        columns, active_rules, selected, continuation_ids=cont_ids
+    names, col_kinds = _export_columns(
+        columns, active_rules, active_entity_cols, include_rules=emit_rules
     )
 
-    def derived_records() -> Iterator[list[Any]]:
-        for row, eval_row in zip(rows, evaluated):
-            out = _origin(row)
-            for idx, col in enumerate(columns):
-                out.append(row["cells"][idx])
-                rule = active_rules.get(col)
-                if rule is not None:
-                    cell = eval_row[col]
-                    is_num = rule.type in _NUMERIC_RULE_TYPES
-                    out.append(_format_cell_for_export(cell.value, fmt=fmt, is_numeric_col=is_num))
-                    if emit_rules:
-                        out.append(cell.rule)
-            yield out
+    if active_rules:
+        rows, evaluated = value_layer.evaluate_series_rows(
+            columns, active_rules, selected, continuation_ids=cont_ids
+        )
+
+        def derived_records() -> Iterator[list[Any]]:
+            for row, eval_row in zip(rows, evaluated):
+                out = _origin(row)
+                for idx, col in enumerate(columns):
+                    cell_text = row["cells"][idx]
+                    out.append(cell_text)
+                    rule = active_rules.get(col)
+                    if rule is not None:
+                        cell = eval_row[col]
+                        is_num = rule.type in _NUMERIC_RULE_TYPES
+                        out.append(
+                            _format_cell_for_export(cell.value, fmt=fmt, is_numeric_col=is_num)
+                        )
+                        if emit_rules:
+                            out.append(cell.rule)
+                    if col in active_entity_cols:
+                        ent_name, ent_id = entity_domain.resolve_cell_entity(
+                            cell_text, col, confirmed_links, entities_by_id
+                        )
+                        out.append(_format_cell_for_export(ent_name, fmt=fmt, is_numeric_col=False))
+                        out.append(_format_cell_for_export(ent_id, fmt=fmt, is_numeric_col=False))
+                yield out
+
+        out_iter = derived_records()
+    else:
+
+        def entity_records() -> Iterator[list[Any]]:
+            for row in _rows(selected):
+                out = _origin(row)
+                for idx, col in enumerate(columns):
+                    cell_text = row["cells"][idx]
+                    out.append(cell_text)
+                    if col in active_entity_cols:
+                        ent_name, ent_id = entity_domain.resolve_cell_entity(
+                            cell_text, col, confirmed_links, entities_by_id
+                        )
+                        out.append(_format_cell_for_export(ent_name, fmt=fmt, is_numeric_col=False))
+                        out.append(_format_cell_for_export(ent_id, fmt=fmt, is_numeric_col=False))
+                yield out
+
+        out_iter = entity_records()
 
     if fmt == "csv":
-        _write_csv(path, names, derived_records())
+        _write_csv(path, names, out_iter)
     elif fmt == "xlsx":
-        _write_xlsx(path, names, derived_records())
+        _write_xlsx(path, names, out_iter)
     else:
-        _write_parquet(path, names, derived_records(), col_kinds=col_kinds)
+        _write_parquet(path, names, out_iter, col_kinds=col_kinds)
 
 
 def _write_csv(path: Path, names: list[str], records: Iterator[list[Any]]) -> None:
