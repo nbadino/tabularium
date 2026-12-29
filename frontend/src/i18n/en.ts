@@ -1812,9 +1812,13 @@ export const en: Dict = {
       contentFilters: 'Content filters',
       regionTypes: 'Region types',
       inlineTags: 'Inline tags',
+      inlineTagsUnsupported:
+        'Inline tags are supported only in PAGE-XML, TEI-XML, and Word (.docx) exports.',
       tagModeAll: 'All tags',
       tagModeSelected: 'Selected',
       tagModeNone: 'None',
+      noMatchingPages: 'No pages match the current filters.',
+      cancelDownload: 'Cancel download',
       docxLayout: 'Word layout',
       docxPageBreaks: 'Page breaks between scans',
       docxLineBreaks: 'Preserve line breaks',

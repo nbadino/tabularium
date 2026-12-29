@@ -8,6 +8,7 @@ owner now; the services keep the decisions (when a job is done, what a failure m
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from typing import Any
 
@@ -44,6 +45,37 @@ def fail(job_id: int, error: str) -> None:
             "heartbeat_at=datetime('now') WHERE id=?",
             (error, job_id),
         )
+
+
+def recover_running(
+    kind: str, dead_error: str
+) -> tuple[dict[str, Any], int, dict[str, Any]] | None:
+    """Recover the latest running job of `kind` if its PID is still alive.
+
+    Marks the row failed with `dead_error` and returns `None` when the PID is
+    missing or no longer alive.
+    """
+    row = running(kind)
+    if row is None:
+        return None
+    pid = int(row["pid"] or 0)
+    try:
+        if pid <= 0:
+            raise OSError(f"{kind} PID missing")
+        os.kill(pid, 0)
+    except OSError:
+        try:
+            fail(row["id"], dead_error)
+        except sqlite3.OperationalError:
+            pass
+        return None
+    try:
+        command = json.loads(row["command_json"] or "{}")
+    except (TypeError, ValueError):
+        command = {}
+    if not isinstance(command, dict):
+        command = {}
+    return row, pid, command
 
 
 def stop(job_id: int, error: str) -> None:

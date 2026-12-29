@@ -1862,9 +1862,13 @@ export const fr: Dict = {
       contentFilters: 'Filtres de contenu',
       regionTypes: 'Types de régions',
       inlineTags: 'Balises en ligne',
+      inlineTagsUnsupported:
+        'Les balises en ligne sont prises en charge uniquement pour les exports PAGE-XML, TEI-XML et Word (.docx).',
       tagModeAll: 'Toutes',
       tagModeSelected: 'Sélection',
       tagModeNone: 'Aucune',
+      noMatchingPages: 'Aucune page ne correspond aux filtres actuels.',
+      cancelDownload: 'Annuler le téléchargement',
       docxLayout: 'Mise en page Word',
       docxPageBreaks: 'Sauts de page entre les scans',
       docxLineBreaks: 'Conserver les sauts de ligne',
