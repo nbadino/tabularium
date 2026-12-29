@@ -292,3 +292,57 @@ it('shows ErrorNotice when creating the sample project fails while keeping First
   ).toBeInTheDocument()
   expect(btn).not.toBeDisabled()
 })
+
+it('shows retryable ErrorNotice and keeps Trash accessible when /projects/trash fails without blocking projects', async () => {
+  let trashFails = true
+  vi.mocked(apiGet).mockImplementation(async (path: string) => {
+    if (path === '/projects') return { items: registers(2) }
+    if (path === '/recognition-runs') return { items: [] }
+    if (path === '/projects/trash') {
+      if (trashFails) throw new Error('Failed to fetch')
+      return {
+        items: [
+          {
+            id: 42,
+            name: 'Gazzetta 1848',
+            created_at: '2026-01-01T00:00:00',
+            owner_id: 1,
+            owner_name: 'admin',
+            deleted_at: '2026-12-20T10:00:00+00:00',
+            deleted_by: 1,
+            deleted_by_name: 'admin',
+            pages_count: 14,
+            days_remaining: 10,
+          },
+        ],
+        total: 1,
+        retention_days: 14,
+      }
+    }
+    return { items: [] }
+  })
+
+  render(
+    <TestQueryProvider>
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
+
+  // Projects list still renders (not blocked by trash error)
+  expect(await screen.findByRole('link', { name: /Registro 1900/ })).toBeInTheDocument()
+
+  // Trash button stays accessible and opens drawer showing loadError instead of empty state
+  const trashBtn = await screen.findByRole('button', { name: /Cestino|Trash/i })
+  fireEvent.click(trashBtn)
+  const drawer = screen.getByRole('dialog', { name: /Cestino|Trash/i })
+  expect(drawer.querySelector('[role="alert"]')).toBeInTheDocument()
+  expect(drawer.textContent).not.toMatch(/Nessun progetto nel cestino|No projects in Trash/i)
+
+  // Retrying inside the drawer refetches /projects/trash and renders the trashed project
+  trashFails = false
+  fireEvent.click(screen.getByRole('button', { name: /Riprova|Retry/i }))
+  expect(await screen.findByText('Gazzetta 1848')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})

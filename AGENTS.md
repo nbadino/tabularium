@@ -122,11 +122,15 @@ pull requests also run strict MkDocs builds in `.github/workflows/docs.yml` with
 deploying; macOS validation runs in its dedicated workflow (`.github/workflows/macos.yml`)
 nightly, on `v*` release tags, and via manual `workflow_dispatch`.
 
-For local browser E2E parity (against a running server with `TABULARIUM_AUTH=off`), run
+For local browser E2E parity (against a running server with `TABULARIUM_AUTH=off`), install the
+minimal E2E dependencies with
+`pip install -c backend/constraints.txt -r backend/requirements.txt -r backend/requirements-e2e.txt`
+(or `backend/requirements-dev.txt`, which includes it) and run
 `npm --prefix frontend run test:e2e`, `npm --prefix frontend run test:e2e:workflow`,
 `npm --prefix frontend run test:e2e:model-provider`,
-`npm --prefix frontend run test:e2e:navigation`, and
-`npm --prefix frontend run test:e2e:responsive`.
+`npm --prefix frontend run test:e2e:navigation`,
+`npm --prefix frontend run test:e2e:responsive`, and
+`npm --prefix frontend run test:e2e:focus`.
 
 ## 4. Where the knowledge lives
 

@@ -194,6 +194,7 @@ export default function ProjectDetailPage() {
   const [trashOpen, setTrashOpen] = useState(false)
   const [trashedPages, setTrashedPages] = useState<TrashedPageItem[]>([])
   const [trashLoading, setTrashLoading] = useState(false)
+  const [trashError, setTrashError] = useState<unknown>(null)
   const [trashRetentionDays, setTrashRetentionDays] = useState(14)
   const [params, setParams] = useSearchParams()
   const view =
@@ -210,6 +211,7 @@ export default function ProjectDetailPage() {
   const [dialogError, setDialogError] = useState<string | null>(null)
   const [moveNotice, setMoveNotice] = useState<string | null>(null)
   const [movePosIds, setMovePosIds] = useState<number[] | null>(null)
+  const [movePosError, setMovePosError] = useState<unknown>(null)
   const [reorderBusy, setReorderBusy] = useState(false)
   const setParam = (key: string, value: string | null, legacyKey?: string) => {
     const next = new URLSearchParams(params)
@@ -940,9 +942,11 @@ export default function ProjectDetailPage() {
         `/projects/${projectId}/trash/pages`,
       )
       setTrashedPages(r.items)
+      setTrashError(null)
       if (r.retention_days != null) setTrashRetentionDays(r.retention_days)
-    } catch {
+    } catch (e) {
       // Keep the main workspace responsive if trash fails to load.
+      setTrashError(e)
     } finally {
       setTrashLoading(false)
     }
@@ -1132,17 +1136,21 @@ export default function ProjectDetailPage() {
     req: PageReorderRequest | { pageIds: number[]; targetPosition: number },
   ) => {
     if (!req.pageIds.length || reorderBusy) return
+    const isModal = 'targetPosition' in req
     setReorderBusy(true)
-    setError(null)
+    if (isModal) {
+      setMovePosError(null)
+    } else {
+      setError(null)
+    }
     try {
-      const payload =
-        'targetPosition' in req
-          ? { page_ids: req.pageIds, target_position: req.targetPosition }
-          : {
-              page_ids: req.pageIds,
-              before_page_id: req.beforePageId,
-              after_page_id: req.afterPageId,
-            }
+      const payload = isModal
+        ? { page_ids: req.pageIds, target_position: req.targetPosition }
+        : {
+            page_ids: req.pageIds,
+            before_page_id: req.beforePageId,
+            after_page_id: req.afterPageId,
+          }
       const res = await apiPost<PageReorderResponse>(
         `/projects/${projectId}/pages/reorder`,
         payload,
@@ -1154,14 +1162,18 @@ export default function ProjectDetailPage() {
       }
       setSelected(new Set())
       setMovePosIds(null)
-      const notice =
-        'targetPosition' in req
-          ? tn('reorder.moved', req.pageIds.length, { position: req.targetPosition })
-          : tn('reorder.reordered', req.pageIds.length)
+      setMovePosError(null)
+      const notice = isModal
+        ? tn('reorder.moved', req.pageIds.length, { position: req.targetPosition })
+        : tn('reorder.reordered', req.pageIds.length)
       setMoveNotice(notice)
       announce(notice)
     } catch (e) {
-      setError(e)
+      if (isModal) {
+        setMovePosError(e)
+      } else {
+        setError(e)
+      }
     } finally {
       setReorderBusy(false)
     }
@@ -1538,7 +1550,7 @@ export default function ProjectDetailPage() {
               {t('project.export.button')}
             </button>
           )}
-          {(trashedPages.length > 0 || canEdit) && (
+          {(trashedPages.length > 0 || canEdit || trashError != null) && (
             <button
               type="button"
               className={`btn ${trashOpen ? 'border-[color:var(--color-sig)] text-[color:var(--color-sig-text)] font-semibold' : ''}`}
@@ -2106,7 +2118,10 @@ export default function ProjectDetailPage() {
                   type="button"
                   className="btn btn-sm border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]"
                   disabled={reorderBusy || pages.length < 2}
-                  onClick={() => setMovePosIds([...selected])}
+                  onClick={() => {
+                    setMovePosError(null)
+                    setMovePosIds([...selected])
+                  }}
                 >
                   {t('reorder.moveToPosition')}
                 </button>
@@ -2496,7 +2511,10 @@ export default function ProjectDetailPage() {
                                   {canEdit && pages.length > 1 && (
                                     <button
                                       type="button"
-                                      onClick={() => setMovePosIds([p.id])}
+                                      onClick={() => {
+                                        setMovePosError(null)
+                                        setMovePosIds([p.id])
+                                      }}
                                       className="btn btn-sm whitespace-nowrap"
                                       aria-label={t('reorder.moveToPositionFor', { page: label })}
                                       title={t('reorder.moveToPosition')}
@@ -2552,6 +2570,8 @@ export default function ProjectDetailPage() {
           projectId={projectId}
           items={trashedPages}
           loading={trashLoading}
+          loadError={trashError}
+          onRetryLoad={() => void refreshTrash()}
           retentionDays={trashRetentionDays}
           canEdit={canEdit}
           onClose={() => setTrashOpen(false)}
@@ -2588,8 +2608,13 @@ export default function ProjectDetailPage() {
             movePosIds.length === 1 ? (positionById.get(movePosIds[0]) ?? null) : null
           }
           busy={reorderBusy}
+          error={movePosError}
+          onDismissError={() => setMovePosError(null)}
           onSubmit={(targetPosition) => void reorderPages({ pageIds: movePosIds, targetPosition })}
-          onClose={() => setMovePosIds(null)}
+          onClose={() => {
+            setMovePosIds(null)
+            setMovePosError(null)
+          }}
         />
       )}
 
