@@ -178,6 +178,38 @@ def test_parse_alto_v2_v4_tags_composed_block_and_fallback_label():
     assert p.blocks[0].content == "LLOYD'S LIST"
     assert p.blocks[1].used_fallback is True
     assert p.blocks[2].content == "Row 1"
+    assert [b.order_idx for b in p.blocks] == [0, 1, 2]
+
+
+def test_parse_alto_nested_composed_block_and_graphical_elements():
+    alto_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<alto xmlns="http://www.loc.gov/standards/alto/ns-v4#">
+  <Layout>
+    <Page ID="page_1" WIDTH="400" HEIGHT="600" PHYSICAL_IMG_NR="1">
+      <PrintSpace HPOS="0" VPOS="0" WIDTH="400" HEIGHT="600">
+        <ComposedBlock ID="cb_container" TYPE="MainZone">
+          <TextBlock ID="tb_nested" HPOS="10" VPOS="10" WIDTH="180" HEIGHT="40">
+            <TextLine><String CONTENT="Nested line"/></TextLine>
+          </TextBlock>
+          <Illustration ID="ill_nested" HPOS="10" VPOS="60" WIDTH="120" HEIGHT="80"/>
+        </ComposedBlock>
+        <ComposedBlock ID="cb_leaf" TYPE="heading" HPOS="10" VPOS="150" WIDTH="180" HEIGHT="25">
+          <TextLine><String CONTENT="Standalone heading"/></TextLine>
+        </ComposedBlock>
+        <GraphicalElement ID="ge1" HPOS="10" VPOS="190" WIDTH="300" HEIGHT="10"/>
+      </PrintSpace>
+    </Page>
+  </Layout>
+</alto>"""
+    from app.services import labeling
+
+    schema = labeling.default_schema()
+    parsed = xml_import.parse_xml_document(alto_xml, "nested.xml", schema.labels)
+    assert len(parsed) == 1
+    blocks = parsed[0].blocks
+    assert [b.label for b in blocks] == ["Text", "Picture", "Title", "Picture"]
+    assert [b.content for b in blocks] == ["Nested line", "", "Standalone heading", ""]
+    assert [b.order_idx for b in blocks] == [0, 1, 2, 3]
 
 
 # --- Round-trip with export_formats.py (PAGE & ALTO) ---------------------------
@@ -425,6 +457,58 @@ def test_zip_mixed_valid_unmatched_malformed_and_unsafe_entries(client: TestClie
     assert r_commit.status_code == 200, r_commit.text
     assert r_commit.json()["pages_updated"] == 1
     assert r_commit.json()["blocks_imported"] == 1
+
+
+def test_preview_reports_unsupported_format_no_pages_and_invalid_zip(client: TestClient):
+    pid, _ = _create_project_with_pages(client, ["p1.png"])
+    unsupported_xml = b'<?xml version="1.0" encoding="UTF-8"?><document><body/></document>'
+    empty_alto_xml = (
+        b'<?xml version="1.0" encoding="UTF-8"?>'
+        b'<alto xmlns="http://www.loc.gov/standards/alto/ns-v4#"><Layout/></alto>'
+    )
+    corrupt_zip = b"not-a-valid-zip-archive"
+
+    r = client.post(
+        f"/api/projects/{pid}/import-annotations/preview",
+        files=[
+            ("files", ("unsupported.xml", unsupported_xml, "application/xml")),
+            ("files", ("empty.xml", empty_alto_xml, "application/xml")),
+            ("files", ("broken.zip", corrupt_zip, "application/zip")),
+        ],
+        headers={"Accept-Language": "en"},
+    )
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["matched_count"] == 0
+    assert data["invalid_count"] == 3
+
+    by_name = {item["file_name"]: item for item in data["items"]}
+    expected_keys = {
+        "file_name",
+        "format",
+        "format_short",
+        "page_id",
+        "page_rel_path",
+        "blocks_count",
+        "existing_blocks",
+        "existing_drafts",
+        "existing_human_blocks",
+        "page_status",
+        "fallback_labels",
+        "status",
+        "reason_code",
+        "reason",
+    }
+    for name in ("unsupported.xml", "empty.xml", "broken.zip"):
+        assert set(by_name[name].keys()) == expected_keys
+        assert by_name[name]["reason"]
+
+    assert by_name["unsupported.xml"]["status"] == "invalid"
+    assert by_name["unsupported.xml"]["reason_code"] == "xml_unsupported_format"
+    assert by_name["empty.xml"]["status"] == "invalid"
+    assert by_name["empty.xml"]["reason_code"] == "xml_no_pages"
+    assert by_name["broken.zip"]["status"] == "skipped"
+    assert by_name["broken.zip"]["reason_code"] == "zip_invalid"
 
 
 def test_zip_enforces_entry_limit(client: TestClient, monkeypatch):

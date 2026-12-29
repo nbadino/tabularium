@@ -1,7 +1,7 @@
 # MonkeyOCRv2 image that trains **and** serves: vLLM 0.11 (the official legacy branch) on top of
 # torch 2.8, so the same GPU can evaluate right after the merge. The ms-swift fork stays the
 # official repository's.
-FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime
+FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime@sha256:417bd75df6365104c283ea4c1651fb3530d9eb5a4c2fafa51943cff2a94e6385
 ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     HF_HOME=/root/.cache/huggingface
 RUN apt-get update \

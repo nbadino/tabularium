@@ -1,0 +1,2 @@
+# Browser E2E test dependencies (scripts/e2e_*.py).
+selenium>=4.55.0,<5

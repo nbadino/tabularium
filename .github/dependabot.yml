@@ -30,5 +30,16 @@ updates:
     schedule: { interval: weekly }
     groups: { npm: { update-types: [minor, patch] } }
   - package-ecosystem: docker
-    directory: /docker/app
+    directories:
+      - /docker/app
+      - /docker/eval-xiaomi
+      - /docker/train-dots
+      - /docker/train-glm
+      - /docker/train-layout
+      - /docker/train-legacy
+      - /docker/train-monkey
+      - /docker/train-paddle
+      - /docker/train-qwen
+      - /docker/train-uocr2
     schedule: { interval: weekly }
+    groups: { docker: { patterns: ["*"] } }

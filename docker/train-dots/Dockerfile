@@ -1,6 +1,6 @@
 # dots.ocr: torch 2.8 base and a prebuilt flash-attn wheel for the same pair. The wheel is
 # chosen by torch's C++ ABI, without compiling.
-FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime
+FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime@sha256:417bd75df6365104c283ea4c1651fb3530d9eb5a4c2fafa51943cff2a94e6385
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
 ENV PIP_NO_CACHE_DIR=1
