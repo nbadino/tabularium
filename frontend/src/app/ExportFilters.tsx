@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { TAG_TYPES } from '../lib/standoff'
@@ -16,6 +16,12 @@ export const EXPORT_REGION_LABELS = [
   'Formula',
 ] as const
 
+export const INLINE_TAG_FORMATS: ReadonlySet<string> = new Set(['page_zip', 'tei_xml', 'docx'])
+
+export function supportsInlineTags(format: string): boolean {
+  return INLINE_TAG_FORMATS.has(format)
+}
+
 export type TagMode = 'all' | 'selected' | 'none'
 
 export interface ExportPageOption {
@@ -30,6 +36,7 @@ export interface ExportFilterParams {
   excludedLabels: string[]
   tagMode: TagMode
   selectedTagTypes: BlockTagType[]
+  supportsInlineTags?: boolean
   isDocx: boolean
   pageBreaks: boolean
   lineBreaks: boolean
@@ -50,7 +57,7 @@ export function appendExportFilterParams(query: URLSearchParams, state: ExportFi
   if (state.excludedLabels.length > 0) {
     query.set('exclude_labels', state.excludedLabels.join(','))
   }
-  if (state.tagMode !== 'all') {
+  if (state.supportsInlineTags !== false && state.tagMode !== 'all') {
     query.set('tag_mode', state.tagMode)
     if (state.tagMode === 'selected' && state.selectedTagTypes.length > 0) {
       query.set('tag_types', state.selectedTagTypes.join(','))
@@ -67,6 +74,8 @@ export function useExportFilters(matchingPages: ExportPageOption[]) {
   const [pageSelectionMode, setPageSelectionMode] = useState<'all' | 'custom'>('all')
   const [selectedPageIds, setSelectedPageIds] = useState<Set<number>>(() => new Set())
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [availableLabels, setLabels] = useState<readonly string[]>(EXPORT_REGION_LABELS)
+  const availableLabelsRef = useRef<readonly string[]>(EXPORT_REGION_LABELS)
   const [selectedLabels, setSelectedLabels] = useState<Set<string>>(
     () => new Set(EXPORT_REGION_LABELS),
   )
@@ -77,6 +86,18 @@ export function useExportFilters(matchingPages: ExportPageOption[]) {
   const [pageBreaks, setPageBreaks] = useState(true)
   const [lineBreaks, setLineBreaks] = useState(false)
   const [includePageHeaders, setIncludePageHeaders] = useState(true)
+
+  /** Replaces the classes on offer: everything is selected but what was already left out. */
+  const setAvailableLabels = useCallback((nextLabels: readonly string[]) => {
+    const prevLabels = availableLabelsRef.current
+    availableLabelsRef.current = nextLabels
+    setLabels(nextLabels)
+    setSelectedLabels((prev) => {
+      const prevExcluded = new Set(prevLabels.filter((label) => !prev.has(label)))
+      const nextSelected = new Set(nextLabels.filter((label) => !prevExcluded.has(label)))
+      return nextSelected.size > 0 ? nextSelected : new Set(nextLabels)
+    })
+  }, [])
 
   const matchingSelectedIds = useMemo(
     () => matchingPages.filter((p) => selectedPageIds.has(p.id)).map((p) => p.id),
@@ -107,7 +128,7 @@ export function useExportFilters(matchingPages: ExportPageOption[]) {
     setSelectedLabels((prev) => {
       const next = new Set(prev)
       if (next.has(label)) {
-        if (next.size > 1) next.delete(label)
+        if (availableLabels.filter((l) => next.has(l)).length > 1) next.delete(label)
       } else {
         next.add(label)
       }
@@ -130,12 +151,13 @@ export function useExportFilters(matchingPages: ExportPageOption[]) {
 
   const clearPages = () => setSelectedPageIds(new Set())
 
-  const appendFilterParams = (query: URLSearchParams, isDocx: boolean) => {
+  const appendFilterParams = (query: URLSearchParams, isDocx: boolean, canFilterTags = true) => {
     appendExportFilterParams(query, {
       pageSelectionMode,
       selectedPageIds: matchingSelectedIds,
-      excludedLabels: EXPORT_REGION_LABELS.filter((l) => !selectedLabels.has(l)),
+      excludedLabels: availableLabels.filter((l) => !selectedLabels.has(l)),
       tagMode,
+      supportsInlineTags: canFilterTags,
       selectedTagTypes: TAG_TYPES.filter((tt) => selectedTagTypes.has(tt)),
       isDocx,
       pageBreaks,
@@ -148,6 +170,8 @@ export function useExportFilters(matchingPages: ExportPageOption[]) {
     pageSelectionMode,
     selectedPageIds,
     pickerOpen,
+    availableLabels,
+    setAvailableLabels,
     selectedLabels,
     tagMode,
     selectedTagTypes,
@@ -299,7 +323,9 @@ export function ExportPagePicker({
 }
 
 export function ExportContentFilters({
+  labels = EXPORT_REGION_LABELS,
   selectedLabels,
+  supportsInlineTags: inlineTagsSupported = true,
   tagMode,
   selectedTagTypes,
   disabled,
@@ -307,7 +333,9 @@ export function ExportContentFilters({
   onTagModeChange,
   onToggleTagType,
 }: {
+  labels?: readonly string[]
   selectedLabels: Set<string>
+  supportsInlineTags?: boolean
   tagMode: TagMode
   selectedTagTypes: Set<BlockTagType>
   disabled: boolean
@@ -329,7 +357,7 @@ export function ExportContentFilters({
           {t('project.export.regionTypes')}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {EXPORT_REGION_LABELS.map((label) => {
+          {labels.map((label) => {
             const active = selectedLabels.has(label)
             return (
               <button
@@ -352,56 +380,67 @@ export function ExportContentFilters({
       </div>
 
       {/* Inline standoff tags */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
-            {t('project.export.inlineTags')}
-          </span>
-          <div className="inline-flex rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] p-0.5">
-            {(
-              [
-                ['all', 'project.export.tagModeAll'],
-                ['selected', 'project.export.tagModeSelected'],
-                ['none', 'project.export.tagModeNone'],
-              ] as const
-            ).map(([value, key]) => (
-              <button
-                key={value}
-                type="button"
-                disabled={disabled}
-                aria-pressed={tagMode === value}
-                onClick={() => onTagModeChange(value)}
-                className={`rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                  tagMode === value
-                    ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[color:var(--color-ink)] shadow-xs'
-                    : 'text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
-                }`}
-              >
-                {t(key)}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {tagMode === 'selected' && (
-          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-0.5 sm:grid-cols-3">
-            {TAG_TYPES.map((tagType) => (
-              <label
-                key={tagType}
-                className="flex cursor-pointer items-center gap-1.5 text-[12px] text-[color:var(--color-ink)]"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedTagTypes.has(tagType)}
+      {inlineTagsSupported ? (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+              {t('project.export.inlineTags')}
+            </span>
+            <div className="inline-flex rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] p-0.5">
+              {(
+                [
+                  ['all', 'project.export.tagModeAll'],
+                  ['selected', 'project.export.tagModeSelected'],
+                  ['none', 'project.export.tagModeNone'],
+                ] as const
+              ).map(([value, key]) => (
+                <button
+                  key={value}
+                  type="button"
                   disabled={disabled}
-                  onChange={() => onToggleTagType(tagType)}
-                />
-                <span>{t(`tags.type.${tagType}`)}</span>
-              </label>
-            ))}
+                  aria-pressed={tagMode === value}
+                  onClick={() => onTagModeChange(value)}
+                  className={`rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    tagMode === value
+                      ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[color:var(--color-ink)] shadow-xs'
+                      : 'text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
+                  }`}
+                >
+                  {t(key)}
+                </button>
+              ))}
+            </div>
           </div>
-        )}
-      </div>
+
+          {tagMode === 'selected' && (
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-0.5 sm:grid-cols-3">
+              {TAG_TYPES.map((tagType) => (
+                <label
+                  key={tagType}
+                  className="flex cursor-pointer items-center gap-1.5 text-[12px] text-[color:var(--color-ink)]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedTagTypes.has(tagType)}
+                    disabled={disabled}
+                    onChange={() => onToggleTagType(tagType)}
+                  />
+                  <span>{t(`tags.type.${tagType}`)}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          <div className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+            {t('project.export.inlineTags')}
+          </div>
+          <p className="rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px] leading-snug text-[color:var(--color-ink-2)]">
+            {t('project.export.inlineTagsUnsupported')}
+          </p>
+        </div>
+      )}
     </div>
   )
 }

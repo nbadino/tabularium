@@ -156,12 +156,14 @@ export function ErrorNotice({
   onRetry,
   retrying = false,
   retryLabel,
+  children,
 }: {
   error: unknown
   onDismiss?: () => void
   onRetry?: () => void
   retrying?: boolean
   retryLabel?: string
+  children?: ReactNode
 }) {
   const { t } = useI18n()
   const e = describeError(error)
@@ -200,6 +202,7 @@ export function ErrorNotice({
       </div>
       <div className="mod-body">
         <p className="text-[13px] text-[color:var(--color-ink)]">{e.messaggio}</p>
+        {children}
         <p className="mt-1.5 text-[12px] text-[color:var(--color-ink-2)]">
           <b className="font-semibold text-[color:var(--color-ink)]">{t('errors.whatToDo')}</b>
           {e.suggerimento}
@@ -1743,6 +1746,7 @@ export function Drawer({
     initialFocusRef,
     fallbackFocusRef,
   })
+  const backdropDismiss = useBackdropDismiss(onClose, closeOnBackdrop && !closeDisabled)
 
   return createPortal(
     <div
@@ -1752,13 +1756,7 @@ export function Drawer({
       }`}
     >
       {showBackdrop && (
-        <div
-          className="fixed inset-0 bg-black/15"
-          aria-hidden="true"
-          onMouseDown={() => {
-            if (closeOnBackdrop && !closeDisabled) onClose()
-          }}
-        />
+        <div className="fixed inset-0 bg-black/15" aria-hidden="true" {...backdropDismiss} />
       )}
       <aside
         ref={dialogRef}

@@ -178,17 +178,30 @@ export function attachmentFilename(header: string | null): string | null {
 export async function apiDownloadFile(
   path: string,
   onProgress?: (bytes: number) => void,
+  signal?: AbortSignal,
 ): Promise<{ blob: Blob; filename: string | null }> {
   const url = joinPath(path)
   let res: Response
   try {
-    res = await fetch(url, { headers: { 'Accept-Language': getLocale() } })
+    res = await fetch(url, { headers: { 'Accept-Language': getLocale() }, signal })
   } catch (e) {
+    if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) {
+      throw e
+    }
     throw new ApiError('GET', path, null, e instanceof Error ? e.message : String(e))
   }
   if (!res.ok) throw new ApiError('GET', path, res.status, await res.text())
   const filename = attachmentFilename(res.headers.get('Content-Disposition'))
-  if (!res.body || !onProgress) return { blob: await res.blob(), filename }
+  if (!res.body || !onProgress) {
+    try {
+      return { blob: await res.blob(), filename }
+    } catch (e) {
+      if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) {
+        throw e
+      }
+      throw new ApiError('GET', path, null, e instanceof Error ? e.message : String(e))
+    }
+  }
   const reader = res.body.getReader()
   const parts: Uint8Array[] = []
   let received = 0
@@ -197,7 +210,16 @@ export async function apiDownloadFile(
     try {
       chunk = await reader.read()
     } catch (e) {
+      if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) {
+        throw e
+      }
       throw new ApiError('GET', path, null, e instanceof Error ? e.message : String(e))
+    }
+    if (signal?.aborted) {
+      await reader.cancel().catch(() => {})
+      throw signal.reason instanceof Error
+        ? signal.reason
+        : new DOMException('The operation was aborted.', 'AbortError')
     }
     if (chunk.done) break
     parts.push(chunk.value)

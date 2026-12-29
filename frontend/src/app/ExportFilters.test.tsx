@@ -169,4 +169,20 @@ describe('useExportFilters', () => {
     expect(noTags.get('tag_mode')).toBe('none')
     expect(noTags.has('tag_types')).toBe(false)
   })
+
+  it('offers the project classes, keeps what was left out, and never drops the last one', () => {
+    const { result } = renderHook(() => useExportFilters(samplePages))
+    act(() => result.current.toggleLabel('Table'))
+    act(() => result.current.setAvailableLabels(['Table', 'Ship', 'Port']))
+    expect(result.current.selectedLabels).toEqual(new Set(['Ship', 'Port']))
+
+    const query = new URLSearchParams()
+    act(() => result.current.setTagMode('none'))
+    result.current.appendFilterParams(query, false, false)
+    expect(query.toString()).toBe('exclude_labels=Table')
+
+    act(() => result.current.toggleLabel('Ship'))
+    act(() => result.current.toggleLabel('Port'))
+    expect(result.current.selectedLabels).toEqual(new Set(['Port']))
+  })
 })
