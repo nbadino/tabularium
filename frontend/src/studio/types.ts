@@ -6,6 +6,11 @@ export type Tool = 'select' | 'rect' | 'polygon' | 'split' | 'pan'
 
 export type SplitAxis = 'horizontal' | 'vertical'
 
+export interface UpdateBlockOptions {
+  /** History coalescing key for merging rapid geometry bursts into a single undo step. */
+  coalesceKey?: string
+}
+
 export interface DisplayBlock {
   /** id client (uuid) */
   id: string

@@ -28,7 +28,13 @@ import {
   matchesAltShortcut,
   useVirtualKeyboard,
 } from '../../lib/virtualKeyboard'
-import type { DisplayBlock, LivePrefillOutput, PrefillDraft, SplitAxis } from '../types'
+import type {
+  DisplayBlock,
+  LivePrefillOutput,
+  PrefillDraft,
+  SplitAxis,
+  UpdateBlockOptions,
+} from '../types'
 import {
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
@@ -634,7 +640,7 @@ interface BlockRowProps {
   canMerge: boolean
   onMergeBlocks?: () => void
   onMove?: (id: string, dir: -1 | 1) => void
-  onUpdateBlock?: (id: string, points: Pt[]) => void
+  onUpdateBlock?: (id: string, points: Pt[], opts?: UpdateBlockOptions) => void
   splitAxis?: SplitAxis
   onSplitAxisChange?: (axis: SplitAxis) => void
   onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
@@ -938,7 +944,7 @@ interface ContentPaneProps {
   /** Reading order: governed by the rows, not by a second list. */
   onMove?: (id: string, dir: -1 | 1) => void
   /** Geometry updates routed through `onUpdateBlock` (display coordinates). */
-  onUpdateBlock?: (id: string, points: Pt[]) => void
+  onUpdateBlock?: (id: string, points: Pt[], opts?: UpdateBlockOptions) => void
   /** Split orientation and split action shared with `StudioCanvas`. */
   splitAxis?: SplitAxis
   onSplitAxisChange?: (axis: SplitAxis) => void
