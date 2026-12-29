@@ -100,10 +100,21 @@ def benchmark_status(
     project_id: int,
     _auth: ResourceRead,
 ) -> dict:
-    """Benchmark state (running/done/error) — survives a page refresh."""
+    """Benchmark state (running/cancelling/done/cancelled/error) — survives a page refresh."""
     with connect() as conn:
         _get_project_or_404(conn, project_id)
     return benchmod.benchmark_status(project_id)
+
+
+@router.post("/api/projects/{project_id}/benchmark/cancel")
+def cancel_benchmark(
+    project_id: int,
+    _auth: ResourceWrite,
+) -> dict:
+    """Cooperatively cancel an active benchmark job."""
+    with connect() as conn:
+        _get_project_or_404(conn, project_id)
+    return benchmod.cancel_benchmark(project_id)
 
 
 @router.get("/api/projects/{project_id}/benchmark/latest")
