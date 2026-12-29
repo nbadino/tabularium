@@ -2808,7 +2808,8 @@ export const en: Dict = {
     regionAria: 'Scan workspace',
     aria: 'Page with {n} annotated blocks. The layers list in the right column is the keyboard-navigable equivalent of this canvas.',
     polygonHint: 'Click to add vertices · Double-click or press Enter to close · Esc to cancel',
-    polygonEditHint: 'Drag a vertex to reshape · Click midpoint to add · Del removes point',
+    polygonEditHint:
+      'Drag a vertex to reshape · [ / ] cycles vertices · Click midpoint to add · Del removes point',
     selectHint:
       'Drag or use arrow keys on a block · Alt+arrows resize · Hold Space to drag the page',
     rectHint: 'Drag or click two corners to create a rectangle · Space moves the page',
