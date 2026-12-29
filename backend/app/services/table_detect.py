@@ -235,7 +235,7 @@ def _components(ink: np.ndarray) -> np.ndarray:
     xs1 = np.array([run[2] for run in runs])
     _, index = np.unique(roots, return_inverse=True)
 
-    count = int(index.max()) + 1
+    count = int(np.max(index)) + 1
     big = np.iinfo(np.int64).max
     out = np.zeros((count, 5), dtype=np.int64)
     out[:, 0] = big
@@ -551,7 +551,7 @@ def _peaks(
         value = smooth[x]
         if value < min_count:
             continue
-        if value != smooth[max(0, x - tol) : x + tol + 1].max():
+        if value != np.max(smooth[max(0, x - tol) : x + tol + 1]):
             continue
         if not out or x - out[-1][0] > 2 * tol:
             out.append((x, float(value)))
@@ -930,7 +930,7 @@ def fill_cells(
                     if crop.width >= 2 and crop.height >= 2:
                         scale = target_h / crop.height
                         crop = crop.resize(
-                            (max(8, int(crop.width * scale)), target_h), Image.LANCZOS
+                            (max(8, int(crop.width * scale)), target_h), Image.Resampling.LANCZOS
                         )
                         text, score = engine.recognize_line(crop)
                     if score < min_score:
