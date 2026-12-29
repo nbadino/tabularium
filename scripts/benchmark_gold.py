@@ -15,6 +15,7 @@ import statistics
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from app.services import evaluate, inference, model_adapters
 from PIL import Image
@@ -70,7 +71,7 @@ def main() -> int:
         / "report.json"
     )
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    report = {
+    report: dict[str, Any] = {
         "schema": "tabularium-vlm-labeled-benchmark-v1",
         "dataset": str(args.dataset),
         "samples": len(samples),

@@ -85,7 +85,7 @@ step "backend tests"
 (cd "$ROOT/backend" && "$PY" -m pytest -q)
 
 step "python typecheck (mypy)"
-(cd "$ROOT" && "$PY" -m mypy backend/app)
+(cd "$ROOT" && "$PY" -m mypy backend/app && "$PY" -m mypy clients/python scripts)
 
 step "frontend typecheck"
 (cd "$ROOT/frontend" && npm run --silent typecheck)

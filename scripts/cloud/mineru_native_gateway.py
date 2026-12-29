@@ -53,6 +53,8 @@ async def _startup() -> None:
 
 
 def _apply_generation(overrides: dict) -> None:
+    if _client is None or _default_sampling_params is None:
+        raise RuntimeError("MinerU native client is not initialized")
     if not overrides:
         _client.sampling_params = dict(_default_sampling_params)
         return
