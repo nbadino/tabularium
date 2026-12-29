@@ -93,11 +93,15 @@ def watch(minutes: int, stop) -> None:
             last_use = time.monotonic()
         received = now
         if time.monotonic() - last_use >= minutes * 60:
-            print(time.strftime("%FT%TZ", time.gmtime()), f"idle for {minutes} min: pausing")
+            print(
+                time.strftime("%FT%TZ", time.gmtime()),
+                f"idle for {minutes} min: pausing",
+                flush=True,
+            )
             try:
                 stop()
             except Exception as exc:  # noqa: BLE001 - the next samples try again
-                print(f"pause failed: {exc}")
+                print(f"pause failed: {exc}", flush=True)
             time.sleep(60)
 
 
@@ -132,7 +136,6 @@ def main() -> None:
     null = os.open(os.devnull, os.O_RDONLY)
     for target, source in ((0, null), (1, log), (2, log)):
         os.dup2(source, target)
-    sys.stdout.reconfigure(line_buffering=True)
     watch(minutes, lambda: pause(instance_id, key))
 
 
