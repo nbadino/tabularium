@@ -15,6 +15,37 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/*.txt
+      - name: Cache pre-commit environments
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-py3.12-${{ hashFiles('.pre-commit-config.yaml') }}
+          restore-keys: |
+            pre-commit-${{ runner.os }}-py3.12-
+      - name: Install pre-commit
+        run: |
+          PRE_COMMIT_SPEC="$(grep -E '^pre-commit([[:space:]<>=!~;]|$)' backend/requirements-dev.txt | head -n 1)"
+          pip install -c backend/constraints.txt "$PRE_COMMIT_SPEC"
+      - name: Hygiene hooks (pre-commit)
+        run: |
+          for hook in check-yaml end-of-file-fixer trailing-whitespace check-merge-conflict; do
+            pre-commit run "$hook" --all-files --show-diff-on-failure
+          done
+      - name: Workflow lint (actionlint)
+        run: pre-commit run actionlint --all-files
+      - name: Dockerfile lint (hadolint)
+        run: pre-commit run hadolint --all-files
+
   backend-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15

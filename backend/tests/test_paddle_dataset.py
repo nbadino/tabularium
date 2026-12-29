@@ -225,3 +225,97 @@ def test_label_map_is_the_inverse_of_the_xiaomi_reading():
         assert category in detector.CATEGORIES, category
         if label not in lossy:
             assert XIAOMI_LABELS[category] == label, (label, category)
+
+
+def test_paddle_build_replays_persisted_manual_split_and_explicit_override(tmp_path: Path):
+    archive = tmp_path / "archive"
+    archive.mkdir(parents=True)
+    for i, name in enumerate(("p01.png", "p02.png", "p03.png")):
+        image = Image.new("RGB", (600, 400), (255, 255, 255 - i))
+        image.save(archive / name)
+
+    with TestClient(app) as client:
+        pid = client.post(
+            "/api/projects", json={"name": "PaddleManual", "archive_dir": str(archive)}
+        ).json()["id"]
+        client.post(f"/api/projects/{pid}/scan")
+        pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
+        page_ids = [p["id"] for p in pages]
+        for page_id in page_ids:
+            revision = client.get(f"/api/pages/{page_id}/annotations").json()["annotation_revision"]
+            client.put(
+                f"/api/pages/{page_id}/annotations",
+                json={
+                    "expected_revision": revision,
+                    "items": [
+                        {
+                            "label": "Title",
+                            "kind": "rect",
+                            "points": [[20, 20], [580, 120]],
+                            "content": f"Title {page_id}",
+                            "order_idx": 1,
+                            "confirmed": True,
+                        }
+                    ],
+                },
+            )
+            with connect() as conn:
+                conn.execute("UPDATE pages SET status='approved' WHERE id=?", (page_id,))
+
+        # Canonical dataset build with manual validation = [page_ids[1]]
+        ds_res = client.post(
+            f"/api/projects/{pid}/datasets/build",
+            json={
+                "split_mode": "manual",
+                "approved_only": True,
+                "validation_page_ids": [page_ids[1]],
+            },
+        )
+        assert ds_res.status_code == 200, ds_res.text
+
+        # Paddle build with default request replays persisted manual split from report.json
+        p_res = client.post(
+            f"/api/projects/{pid}/datasets/build-paddle",
+            json={"approved_only": True},
+        )
+        assert p_res.status_code == 200, p_res.text
+        manifest = p_res.json()
+        val_coco = json.loads(Path(manifest["files"]["layout_val"]).read_text(encoding="utf-8"))
+        train_coco = json.loads(Path(manifest["files"]["layout_train"]).read_text(encoding="utf-8"))
+        assert [img["id"] for img in val_coco["images"]] == [page_ids[1]]
+        assert sorted(img["id"] for img in train_coco["images"]) == sorted(
+            [page_ids[0], page_ids[2]]
+        )
+
+        # A page that is no longer approved stays out, even though the saved split lists it.
+        with connect() as conn:
+            conn.execute("UPDATE pages SET status='annotated' WHERE id=?", (page_ids[2],))
+        p_filtered = client.post(
+            f"/api/projects/{pid}/datasets/build-paddle", json={"approved_only": True}
+        )
+        assert p_filtered.status_code == 200, p_filtered.text
+        filtered = {
+            split: json.loads(
+                Path(p_filtered.json()["files"][f"layout_{split}"]).read_text(encoding="utf-8")
+            )
+            for split in ("train", "val")
+        }
+        assert [img["id"] for img in filtered["train"]["images"]] == [page_ids[0]]
+        assert [img["id"] for img in filtered["val"]["images"]] == [page_ids[1]]
+        with connect() as conn:
+            conn.execute("UPDATE pages SET status='approved' WHERE id=?", (page_ids[2],))
+
+        # Explicit manual override on build-paddle
+        p_override = client.post(
+            f"/api/projects/{pid}/datasets/build-paddle",
+            json={
+                "approved_only": True,
+                "split_mode": "manual",
+                "validation_page_ids": [page_ids[0]],
+            },
+        )
+        assert p_override.status_code == 200, p_override.text
+        override_val = json.loads(
+            Path(p_override.json()["files"]["layout_val"]).read_text(encoding="utf-8")
+        )
+        assert [img["id"] for img in override_val["images"]] == [page_ids[0]]

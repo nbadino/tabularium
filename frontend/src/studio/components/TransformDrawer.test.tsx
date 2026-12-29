@@ -157,12 +157,17 @@ describe('TransformDrawer accessible handles and point geometry controls', () =>
     )
   })
 
-  it('supports single-pointer point selection, directional nudges, and numeric X/Y inputs without dragging', () => {
+  it('supports single-pointer point selection, directional nudges, and numeric X/Y inputs without dragging', async () => {
     const onCornersSpy = vi.fn()
     render(<StatefulDrawer initialEngine="perspective" onCornersSpy={onCornersSpy} />)
 
     const selector = screen.getByRole('combobox', { name: 'Point' })
-    fireEvent.change(selector, { target: { value: 'corner-1' } })
+    expect(selector).toHaveAttribute('data-size', 'compact')
+    fireEvent.click(selector)
+    const pointListbox = await screen.findByRole('listbox', { name: 'Point' })
+    fireEvent.click(
+      pointListbox.querySelector<HTMLButtonElement>('[role="option"][data-value="corner-1"]')!,
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Move point left' }))
     expect(onCornersSpy).toHaveBeenLastCalledWith([

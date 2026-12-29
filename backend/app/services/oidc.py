@@ -27,19 +27,30 @@ import re
 import secrets
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import httpx
 
 from ..adapters import store
-from . import vault
+from . import url_security, vault
+from .url_security import (
+    is_http_url as _is_http_url,
+)
+from .url_security import (
+    is_link_local_or_metadata_url,
+    is_loopback_url,
+    resolves_to_link_local_or_metadata,
+)
+
+_ORIG_HTTPX_GET = httpx.get
 
 _STATE_PREFIX = "oidc_state:"
 _STATE_TTL_SECONDS = 600
 _DISCOVERY_TTL_SECONDS = 3600
 _DISCOVERY: dict[str, tuple[float, dict]] = {}
+_ROLE_RANK: dict[str, int] = {"viewer": 1, "editor": 2, "admin": 3}
 
 
 class OidcError(Exception):
@@ -61,6 +72,9 @@ class OidcSetup:
     allowed_domains: tuple[str, ...]
     button_label: str
     default_role: str
+    groups_claim: str = "groups"
+    group_role_map: dict[str, str] = field(default_factory=dict)
+    sync_roles_on_login: bool = False
 
     @property
     def ready(self) -> bool:
@@ -78,6 +92,15 @@ def setup_from_settings(settings: dict) -> OidcSetup:
     domains = settings.get("oidc_allowed_domains") or []
     if isinstance(domains, str):
         domains = [item.strip() for item in domains.replace(",", " ").split()]
+    raw_map = settings.get("oidc_group_role_map")
+    group_role_map: dict[str, str] = {}
+    if isinstance(raw_map, dict):
+        for raw_group, raw_role in raw_map.items():
+            group = str(raw_group).strip()
+            role = str(raw_role).strip().lower()
+            if group and role in _ROLE_RANK:
+                group_role_map[group] = role
+    groups_claim = str(settings.get("oidc_groups_claim") or "groups").strip() or "groups"
     return OidcSetup(
         enabled=bool(settings.get("oidc_enabled")),
         issuer=str(settings.get("oidc_issuer") or "").strip().rstrip("/"),
@@ -89,27 +112,200 @@ def setup_from_settings(settings: dict) -> OidcSetup:
         ),
         button_label=str(settings.get("oidc_button_label") or "SSO").strip() or "SSO",
         default_role=str(settings.get("default_new_user_role") or "editor"),
+        groups_claim=groups_claim,
+        group_role_map=group_role_map,
+        sync_roles_on_login=bool(settings.get("oidc_sync_roles_on_login")),
     )
 
 
-def _discovery(setup: OidcSetup) -> dict:
-    cached = _DISCOVERY.get(setup.issuer)
-    if cached and cached[0] > time.monotonic():
-        return cached[1]
-    url = f"{setup.issuer}/.well-known/openid-configuration"
+def extract_groups(claims: dict, claim_name: str) -> list[str]:
+    """Read group names from a list claim or a comma-separated string claim.
+
+    A space never separates: "Print Admins" is one group, not a member of "Admins".
+    """
+    if not isinstance(claims, dict) or not claim_name:
+        return []
+    raw = claims.get(claim_name)
+    if isinstance(raw, list):
+        return [item.strip() for item in raw if isinstance(item, str) and item.strip()]
+    if isinstance(raw, str):
+        return [item.strip() for item in raw.split(",") if item.strip()]
+    return []
+
+
+def resolve_role(setup: OidcSetup, claims: dict) -> str:
+    """Resolve the highest-privilege role matched via `group_role_map`, or `default_role`."""
+    normalized_map = {
+        str(group).strip().lower(): str(role).strip().lower()
+        for group, role in setup.group_role_map.items()
+        if str(group).strip() and str(role).strip().lower() in _ROLE_RANK
+    }
+    best_role: str | None = None
+    best_rank = 0
+    for group in extract_groups(claims, setup.groups_claim):
+        mapped = normalized_map.get(group.lower())
+        if mapped is not None and _ROLE_RANK[mapped] > best_rank:
+            best_role = mapped
+            best_rank = _ROLE_RANK[mapped]
+    return best_role if best_role is not None else setup.default_role
+
+
+def _validate_issuer(issuer: str) -> str:
+    normalized = (issuer or "").strip().rstrip("/")
+    if not normalized:
+        raise OidcError("oidc_discovery", "OIDC issuer is not configured")
+    if not _is_http_url(normalized):
+        raise OidcError("oidc_discovery", "the OIDC issuer must be an https:// or http:// URL")
+    return normalized
+
+
+def _fetch_discovery_document(issuer: str) -> dict:
+    if is_link_local_or_metadata_url(issuer):
+        raise OidcError(
+            "oidc_discovery",
+            "OIDC discovery cannot target link-local or cloud metadata addresses",
+        )
+    resolve_dns = (
+        httpx.get is _ORIG_HTTPX_GET
+        or url_security.socket.getaddrinfo is not url_security._ORIG_GETADDRINFO
+    )
+    if resolve_dns and resolves_to_link_local_or_metadata(issuer):
+        raise OidcError(
+            "oidc_discovery",
+            "OIDC discovery cannot target link-local or cloud metadata addresses",
+        )
+    url = f"{issuer}/.well-known/openid-configuration"
     try:
-        response = httpx.get(url, timeout=10.0, follow_redirects=True)
+        response = httpx.get(url, timeout=10.0, follow_redirects=False)
+        status = getattr(response, "status_code", 200)
+        if isinstance(status, int) and 300 <= status < 400:
+            raise OidcError(
+                "oidc_discovery", f"discovery returned unexpected redirect (HTTP {status})"
+            )
         response.raise_for_status()
         document = response.json()
+    except OidcError:
+        raise
     except (httpx.HTTPError, ValueError) as exc:
         raise OidcError("oidc_discovery", f"discovery not reachable: {exc}") from exc
+    if not isinstance(document, dict):
+        raise OidcError("oidc_discovery", "discovery document is not an object")
+    return document
+
+
+def _discovery(setup: OidcSetup) -> dict:
+    issuer = _validate_issuer(setup.issuer)
+    cached = _DISCOVERY.get(issuer)
+    if cached and cached[0] > time.monotonic():
+        return cached[1]
+    document = _fetch_discovery_document(issuer)
     for key in ("authorization_endpoint", "token_endpoint"):
         if not document.get(key):
             raise OidcError("oidc_discovery", f"discovery document without {key}")
-    if not str(document["authorization_endpoint"]).startswith(("https://", "http://")):
+    if not _is_http_url(str(document["authorization_endpoint"])):
         raise OidcError("oidc_discovery", "invalid authorization_endpoint")
-    _DISCOVERY[setup.issuer] = (time.monotonic() + _DISCOVERY_TTL_SECONDS, document)
+    if not _is_http_url(str(document["token_endpoint"])):
+        raise OidcError("oidc_discovery", "invalid token_endpoint")
+    userinfo_endpoint = document.get("userinfo_endpoint")
+    if userinfo_endpoint and not _is_http_url(str(userinfo_endpoint)):
+        raise OidcError("oidc_discovery", "invalid userinfo_endpoint")
+    _DISCOVERY[issuer] = (time.monotonic() + _DISCOVERY_TTL_SECONDS, document)
     return document
+
+
+def test_connection(setup: OidcSetup) -> dict:
+    """Probe the provider discovery document live, bypassing `_DISCOVERY`.
+
+    Never sends or returns `setup.client_secret`.
+    """
+    issuer = (setup.issuer or "").strip().rstrip("/")
+    result: dict = {
+        "ok": False,
+        "issuer": issuer,
+        "authorization_endpoint": None,
+        "token_endpoint": None,
+        "userinfo_endpoint": None,
+        "pkce_s256_supported": None,
+        "scopes_supported": [],
+        "warnings": [],
+        "error_code": None,
+        "detail": None,
+    }
+    try:
+        issuer = _validate_issuer(issuer)
+        result["issuer"] = issuer
+        document = _fetch_discovery_document(issuer)
+    except OidcError as exc:
+        result["error_code"] = exc.code
+        result["detail"] = exc.detail
+        return result
+
+    warnings: list[str] = []
+    if urlparse(issuer).scheme == "http" and not is_loopback_url(issuer):
+        warnings.append(
+            "Issuer uses http:// instead of https://; HTTPS is required when saving outside localhost."
+        )
+
+    doc_issuer = str(document.get("issuer") or "").strip().rstrip("/")
+    if not doc_issuer:
+        warnings.append("Discovery document did not declare an issuer.")
+    elif doc_issuer != issuer:
+        warnings.append(
+            f"Discovered issuer '{doc_issuer}' does not match configured issuer '{issuer}'."
+        )
+
+    auth_ep = str(document.get("authorization_endpoint") or "").strip() or None
+    token_ep = str(document.get("token_endpoint") or "").strip() or None
+    userinfo_ep = str(document.get("userinfo_endpoint") or "").strip() or None
+    result["authorization_endpoint"] = auth_ep
+    result["token_endpoint"] = token_ep
+    result["userinfo_endpoint"] = userinfo_ep
+
+    raw_methods = document.get("code_challenge_methods_supported")
+    if isinstance(raw_methods, list):
+        pkce_ok = "S256" in raw_methods
+        result["pkce_s256_supported"] = pkce_ok
+        if not pkce_ok:
+            warnings.append(
+                "The provider does not advertise PKCE S256 support in code_challenge_methods_supported."
+            )
+    else:
+        result["pkce_s256_supported"] = None
+        warnings.append(
+            "The provider did not declare code_challenge_methods_supported; PKCE S256 support could not be verified."
+        )
+
+    raw_scopes = document.get("scopes_supported")
+    scopes_supported: list[str] = []
+    if isinstance(raw_scopes, list):
+        scopes_supported = [
+            item.strip() for item in raw_scopes if isinstance(item, str) and item.strip()
+        ]
+    result["scopes_supported"] = scopes_supported
+    if scopes_supported:
+        supported_set = set(scopes_supported)
+        for scope in setup.scopes.split():
+            if scope not in supported_set:
+                warnings.append(f"Requested scope '{scope}' is not listed in scopes_supported.")
+
+    result["warnings"] = warnings
+
+    for key, value in (
+        ("authorization_endpoint", auth_ep),
+        ("token_endpoint", token_ep),
+        ("userinfo_endpoint", userinfo_ep),
+    ):
+        if not value:
+            result["error_code"] = "oidc_discovery"
+            result["detail"] = f"discovery document without {key}"
+            return result
+        if not _is_http_url(value):
+            result["error_code"] = "oidc_discovery"
+            result["detail"] = f"invalid {key}"
+            return result
+
+    result["ok"] = True
+    return result
 
 
 def _now() -> str:

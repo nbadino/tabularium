@@ -46,8 +46,24 @@ export interface InstanceSettings {
   oidc_scopes: string
   oidc_allowed_domains: string[]
   oidc_button_label: string
+  oidc_groups_claim: string
+  oidc_group_role_map: Record<string, 'admin' | 'editor' | 'viewer'>
+  oidc_sync_roles_on_login: boolean
   /** The secret itself never arrives: only whether one is stored. */
   oidc_client_secret_set: boolean
+}
+
+export interface OidcTestResult {
+  ok: boolean
+  issuer: string
+  authorization_endpoint: string | null
+  token_endpoint: string | null
+  userinfo_endpoint: string | null
+  pkce_s256_supported: boolean | null
+  scopes_supported: string[]
+  warnings: string[]
+  error_code: string | null
+  detail: string | null
 }
 
 export interface HealthResponse {
@@ -209,6 +225,36 @@ export interface PageOrderItem {
 export interface PageReorderResponse {
   items: PageOrderItem[]
   updated: number
+}
+
+export type BatchTransformOperation = 'rotate' | 'deskew' | 'reset'
+export type BatchTransformAngle = 90 | 180 | 270
+
+export interface BatchTransformFailure {
+  page_id: number
+  error: string
+}
+
+export interface BatchTransformStartResponse {
+  job_id: string
+  status: 'running'
+  total: number
+}
+
+export interface BatchTransformJob {
+  id: string
+  project_id: number
+  status: 'running' | 'done' | 'cancelled' | 'failed'
+  operation: BatchTransformOperation
+  angle: BatchTransformAngle | null
+  current: number
+  total: number
+  transformed_ids: number[]
+  skipped_ids: number[]
+  noop_ids: number[]
+  failed: BatchTransformFailure[]
+  cancelled?: boolean
+  error?: string | null
 }
 
 export interface TrashedPageItem {
@@ -755,6 +801,107 @@ export interface TableSeries {
   continuation_rows: number
 }
 
+export type ValueRuleType = 'text' | 'number' | 'money' | 'quantity' | 'date'
+export type NilMeaning = 'zero' | 'missing'
+export type ThousandsSep = 'comma' | 'dot' | 'auto'
+export type DateYearSource = 'issue_date' | 'none'
+
+export interface ColumnValueRule {
+  type: ValueRuleType
+  nil_meaning: NilMeaning | null
+  thousands_sep: ThousandsSep
+  ditto: boolean
+  ditto_across_continuations: boolean
+  unit: string | null
+  date_year_source: DateYearSource
+  calendar: 'gregorian'
+}
+
+export interface UnreadCellSample {
+  block_id: number
+  page_id: number | null
+  r: number
+  c: number
+  table_row: number
+  column: string
+  stale_manual: boolean
+}
+
+export interface UnreadCellGroup {
+  text: string
+  count: number
+  columns: string[]
+  samples: UnreadCellSample[]
+}
+
+export interface SeriesValueRules {
+  series_id: string
+  columns: string[]
+  rules: Record<string, ColumnValueRule>
+  suggestions: Record<string, ValueRuleType>
+  unread: UnreadCellGroup[]
+  unread_total: number
+}
+
+export interface ManualCellValue {
+  block_id: number
+  r: number
+  c: number
+  value: string
+  text_at_decision: string
+  user_id: number | null
+  decided_at: string
+}
+
+export type EntityKind = 'place' | 'person' | 'vessel' | 'organization' | 'commodity' | 'other'
+export type EntityAuthority = 'wikidata' | 'geonames' | 'viaf' | 'custom'
+export type EntityMentionStatus = 'confirmed' | 'rejected' | 'suggested' | 'unresolved'
+
+export interface ProjectEntity {
+  id: number
+  project_id: number
+  kind: EntityKind
+  canonical_name: string
+  external_id: string | null
+  authority: EntityAuthority | null
+  notes: string | null
+  entity_ref: string
+  created_by: number | null
+  created_at: string
+}
+
+export interface EntityCandidate {
+  entity_id: number
+  canonical_name: string
+  kind: EntityKind
+  entity_ref: string
+  score: number
+  exact: boolean
+}
+
+export interface EntityMentionSummary {
+  column_name: string
+  kind: EntityKind
+  mention_norm: string
+  mention_raw: string
+  count: number
+  status: EntityMentionStatus
+  entity_id: number | null
+  canonical_name: string | null
+  entity_ref: string | null
+  candidates: EntityCandidate[]
+}
+
+export interface SeriesEntities {
+  series_id: string
+  columns: string[]
+  entity_columns: Record<string, EntityKind>
+  entities: ProjectEntity[]
+  mentions: EntityMentionSummary[]
+  confirmed_count: number
+  pending_count: number
+}
+
 export interface TableSeriesPreview {
   columns: string[]
   rows: {
@@ -766,7 +913,14 @@ export interface TableSeriesPreview {
     table_row: number
     verified: boolean
     cells: string[]
+    values?: string[]
+    rules?: string[]
+    entities?: string[]
+    entity_ids?: string[]
   }[]
+  value_columns?: string[]
+  value_rules?: Record<string, ColumnValueRule>
+  entity_columns?: Record<string, EntityKind>
 }
 
 export interface TableSeriesListResponse {
@@ -933,9 +1087,22 @@ export interface DatasetReport {
   project_id: number
   built_at: string
   collection_scope?: CollectionScope
-  split: { ratio: number; seed: number; strategy?: string }
+  split: {
+    mode?: 'auto' | 'manual'
+    ratio: number
+    seed: number
+    strategy?: string
+    validation_scope?: CollectionScope | null
+  }
   adapter_id?: string
-  pages: { total: number; with_blocks: number; train: number; val: number }
+  pages: {
+    total: number
+    with_blocks: number
+    train: number
+    val: number
+    train_ids?: number[]
+    val_ids?: number[]
+  }
   counts: Record<string, { train: number; val: number }>
   crops_generated: number
   warnings: string[]
@@ -1640,4 +1807,131 @@ export interface AutoTrainingJob {
   gold_eval?: GoldEvalPlan
   created_at: string
   updated_at: string
+}
+
+// --- Quality audit --------------------------------------------------------------
+
+export type QualityAuditStratify = 'none' | 'column' | 'decade'
+export type QualityAuditVerdict = 'match' | 'dataset_wrong' | 'auditor_misread' | 'ambiguous'
+export type QualityAuditSettlement = 'dataset_wrong' | 'auditor_misread' | 'ambiguous'
+
+export interface QualityAuditPrecisionRow {
+  size: number
+  zero_errors_ci_95: [number, number]
+  two_pct_errors: number
+  two_pct_ci_95: [number, number]
+}
+
+export interface QualityAuditBreakdownRow {
+  column?: string
+  period?: string
+  drawn: number
+  checked: number
+  wrong: number
+  digits_wrong: number
+  illegible: number
+  ambiguous: number
+  rate: number | null
+  ci_95: [number, number] | null
+  digits_rate: number | null
+  digits_ci_95: [number, number] | null
+}
+
+export interface QualityAuditErrorCell {
+  id: number
+  stratum: string
+  is_empty: boolean
+  block_id: number
+  page_id: number
+  r: number
+  c: number
+  column_name: string
+  issue_date: string | null
+  text_at_draw: string
+  reading: string
+  digits_differ: boolean
+}
+
+export interface QualityAuditReport {
+  performed: boolean
+  closed: boolean
+  reason: string | null
+  rate: number | null
+  ci_95: [number, number] | null
+  digits_error_rate: number | null
+  digits_ci_95: [number, number] | null
+  total_drawn: number
+  read_count: number
+  disagreements_total: number | null
+  disagreements_settled: number | null
+  illegible_count: number
+  illegible_share: number | null
+  checked_nonempty: number
+  wrong_nonempty: number
+  digits_wrong_nonempty: number
+  ambiguous_count: number
+  empty_checked: number
+  empty_missed: number
+  empty_missed_rate: number | null
+  by_column: QualityAuditBreakdownRow[]
+  by_period: QualityAuditBreakdownRow[]
+  errors: QualityAuditErrorCell[]
+  headline: string | null
+  unrecognized_rows_note: string
+}
+
+export interface QualityAuditCell {
+  id: number
+  audit_id: number
+  stratum: string | null
+  is_empty: boolean | null
+  block_id: number
+  page_id: number
+  r: number
+  c: number
+  column_name: string
+  issue_date: string | null
+  text_at_draw: string | null
+  reading: string | null
+  illegible: boolean
+  verdict: QualityAuditVerdict | null
+  reader_id: number | null
+  read_at: string | null
+  is_read: boolean
+  matches?: boolean | null
+  digits_differ?: boolean | null
+  disagreement?: boolean
+}
+
+export interface QualityAuditSummary {
+  id: number
+  project_id: number
+  series_key: string
+  columns: string[]
+  scope: { verified_only: boolean; continuations: boolean; stratify: QualityAuditStratify }
+  seed: number
+  size: number
+  population: number
+  strata_counts: Record<string, { population: number; drawn: number; is_empty: boolean }>
+  created_by: number | null
+  created_at: string
+  closed_at: string | null
+  closed: boolean
+  read_count: number
+  total_drawn: number
+  report: QualityAuditReport
+}
+
+export interface QualityAuditDetail
+  extends Omit<QualityAuditSummary, 'read_count' | 'total_drawn'> {
+  changed_since_draw: number
+  stale: boolean
+  self_annotated_pages: number
+  unrecognized_rows_note: string
+  cells: QualityAuditCell[]
+}
+
+export interface QualityAuditListResponse {
+  items: QualityAuditSummary[]
+  what_size_buys: QualityAuditPrecisionRow[]
 }

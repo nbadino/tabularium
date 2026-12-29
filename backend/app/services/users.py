@@ -6,6 +6,7 @@ the same rules.
 
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -14,6 +15,7 @@ from ..adapters import users as accountstore
 from ..errors import AppError
 from . import security
 
+logger = logging.getLogger(__name__)
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9._-]{3,40}$")
 ROLES = {"admin", "editor", "viewer"}
 
@@ -221,14 +223,17 @@ def ensure_oidc_user(
     email: str,
     username: str,
     role: str,
+    sync_role: bool = False,
 ) -> dict:
     """Return the account for an OIDC identity, creating it on first login.
 
     The link is the verified email: an administrator who already created the account
-    keeps its role and its projects. A new account gets the instance's default role and
-    a password nobody knows — it is a random token hashed and discarded, so the local
-    login form cannot be used for it until someone resets the password on purpose.
+    keeps its role and its projects unless `sync_role` is enabled (and even then the
+    last active administrator is never demoted). A new account gets the resolved role
+    and a password nobody knows — it is a random token hashed and discarded, so the
+    local login form cannot be used for it until someone resets the password on purpose.
     """
+    role = validate_role(role)
     email = email.strip().lower()
     existing = accountstore.by_email(email, conn)
     if existing is not None:
@@ -236,11 +241,28 @@ def ensure_oidc_user(
             raise AppError(403, "account_disabled")
         if not existing["email_confirmed"]:
             raise AppError(403, "email_unconfirmed")
+        updated = False
         if existing["must_change_password"]:
             # The forced change asks for a temporary password whoever signs in here never
             # received. It is discarded, as for a new account below.
             set_password(conn, existing["id"], security.new_token())
-            return accountstore.by_email(email, conn)
+            updated = True
+        if sync_role and existing["role"] != role:
+            if (
+                existing["role"] == "admin"
+                and role != "admin"
+                and accountstore.count_active_admins(conn) <= 1
+            ):
+                logger.warning(
+                    "Refusing OIDC role sync demotion for last active admin user_id=%s (requested role=%s)",
+                    existing["id"],
+                    role,
+                )
+            else:
+                accountstore.update_fields(conn, existing["id"], {"role": role})
+                updated = True
+        if updated:
+            return accountstore.by_email(email, conn) or existing
         return existing
 
     base = normalize_username(username) or "user"

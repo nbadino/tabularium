@@ -2,7 +2,7 @@
 target: frontend annotation and tables
 total_score: 18
 max_score: 40
-na_heuristics: 
+na_heuristics:
 p0_count: 1
 p1_count: 4
 timestamp: 2026-08-27T11-16-54Z

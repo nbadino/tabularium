@@ -11,8 +11,9 @@ import logging
 from fastapi import APIRouter
 
 from ..errors import raise_mapped_error
-from ..schemas import SettingsIn, SettingsOut
+from ..schemas import OidcTestIn, OidcTestOut, SettingsIn, SettingsOut
 from ..services import auth as authsvc
+from ..services import oidc
 from ..services import settings as settingssvc
 from .deps import CurrentUser
 
@@ -37,3 +38,21 @@ def update_settings(
     except ValueError as exc:
         raise_mapped_error(422, "settings_invalid", exc, logger=logger)
     return SettingsOut(**saved)
+
+
+@router.post("/api/settings/oidc/test", response_model=OidcTestOut)
+def test_oidc_connection(
+    _user: CurrentUser,
+    payload: OidcTestIn | None = None,
+) -> OidcTestOut:
+    authsvc.require_admin(_user)
+    settings = settingssvc.get_app_settings()
+    if payload is not None:
+        if payload.issuer is not None:
+            settings["oidc_issuer"] = payload.issuer
+        if payload.client_id is not None:
+            settings["oidc_client_id"] = payload.client_id
+        if payload.scopes is not None:
+            settings["oidc_scopes"] = payload.scopes
+    setup = oidc.setup_from_settings(settings)
+    return OidcTestOut(**oidc.test_connection(setup))

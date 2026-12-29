@@ -169,4 +169,52 @@ describe('Select', () => {
     // Skips disabled Beta and moves directly to Gamma.
     expect(screen.getByRole('option', { name: 'Gamma' })).toHaveFocus()
   })
+
+  it('supports compact sizing for dense toolbars without affecting default size', () => {
+    const { rerender } = render(
+      <Select
+        value="Text"
+        options={OPTIONS}
+        onChange={() => {}}
+        ariaLabel="Toolbar select"
+        className="fld !w-auto"
+      />,
+    )
+    const defaultCombo = screen.getByRole('combobox', { name: 'Toolbar select' })
+    expect(defaultCombo).toHaveAttribute('data-size', 'default')
+    expect(defaultCombo).not.toHaveClass('h-6')
+
+    rerender(
+      <Select
+        size="compact"
+        value="Text"
+        options={OPTIONS}
+        onChange={() => {}}
+        ariaLabel="Toolbar select"
+        className="fld !w-auto"
+      />,
+    )
+    const compactCombo = screen.getByRole('combobox', { name: 'Toolbar select' })
+    expect(compactCombo).toHaveAttribute('data-size', 'compact')
+    expect(compactCombo).toHaveClass('h-6', '!text-[11px]', '!px-1.5', '!py-0')
+  })
+
+  it('stops single-key shortcut propagation when focused while closed', () => {
+    const onWindowKey = vi.fn()
+    window.addEventListener('keydown', onWindowKey)
+    render(
+      <Select
+        size="compact"
+        value="Text"
+        options={OPTIONS}
+        onChange={() => {}}
+        ariaLabel="Point"
+      />,
+    )
+    const combo = screen.getByRole('combobox', { name: 'Point' })
+    combo.focus()
+    fireEvent.keyDown(combo, { key: 'r' })
+    expect(onWindowKey).not.toHaveBeenCalled()
+    window.removeEventListener('keydown', onWindowKey)
+  })
 })

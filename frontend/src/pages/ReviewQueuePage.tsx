@@ -7,7 +7,7 @@ import { BulkAssignControls, BulkWorkResultBanner, useBulkWorkAssign } from '../
 import { DataTable, Th } from '../app/DataTable'
 import { projectAccess } from '../app/projectAccess'
 import { projectPath } from '../app/projectPaths'
-import { Badge, ErrorNotice, Notice, PageHeader, SkeletonLines } from '../app/ui'
+import { Badge, ErrorNotice, Field, Notice, PageHeader, Select, SkeletonLines } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
 import type { BulkWorkTarget } from '../lib/bulkWork'
@@ -350,120 +350,110 @@ export default function ReviewQueuePage() {
       {/* Filter Bar */}
       <section
         aria-label={t('reviewQueue.filtersLabel')}
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2.5"
+        className="flex flex-wrap items-end justify-between gap-3 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2"
       >
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
-            <span className="font-medium">{t('reviewQueue.collection')}</span>
-            <select
-              aria-label={t('reviewQueue.collection')}
-              className="fld !w-auto !py-1 !text-[12px]"
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label={t('reviewQueue.collection')}>
+            <Select
+              ariaLabel={t('reviewQueue.collection')}
+              className="fld !w-auto"
               value={collectionParam}
-              onChange={(e) => updateFilter({ collection: e.target.value || null })}
-            >
-              <option value="">{t('reviewQueue.allCollections')}</option>
-              <option value="none">{t('reviewQueue.noCollection')}</option>
-              {(collections?.collections ?? []).map((c) => (
-                <option key={c.id} value={String(c.id)}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(v) => updateFilter({ collection: v || null })}
+              options={[
+                { value: '', label: t('reviewQueue.allCollections') },
+                { value: 'none', label: t('reviewQueue.noCollection') },
+                ...(collections?.collections ?? []).map((c) => ({
+                  value: String(c.id),
+                  label: c.name,
+                })),
+              ]}
+            />
+          </Field>
 
           {auth.enabled && (
             <>
-              <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
-                <span className="font-medium">{t('reviewQueue.annotator')}</span>
-                <select
-                  aria-label={t('reviewQueue.annotator')}
-                  className="fld !w-auto !py-1 !text-[12px]"
+              <Field label={t('reviewQueue.annotator')}>
+                <Select
+                  ariaLabel={t('reviewQueue.annotator')}
+                  className="fld !w-auto"
                   value={annotatorValue}
-                  onChange={(e) => {
-                    const val = e.target.value
+                  onChange={(val) => {
                     if (val === '__unassigned') {
                       updateFilter({ assignee_id: null, unassigned_only: 'true' })
                     } else {
                       updateFilter({ assignee_id: val || null, unassigned_only: null })
                     }
                   }}
-                >
-                  <option value="">{t('reviewQueue.allPeople')}</option>
-                  <option value="__unassigned">{t('work.unassigned')}</option>
-                  {workMembers.map((m) => (
-                    <option key={m.id} value={String(m.id)}>
-                      {m.username}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={[
+                    { value: '', label: t('reviewQueue.allPeople') },
+                    { value: '__unassigned', label: t('work.unassigned') },
+                    ...workMembers.map((m) => ({
+                      value: String(m.id),
+                      label: m.username,
+                    })),
+                  ]}
+                />
+              </Field>
 
-              <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
-                <span className="font-medium">{t('reviewQueue.reviewer')}</span>
-                <select
-                  aria-label={t('reviewQueue.reviewer')}
-                  className="fld !w-auto !py-1 !text-[12px]"
+              <Field label={t('reviewQueue.reviewer')}>
+                <Select
+                  ariaLabel={t('reviewQueue.reviewer')}
+                  className="fld !w-auto"
                   value={reviewerParam}
-                  onChange={(e) => updateFilter({ reviewer_id: e.target.value || null })}
-                >
-                  <option value="">{t('reviewQueue.allPeople')}</option>
-                  {workMembers.map((m) => (
-                    <option key={m.id} value={String(m.id)}>
-                      {m.username}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  onChange={(v) => updateFilter({ reviewer_id: v || null })}
+                  options={[
+                    { value: '', label: t('reviewQueue.allPeople') },
+                    ...workMembers.map((m) => ({
+                      value: String(m.id),
+                      label: m.username,
+                    })),
+                  ]}
+                />
+              </Field>
 
-              <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
-                <span className="font-medium">{t('reviewQueue.state')}</span>
-                <select
-                  aria-label={t('reviewQueue.state')}
-                  className="fld !w-auto !py-1 !text-[12px]"
+              <Field label={t('reviewQueue.state')}>
+                <Select
+                  ariaLabel={t('reviewQueue.state')}
+                  className="fld !w-auto"
                   value={workStateParam}
-                  onChange={(e) => updateFilter({ work_state: e.target.value || null })}
-                >
-                  <option value="">{t('reviewQueue.allStates')}</option>
-                  {WORK_STATES.map((s) => (
-                    <option key={s} value={s}>
-                      {t(`work.state.${s}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  onChange={(v) => updateFilter({ work_state: v || null })}
+                  options={[
+                    { value: '', label: t('reviewQueue.allStates') },
+                    ...WORK_STATES.map((s) => ({
+                      value: s,
+                      label: t(`work.state.${s}`),
+                    })),
+                  ]}
+                />
+              </Field>
             </>
           )}
 
-          <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
-            <span className="font-medium">{t('reviewQueue.why')}</span>
-            <select
-              aria-label={t('reviewQueue.why')}
-              className="fld !w-auto !py-1 !text-[12px]"
+          <Field label={t('reviewQueue.why')}>
+            <Select
+              ariaLabel={t('reviewQueue.why')}
+              className="fld !w-auto"
               value={doubtKindParam}
-              onChange={(e) => updateFilter({ doubt_kind: e.target.value || null })}
-            >
-              <option value="">{t('reviewQueue.allDoubts')}</option>
-              {DOUBT_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {doubtLabel(kind)}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(v) => updateFilter({ doubt_kind: v || null })}
+              options={[
+                { value: '', label: t('reviewQueue.allDoubts') },
+                ...DOUBT_KINDS.map((kind) => ({
+                  value: kind,
+                  label: doubtLabel(kind),
+                })),
+              ]}
+            />
+          </Field>
 
           {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="text-[12px] font-medium text-[color:var(--color-ink-2)] underline underline-offset-2 hover:text-[color:var(--color-ink)]"
-            >
+            <button type="button" onClick={resetFilters} className="btn btn-sm">
               {t('reviewQueue.resetFilters')}
             </button>
           )}
         </div>
 
         {queue && (
-          <div className="mono text-[11px] text-[color:var(--color-ink-2)]">
+          <div className="mono self-end pb-1 text-[11px] text-[color:var(--color-ink-2)]">
             {t('reviewQueue.showingCount', { shown: queue.items.length })} ·{' '}
             {t('reviewQueue.counts', { unread: queue.unread, done: queue.done })}
           </div>

@@ -10,7 +10,7 @@
 # Bind to loopback and put a TLS proxy in front. Creating the first admin needs the
 # setup token printed in the container log (docker logs) and stored in /data/setup-token.
 # Digests pinned for reproducible builds; Dependabot (docker) proposes the updates.
-FROM node:26-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS frontend
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS frontend
 WORKDIR /src/frontend
 # Serve the interface under a sub-path (e.g. /tabularium/) by building with
 # --build-arg TABULARIUM_BASE_PATH=/tabularium/ and stripping the prefix at the proxy.

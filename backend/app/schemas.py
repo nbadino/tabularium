@@ -115,6 +115,9 @@ class SettingsOut(BaseModel):
     oidc_scopes: str = "openid profile email"
     oidc_allowed_domains: list[str] = []
     oidc_button_label: str = "SSO"
+    oidc_groups_claim: str = "groups"
+    oidc_group_role_map: dict[str, str] = Field(default_factory=dict)
+    oidc_sync_roles_on_login: bool = False
     # Never the secret itself: the panel only needs to know that one exists.
     oidc_client_secret_set: bool = False
 
@@ -129,6 +132,9 @@ class SettingsIn(BaseModel):
     oidc_scopes: str | None = Field(default=None, max_length=300)
     oidc_allowed_domains: list[str] | None = None
     oidc_button_label: str | None = Field(default=None, max_length=40)
+    oidc_groups_claim: str | None = Field(default=None, max_length=120)
+    oidc_group_role_map: dict[str, Literal["admin", "editor", "viewer"]] | None = None
+    oidc_sync_roles_on_login: bool | None = None
     # Write-only: stored in the vault, never returned.
     oidc_client_secret: str | None = Field(default=None, max_length=500)
     oidc_client_secret_clear: bool | None = None
@@ -139,6 +145,27 @@ class SettingsIn(BaseModel):
         if v is not None and not v.strip():
             raise ValueError("empty instance name")
         return v
+
+
+class OidcTestIn(BaseModel):
+    """Optional unsaved draft overrides merged over stored settings for a live probe."""
+
+    issuer: str | None = Field(default=None, max_length=300)
+    client_id: str | None = Field(default=None, max_length=200)
+    scopes: str | None = Field(default=None, max_length=300)
+
+
+class OidcTestOut(BaseModel):
+    ok: bool
+    issuer: str = ""
+    authorization_endpoint: str | None = None
+    token_endpoint: str | None = None
+    userinfo_endpoint: str | None = None
+    pkce_s256_supported: bool | None = None
+    scopes_supported: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    error_code: str | None = None
+    detail: str | None = None
 
 
 class SecretIn(BaseModel):
@@ -450,6 +477,64 @@ class TableSeriesItem(BaseModel):
     continuation_rows: int
 
 
+class ColumnValueRule(BaseModel):
+    type: Literal["text", "number", "money", "quantity", "date"]
+    nil_meaning: Literal["zero", "missing"] | None = None
+    thousands_sep: Literal["comma", "dot", "auto"] = "comma"
+    ditto: bool = False
+    ditto_across_continuations: bool = False
+    unit: str | None = Field(default=None, max_length=32)
+    date_year_source: Literal["issue_date", "none"] = "none"
+    calendar: Literal["gregorian"] = "gregorian"
+
+
+class ValueRulesPutIn(BaseModel):
+    rules: dict[str, ColumnValueRule] = Field(default_factory=dict, max_length=200)
+
+
+class UnreadCellSample(BaseModel):
+    block_id: int
+    page_id: int | None
+    r: int
+    c: int
+    table_row: int
+    column: str
+    stale_manual: bool = False
+
+
+class UnreadCellGroup(BaseModel):
+    text: str
+    count: int
+    columns: list[str]
+    samples: list[UnreadCellSample]
+
+
+class SeriesValueRulesOut(BaseModel):
+    series_id: str
+    columns: list[str]
+    rules: dict[str, ColumnValueRule]
+    suggestions: dict[str, str]
+    unread: list[UnreadCellGroup]
+    unread_total: int
+
+
+class ManualCellValueIn(BaseModel):
+    r: int = Field(ge=0)
+    c: int = Field(ge=0)
+    value: str = Field(max_length=500)
+    text_at_decision: str | None = Field(default=None, max_length=2000)
+
+
+class ManualCellValueOut(BaseModel):
+    block_id: int
+    r: int
+    c: int
+    value: str
+    text_at_decision: str
+    user_id: int | None
+    decided_at: str
+
+
 class TableSeriesRow(BaseModel):
     page_id: int
     block_id: int
@@ -459,11 +544,22 @@ class TableSeriesRow(BaseModel):
     table_row: int
     verified: bool
     cells: list[str]
+    # Present only when at least one column in the series has a value rule.
+    values: list[str] | None = None
+    rules: list[str] | None = None
+    # Present only when at least one column in the series is configured as an entity column.
+    entities: list[str] | None = None
+    entity_ids: list[str] | None = None
 
 
 class TableSeriesPreview(BaseModel):
     columns: list[str]
     rows: list[TableSeriesRow]
+    # Present only when at least one column in the series has a value rule.
+    value_columns: list[str] | None = None
+    value_rules: dict[str, ColumnValueRule] | None = None
+    # Present only when at least one column in the series is configured as an entity column.
+    entity_columns: dict[str, str] | None = None
 
 
 class TableSeriesOut(BaseModel):
@@ -1309,3 +1405,104 @@ class VirtualKeyboardIn(BaseModel):
 class VirtualKeyboardOut(VirtualKeyboardIn):
     is_default: bool = False
     updated_at: str | None = None
+
+
+# --- Quality audit ---------------------------------------------------------------
+class QualityAuditCreateIn(BaseModel):
+    series_id: str = Field(min_length=1, max_length=64)
+    verified_only: bool = False
+    continuations: bool = True
+    size: int = Field(default=300, ge=1, le=50_000)
+    seed: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    stratify: Literal["none", "column", "decade"] = "none"
+
+
+class QualityAuditReadIn(BaseModel):
+    reading: str | None = Field(default=None, max_length=10_000)
+    illegible: bool = False
+
+
+class QualityAuditSettleIn(BaseModel):
+    verdict: Literal["dataset_wrong", "auditor_misread", "ambiguous"]
+    apply_correction: bool = False
+
+
+# --- Entity layer ----------------------------------------------------------------
+EntityKind = Literal["place", "person", "vessel", "organization", "commodity", "other"]
+EntityAuthority = Literal["wikidata", "geonames", "viaf", "custom"]
+
+
+class EntityCreateIn(BaseModel):
+    kind: EntityKind
+    canonical_name: str = Field(min_length=1, max_length=200)
+    external_id: str | None = Field(default=None, max_length=200)
+    authority: EntityAuthority | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class EntityUpdateIn(BaseModel):
+    kind: EntityKind | None = None
+    canonical_name: str | None = Field(default=None, max_length=200)
+    external_id: str | None = Field(default=None, max_length=200)
+    authority: EntityAuthority | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class EntityOut(BaseModel):
+    id: int
+    project_id: int
+    kind: str
+    canonical_name: str
+    external_id: str | None = None
+    authority: str | None = None
+    notes: str | None = None
+    entity_ref: str
+    created_by: int | None = None
+    created_at: str
+
+
+class EntityListOut(BaseModel):
+    items: list[EntityOut]
+
+
+class EntityCandidateOut(BaseModel):
+    entity_id: int
+    canonical_name: str
+    kind: str
+    entity_ref: str
+    score: float
+    exact: bool = False
+
+
+class EntityMentionSummaryOut(BaseModel):
+    column_name: str
+    kind: str
+    mention_norm: str
+    mention_raw: str
+    count: int
+    status: Literal["confirmed", "rejected", "suggested", "unresolved"]
+    entity_id: int | None = None
+    canonical_name: str | None = None
+    entity_ref: str | None = None
+    candidates: list[EntityCandidateOut] = Field(default_factory=list)
+
+
+class SeriesEntitiesOut(BaseModel):
+    series_id: str
+    columns: list[str]
+    entity_columns: dict[str, str]
+    entities: list[EntityOut]
+    mentions: list[EntityMentionSummaryOut]
+    confirmed_count: int
+    pending_count: int
+
+
+class EntityColumnsPutIn(BaseModel):
+    columns: dict[str, str] = Field(default_factory=dict, max_length=200)
+
+
+class EntityMentionDecisionIn(BaseModel):
+    column_name: str = Field(min_length=1, max_length=200)
+    mention_raw: str = Field(min_length=1, max_length=500)
+    action: Literal["confirm", "reject", "clear"] = "confirm"
+    entity_id: int | None = Field(default=None, ge=1)

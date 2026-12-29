@@ -3,10 +3,18 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createRef } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { setLocale } from '../i18n'
-import { AccessibleChart, InfoTip, Progress, ScrollRegion, StepList } from './ui'
+import {
+  AccessibleChart,
+  Collapsible,
+  InfoTip,
+  Progress,
+  ScrollRegion,
+  StepList,
+  Switch,
+} from './ui'
 
 afterEach(cleanup)
 
@@ -138,5 +146,50 @@ describe('Accessible shared UI primitives', () => {
 
     await user.click(screen.getByRole('button', { name: 'Outside' }))
     expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('Switch preserves 32x18 visual track inside a 24px-tall keyboard-accessible switch button', async () => {
+    const user = userEvent.setup()
+    const onToggle = vi.fn()
+    const { rerender } = render(
+      <Switch checked={false} label="Invert colours" onToggle={onToggle} />,
+    )
+
+    const toggle = screen.getByRole('switch', { name: 'Invert colours' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(toggle.className).toContain('min-h-6')
+    const track = toggle.querySelector('.switch-track')
+    expect(track).toHaveAttribute('aria-hidden', 'true')
+    expect(track?.className).toContain('h-[18px]')
+    expect(track?.className).toContain('w-8')
+
+    toggle.focus()
+    await user.keyboard(' ')
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    await user.keyboard('{Enter}')
+    expect(onToggle).toHaveBeenCalledTimes(2)
+
+    rerender(<Switch checked label="Invert colours" onToggle={onToggle} disabled />)
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    expect(toggle).toBeDisabled()
+    await user.click(toggle)
+    expect(onToggle).toHaveBeenCalledTimes(2)
+  })
+
+  it('Collapsible header button enforces min-h-6 and toggles aria-expanded', async () => {
+    const user = userEvent.setup()
+    render(
+      <Collapsible tab="Advanced options">
+        <p>Inner content</p>
+      </Collapsible>,
+    )
+
+    const button = screen.getByRole('button', { name: 'Advanced options' })
+    expect(button.className).toContain('min-h-6')
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Inner content')).toBeInTheDocument()
   })
 })

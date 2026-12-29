@@ -40,6 +40,9 @@ class BuildRequest(BaseModel):
     split_strategy: str = Field(
         default="page", pattern="^(page|issue|year|source|scanner|collection|page_type)$"
     )
+    split_mode: Literal["auto", "manual"] = "auto"
+    validation_page_ids: list[int] | None = Field(default=None, max_length=10000)
+    validation_scope: DatasetScope | None = None
     adapter_id: str = "monkeyocrv2-parsing"
     approved_only: bool = False
     pilot_only: bool = False
@@ -54,6 +57,9 @@ class PaddleBuildRequest(BaseModel):
     split_ratio: float = Field(default=0.90, gt=0.0, lt=1.0)
     seed: int = 42
     approved_only: bool = True
+    split_mode: Literal["auto", "manual"] = "auto"
+    validation_page_ids: list[int] | None = Field(default=None, max_length=10000)
+    validation_scope: DatasetScope | None = None
 
 
 def _require_project(project_id: int) -> None:
@@ -87,8 +93,15 @@ def build_dataset(
             lang=lang,
             scope=payload.scope.model_dump(),
             exclude_unclear_gap=payload.exclude_unclear_gap,
+            split_mode=payload.split_mode,
+            validation_page_ids=payload.validation_page_ids,
+            validation_scope=(
+                payload.validation_scope.model_dump()
+                if payload.validation_scope is not None
+                else None
+            ),
         )
-    except collectionsvc.ScopeError as exc:
+    except (collectionsvc.ScopeError, builder.ManualSplitError) as exc:
         raise AppError(exc.status, exc.code) from exc
     except ValueError as exc:
         raise_mapped_error(400, "dataset_export_failed", exc, logger=logger)
@@ -144,8 +157,20 @@ def build_paddle_dataset(
     _require_project(project_id)
     try:
         return paddle_dataset.build(
-            project_id, payload.split_ratio, payload.seed, payload.approved_only
+            project_id,
+            payload.split_ratio,
+            payload.seed,
+            payload.approved_only,
+            split_mode=payload.split_mode,
+            validation_page_ids=payload.validation_page_ids,
+            validation_scope=(
+                payload.validation_scope.model_dump()
+                if payload.validation_scope is not None
+                else None
+            ),
         )
+    except (collectionsvc.ScopeError, builder.ManualSplitError) as exc:
+        raise AppError(exc.status, exc.code) from exc
     except (OSError, ValueError) as exc:
         raise_mapped_error(400, "dataset_export_failed", exc, logger=logger)
 
