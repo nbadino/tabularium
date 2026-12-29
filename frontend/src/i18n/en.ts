@@ -145,6 +145,7 @@ export const en: Dict = {
       review: 'Reviewed',
       approve: 'Approved',
       restore: 'Restored',
+      bulk_replace: 'Bulk replace',
     },
   },
 
@@ -391,6 +392,29 @@ export const en: Dict = {
       other: 'Applied {replacements} replacements in {count} blocks across {pages} page(s).',
     },
     tableBadge: 'Table',
+    stalePreviewNotice: 'Inputs changed since the last preview. Refresh preview before applying.',
+    refreshPreview: 'Refresh preview',
+    confirmApplyTitle: {
+      one: 'Apply 1 replacement?',
+      other: 'Apply {count} replacements?',
+    },
+    confirmApplyMessage: {
+      one: 'This will update 1 block across {pages}. A pre-replace revision snapshot will be saved for every affected page so you can restore it from page history.',
+      other:
+        'This will update {count} blocks across {pages}. A pre-replace revision snapshot will be saved for every affected page so you can restore it from page history.',
+    },
+    confirmApplyAction: 'Apply replacements',
+    confirmDeleteTitle: {
+      one: 'Delete 1 match?',
+      other: 'Delete {count} matches?',
+    },
+    confirmDeleteMessage: {
+      one: 'The replacement field is empty, so all matched text will be deleted.\n\nThis will update 1 block across {pages}. A pre-replace revision snapshot will be saved for every affected page so you can restore it from page history.',
+      other:
+        'The replacement field is empty, so all matched text will be deleted.\n\nThis will update {count} blocks across {pages}. A pre-replace revision snapshot will be saved for every affected page so you can restore it from page history.',
+    },
+    confirmDeleteAction: 'Delete matched text',
+    conflictPagesLabel: 'Conflicting pages:',
   },
 
   deposit: {

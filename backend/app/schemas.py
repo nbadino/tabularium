@@ -663,6 +663,7 @@ PageRevisionTrigger = Literal[
     "review",
     "approve",
     "restore",
+    "bulk_replace",
 ]
 
 
