@@ -359,5 +359,3 @@ rented GPUs (Vast.ai, RunPod, Modal, SSH tunnels) in
 [Cloud GPUs](cloud-gpus.md); tested GPU profiles in
 [benchmarks.md](https://github.com/nbadino/tabularium/blob/main/benchmarks.md). A catalog entry is not by itself a promise
 that every checkpoint fits an 8 GB GPU.
-
-
