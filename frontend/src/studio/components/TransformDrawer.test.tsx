@@ -176,7 +176,9 @@ describe('TransformDrawer accessible handles and point geometry controls', () =>
     )
 
     const yInput = screen.getByRole('spinbutton', { name: 'Y (%)' })
+    fireEvent.focus(yInput)
     fireEvent.change(yInput, { target: { value: '12' } })
+    fireEvent.keyDown(yInput, { key: 'Enter' })
     expect(onCornersSpy).toHaveBeenLastCalledWith([
       [0.05, 0.05],
       [expect.closeTo(0.94, 5), expect.closeTo(0.12, 5)],

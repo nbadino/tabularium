@@ -149,6 +149,7 @@ export const fr: Dict = {
       review: 'Révisée',
       approve: 'Approuvée',
       restore: 'Restaurée',
+      bulk_replace: 'Remplacement en masse',
     },
   },
 
@@ -406,6 +407,30 @@ export const fr: Dict = {
       other: '{replacements} remplacements appliqués dans {count} blocs sur {pages} page(s).',
     },
     tableBadge: 'Tableau',
+    stalePreviewNotice:
+      'Les paramètres ont changé depuis le dernier aperçu. Actualisez l’aperçu avant d’appliquer.',
+    refreshPreview: 'Actualiser l’aperçu',
+    confirmApplyTitle: {
+      one: 'Appliquer 1 remplacement ?',
+      other: 'Appliquer {count} remplacements ?',
+    },
+    confirmApplyMessage: {
+      one: 'Cela mettra à jour 1 bloc sur {pages}. Un instantané de révision préalable sera enregistré pour chaque page concernée afin de pouvoir le restaurer depuis l’historique de la page.',
+      other:
+        'Cela mettra à jour {count} blocs sur {pages}. Un instantané de révision préalable sera enregistré pour chaque page concernée afin de pouvoir le restaurer depuis l’historique de la page.',
+    },
+    confirmApplyAction: 'Appliquer les remplacements',
+    confirmDeleteTitle: {
+      one: 'Supprimer 1 correspondance ?',
+      other: 'Supprimer {count} correspondances ?',
+    },
+    confirmDeleteMessage: {
+      one: 'Le champ de remplacement est vide : tout le texte trouvé sera supprimé.\n\nCela mettra à jour 1 bloc sur {pages}. Un instantané de révision préalable sera enregistré pour chaque page concernée afin de pouvoir le restaurer depuis l’historique de la page.',
+      other:
+        'Le champ de remplacement est vide : tout le texte trouvé sera supprimé.\n\nCela mettra à jour {count} blocs sur {pages}. Un instantané de révision préalable sera enregistré pour chaque page concernée afin de pouvoir le restaurer depuis l’historique de la page.',
+    },
+    confirmDeleteAction: 'Supprimer le texte trouvé',
+    conflictPagesLabel: 'Pages en conflit :',
   },
 
   deposit: {
@@ -1256,6 +1281,10 @@ export const fr: Dict = {
     close: 'Fermer',
     cancel: 'Annuler',
     confirm: 'Confirmer',
+    unsavedTitle: 'Modifications non enregistrées',
+    unsavedMessage: 'Vous avez des modifications non enregistrées. Continuer les annulera.',
+    unsavedDiscard: 'Ignorer les modifications',
+    unsavedStay: 'Rester ici',
     retry: 'Réessayer',
     retrying: 'Nouvel essai…',
     save: 'Enregistrer',
@@ -1874,9 +1903,13 @@ export const fr: Dict = {
       contentFilters: 'Filtres de contenu',
       regionTypes: 'Types de régions',
       inlineTags: 'Balises en ligne',
+      inlineTagsUnsupported:
+        'Les balises en ligne sont prises en charge uniquement pour les exports PAGE-XML, TEI-XML et Word (.docx).',
       tagModeAll: 'Toutes',
       tagModeSelected: 'Sélection',
       tagModeNone: 'Aucune',
+      noMatchingPages: 'Aucune page ne correspond aux filtres actuels.',
+      cancelDownload: 'Annuler le téléchargement',
       docxLayout: 'Mise en page Word',
       docxPageBreaks: 'Sauts de page entre les scans',
       docxLineBreaks: 'Conserver les sauts de ligne',
@@ -2042,6 +2075,7 @@ export const fr: Dict = {
       other: '{count} pages sélectionnées',
     },
     saveToProtocol: 'Enregistrer dans le protocole',
+    pilotSaved: 'Échantillon pilote enregistré dans le protocole.',
     deleteBody: {
       one: 'Seront définitivement supprimés : l’enregistrement du projet, 1 page avec toutes ses annotations, ainsi que les miniatures et aperçus générés.',
       other:
@@ -2439,6 +2473,12 @@ export const fr: Dict = {
     bulkDeleteAria: 'Supprimer les {n} blocs sélectionnés',
     deselect: 'Désélectionner',
     selectionBarAria: 'Actions sur les blocs sélectionnés',
+    bulkMoveGroupAria: 'Déplacer les blocs sélectionnés',
+    bulkMoveLeft: 'Déplacer les blocs sélectionnés à gauche',
+    bulkMoveUp: 'Déplacer les blocs sélectionnés vers le haut',
+    bulkMoveDown: 'Déplacer les blocs sélectionnés vers le bas',
+    bulkMoveRight: 'Déplacer les blocs sélectionnés à droite',
+    bulkMoveStepAria: 'Pas de déplacement : {step}px (cliquer pour changer)',
     dismiss: 'Fermer',
     prefillReplaced: {
       one: '1 bloc existant supprimé.',
@@ -2937,7 +2977,7 @@ export const fr: Dict = {
     polygonHint:
       'Clic pour ajouter des sommets · Double-clic ou Entrée pour fermer · Échap pour annuler',
     polygonEditHint:
-      'Faites glisser un sommet pour remodeler · Cliquez un milieu pour ajouter · Suppr retire le point',
+      'Faites glisser un sommet pour remodeler · [ / ] parcourt les sommets · Cliquez un milieu pour ajouter · Suppr retire le point',
     selectHint:
       'Faites glisser ou utilisez les flèches sur un bloc · Alt+flèches redimensionne · Espace déplace la page',
     rectHint:
@@ -3002,6 +3042,12 @@ export const fr: Dict = {
     announceBlockResized: 'Bloc redimensionné à {w} × {h}',
     vertexCounter: 'Sommet {n} / {total}',
     vertexGroup: 'Coordonnées du sommet actif',
+    editVertices: 'Modifier les sommets',
+    editVerticesTitle: 'Modifier les sommets du polygone',
+    prevVertex: 'Sommet précédent',
+    nextVertex: 'Sommet suivant',
+    doneVertices: 'Terminer',
+    doneVerticesTitle: 'Quitter la modification des sommets',
     vertexX: 'X du sommet',
     vertexY: 'Y du sommet',
     moveVertexLeft: 'Déplacer le sommet à gauche',
@@ -3019,6 +3065,7 @@ export const fr: Dict = {
     announceVertexDeleted: 'Sommet supprimé ({total} sommets restants)',
     announceMinVertices:
       'Impossible de supprimer le sommet : un polygone nécessite au moins 3 sommets',
+    announceVertexModeExited: 'Fin de la modification des sommets',
     splitterControls: 'Contrôles de redimensionnement : {label}',
     splitterNarrower: 'Réduire la largeur du panneau',
     splitterWider: 'Augmenter la largeur du panneau',
@@ -4793,6 +4840,9 @@ export const fr: Dict = {
       collection_delete_owner: 'seul le propriétaire du projet peut supprimer des pages',
       collection_filter_invalid: 'filtre de collection invalide : un id ou « none »',
       collection_name_taken: 'une collection « {name} » existe déjà dans ce projet',
+      page_tag_filter_invalid: "filtre d'étiquettes invalide",
+      page_tag_name_taken: 'une étiquette « {name} » existe déjà dans ce projet',
+      page_tag_not_found: 'étiquette introuvable',
       collection_not_found: 'collection introuvable',
       collection_pages_busy:
         'une reconnaissance traite encore ces pages : attendez qu’elle se termine',
@@ -5104,6 +5154,12 @@ export const fr: Dict = {
     save: 'Enregistrer le clavier',
     saving: 'Enregistrement…',
     cancel: 'Annuler',
+    unsavedChanges: 'Modifications non enregistrées',
+    discardConfirmTitle: 'Abandonner les modifications du clavier ?',
+    discardConfirmMessage:
+      'Vous avez des modifications non enregistrées dans le clavier virtuel du projet. Fermer maintenant les supprimera.',
+    discardConfirmAccept: 'Abandonner',
+    discardConfirmCancel: 'Continuer l’édition',
     readOnlyHint:
       'Accès en lecture seule : vous pouvez utiliser et exporter ce clavier, mais seuls les éditeurs et propriétaires peuvent le modifier.',
     keyCount: '{count} / {max} touches',
@@ -5113,6 +5169,10 @@ export const fr: Dict = {
     newGroupPlaceholder: 'Nom du nouveau groupe…',
     addGroup: 'Ajouter un groupe',
     renameGroupAria: 'Nom du groupe',
+    directionAria: 'Direction du groupe',
+    directionLtr: 'LTR',
+    directionRtl: 'RTL',
+    rtlBadge: 'RTL',
     moveGroupUp: 'Monter le groupe',
     moveGroupDown: 'Descendre le groupe',
     deleteGroup: 'Supprimer le groupe',
@@ -5228,5 +5288,46 @@ export const fr: Dict = {
     confirmPurgeProjectBody:
       'Cette action supprime définitivement le projet « {name} », toutes ses pages, annotations et miniatures. Les fichiers originaux d’un dossier d’archive externe ne sont jamais modifiés.',
     purging: 'Suppression…',
+  },
+
+  pageTags: {
+    label: 'Étiquettes',
+    colTags: 'Étiquettes',
+    filterAria: 'Filtrer par étiquettes',
+    addFirst: 'Ajouter une étiquette',
+    manage: 'Gérer les étiquettes',
+    clear: 'Effacer les étiquettes',
+    bulkButton: 'Étiquettes',
+    bulkApply: 'Appliquer',
+    bulkEmpty: 'Aucune étiquette dans ce projet.',
+    bulkUpdated: {
+      one: 'Étiquettes mises à jour sur 1 page.',
+      other: 'Étiquettes mises à jour sur {count} pages.',
+    },
+    noMatchingPages: 'Aucune page ne correspond aux étiquettes sélectionnées.',
+    dialogTitle: 'Gérer les étiquettes',
+    nameLabel: "Nom de l'étiquette",
+    namePlaceholder: 'ex. Manuscrit, Deux colonnes…',
+    colorLabel: 'Couleur',
+    create: 'Créer',
+    save: 'Enregistrer',
+    cancel: 'Annuler',
+    edit: 'Modifier',
+    delete: 'Supprimer',
+    deleteConfirm: 'Supprimer « {name} » ?',
+    deleteConfirmDetail: {
+      one: 'Retirée de 1 page. Aucune page n’est supprimée.',
+      other: 'Retirée de {count} pages. Aucune page n’est supprimée.',
+    },
+    emptyList: 'Aucune étiquette créée pour le moment.',
+    pagesCount: { one: '1 page', other: '{count} pages' },
+    colorSlate: 'Ardoise',
+    colorOchre: 'Ocre',
+    colorStone: 'Pierre',
+    colorAmber: 'Ambre',
+    colorCrimson: 'Cramoisi',
+    colorSage: 'Sauge',
+    colorTeal: 'Sarcelle',
+    colorPlum: 'Prune',
   },
 }

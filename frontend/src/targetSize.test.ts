@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { MIN_HANDLE_HIT_PX } from './studio/components/BlockLayer'
 
 // WCAG 2.2 SC 2.5.8 (Target Size — Minimum, Level AA) via W3C Technique C42:
 // shared compact interactive primitives must enforce at least a 24x24 CSS px box.
@@ -46,5 +47,9 @@ describe('target size minimum (WCAG 2.2 SC 2.5.8 / C42)', () => {
     expect(pxValue(body, 'min-height')).toBeGreaterThanOrEqual(24)
     expect(body).toMatch(/display:\s*(?:inline-)?flex/)
     expect(body).toMatch(/align-items:\s*center/)
+  })
+
+  it('BlockLayer polygon handle hit target enforces at least 24 CSS px', () => {
+    expect(MIN_HANDLE_HIT_PX).toBeGreaterThanOrEqual(24)
   })
 })

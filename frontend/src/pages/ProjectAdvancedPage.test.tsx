@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../app/auth'
-import { apiGet, apiPut } from '../lib/api'
+import { ConfirmProvider } from '../app/confirm'
+import { LiveAnnouncer } from '../app/LiveAnnouncer'
+import { UnsavedChangesProvider } from '../app/unsavedChanges'
+import { apiGet, apiPost, apiPut } from '../lib/api'
 import ProjectAdvancedPage from './ProjectAdvancedPage'
 
 vi.mock('../lib/api', () => ({
@@ -57,6 +60,7 @@ function Switcher() {
 afterEach(() => {
   cleanup()
   vi.mocked(apiGet).mockReset()
+  vi.mocked(apiPost).mockReset()
   vi.mocked(apiPut).mockClear()
 })
 
@@ -130,13 +134,115 @@ describe('ProjectAdvancedPage', () => {
     expect(screen.queryByDisplayValue('Objective A')).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
-    // Saving protocol sends Project B's protocol to Project B.
-    fireEvent.click(screen.getByRole('button', { name: 'Salva protocollo' }))
+    // Save button stays disabled until a field differs from the loaded baseline.
+    const saveBtn = screen.getByRole('button', { name: 'Salva protocollo' })
+    expect(saveBtn).toBeDisabled()
+
+    // Editing a field enables Save and sends Project B's updated protocol to Project B.
+    fireEvent.change(screen.getByDisplayValue('Objective B'), {
+      target: { value: 'Objective B updated' },
+    })
+    expect(saveBtn).toBeEnabled()
+    fireEvent.click(saveBtn)
     await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1))
     expect(apiPut).toHaveBeenCalledWith(
       '/projects/2/study-protocol',
-      expect.objectContaining({ objective: 'Objective B', corpus_scope: 'Scope B' }),
+      expect.objectContaining({ objective: 'Objective B updated', corpus_scope: 'Scope B' }),
     )
+    await waitFor(() => expect(saveBtn).toBeDisabled())
+  })
+
+  it('guards back navigation when Study Protocol is dirty and shows confirmation feedback on savePilot', async () => {
+    const pages = Array.from({ length: 30 }, (_, i) => ({
+      id: i + 1,
+      rel_path: `p${i + 1}.jpg`,
+    }))
+    const protocol = {
+      corpus_scope: 'Scope',
+      time_start: null,
+      time_end: null,
+      objective: 'Initial objective',
+      domain_profile: 'generic',
+      model_adapter: 'local-ocr',
+      gold_pages: [],
+      version: 1,
+      updated_at: '2026-10-16T10:00:00Z',
+    }
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path === '/projects/2') return { id: 2, name: 'Project B', pages_count: 30 }
+      if (path === '/projects/2/pages') return { items: pages }
+      if (path === '/projects/2/labels') return { labels: [] }
+      if (path === '/projects/2/study-protocol') return protocol
+      if (path.startsWith('/projects/2/pilot-sample')) {
+        return { pages: pages.slice(0, 3), target: 40 }
+      }
+      if (path === '/system/domain-profiles') {
+        return { items: [{ id: 'generic', name: 'Generic' }] }
+      }
+      if (path === '/system/model-adapters') {
+        return { items: [{ adapter_id: 'local-ocr', display_name: 'OCR' }] }
+      }
+      return { items: [] }
+    })
+    vi.mocked(apiPost).mockResolvedValue({ ok: true } as never)
+
+    function LocationProbe() {
+      const location = useLocation()
+      return <span data-testid="loc">{location.pathname}</span>
+    }
+
+    render(
+      <LiveAnnouncer>
+        <ConfirmProvider>
+          <UnsavedChangesProvider>
+            <MemoryRouter initialEntries={['/projects/2/advanced']}>
+              <Routes>
+                <Route path="/projects/:id/advanced" element={<ProjectAdvancedPage />} />
+                <Route path="/projects/:id" element={<div>Project Pages</div>} />
+              </Routes>
+              <LocationProbe />
+            </MemoryRouter>
+          </UnsavedChangesProvider>
+        </ConfirmProvider>
+      </LiveAnnouncer>,
+    )
+
+    const objective = await screen.findByDisplayValue('Initial objective')
+    expect(screen.getByRole('button', { name: 'Salva protocollo' })).toBeDisabled()
+
+    // Generate and save pilot sample -> shows visible confirmation notice & live announcement.
+    fireEvent.click(screen.getByRole('button', { name: 'Genera campione' }))
+    const savePilotBtn = await screen.findByRole('button', { name: 'Salva nel protocollo' })
+    fireEvent.click(savePilotBtn)
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/projects/2/pilot-sample/save', [1, 2, 3]),
+    )
+    const pilotRegion = screen.getByRole('region', { name: 'Pilot iniziale' })
+    expect(
+      await within(pilotRegion).findByText('Campione pilota salvato nel protocollo.'),
+    ).toBeInTheDocument()
+    const politeRegion = document.querySelector('[data-live-announcer="polite"]')
+    expect(politeRegion).toHaveTextContent('Campione pilota salvato nel protocollo.')
+
+    // Edit Study Protocol and click the Pages back link -> opens confirm modal.
+    fireEvent.change(objective, { target: { value: 'Edited objective' } })
+    const unload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(unload)
+    expect(unload.defaultPrevented).toBe(true)
+
+    fireEvent.click(screen.getByRole('link', { name: /Pagine/ }))
+    expect(await screen.findByRole('dialog', { name: 'Modifiche non salvate' })).toBeInTheDocument()
+
+    // Canceling keeps the user on advanced with their edited text.
+    fireEvent.click(screen.getByRole('button', { name: 'Resta qui' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByTestId('loc')).toHaveTextContent('/projects/2/advanced')
+    expect(screen.getByDisplayValue('Edited objective')).toBeInTheDocument()
+
+    // Confirming navigates back to the project pages view.
+    fireEvent.click(screen.getByRole('link', { name: /Pagine/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Scarta modifiche' }))
+    await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/projects/2'))
   })
 
   it('loads, edits, adds/removes custom metadata pairs, and saves bibliographic metadata', async () => {

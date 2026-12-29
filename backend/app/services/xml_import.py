@@ -555,6 +555,38 @@ def _alto_raw_label(el: ET.Element, local_tag: str, tags_map: dict[str, str]) ->
     return "Text"
 
 
+def _append_alto_block(
+    el: ET.Element,
+    local_tag: str,
+    tags_map: dict[str, str],
+    schema_labels: list,
+    out: list[ParsedBlock],
+    *,
+    extract_text: bool,
+    resolved: tuple[str, str, bool] | None = None,
+) -> None:
+    geom = _alto_block_geometry(el)
+    if geom is None:
+        return
+    pts, kind = geom
+    if resolved is None:
+        raw_label = _alto_raw_label(el, local_tag, tags_map)
+        label, used_fallback = resolve_xml_label(raw_label, schema_labels)
+    else:
+        raw_label, label, used_fallback = resolved
+    out.append(
+        ParsedBlock(
+            label=label,
+            raw_label=raw_label,
+            points=pts,
+            kind=kind,
+            content=_alto_block_text(el) if extract_text else "",
+            order_idx=len(out),
+            used_fallback=used_fallback,
+        )
+    )
+
+
 def _collect_alto_blocks(
     container: ET.Element,
     tags_map: dict[str, str],
@@ -564,23 +596,7 @@ def _collect_alto_blocks(
     for child in container:
         local = _local_tag(child.tag)
         if local == "TextBlock":
-            geom = _alto_block_geometry(child)
-            if geom is None:
-                continue
-            pts, kind = geom
-            raw_label = _alto_raw_label(child, local, tags_map)
-            label, used_fallback = resolve_xml_label(raw_label, schema_labels)
-            out.append(
-                ParsedBlock(
-                    label=label,
-                    raw_label=raw_label,
-                    points=pts,
-                    kind=kind,
-                    content=_alto_block_text(child),
-                    order_idx=len(out),
-                    used_fallback=used_fallback,
-                )
-            )
+            _append_alto_block(child, local, tags_map, schema_labels, out, extract_text=True)
         elif local == "ComposedBlock":
             raw_label = _alto_raw_label(child, local, tags_map)
             label, used_fallback = resolve_xml_label(raw_label, schema_labels)
@@ -592,41 +608,19 @@ def _collect_alto_blocks(
             # If a ComposedBlock is explicitly a Table (or has no nested block children),
             # emit it as a single region; otherwise recurse into its child blocks.
             if label == "Table" or not nested_blocks:
-                geom = _alto_block_geometry(child)
-                if geom is None:
-                    continue
-                pts, kind = geom
-                out.append(
-                    ParsedBlock(
-                        label=label,
-                        raw_label=raw_label,
-                        points=pts,
-                        kind=kind,
-                        content=_alto_block_text(child),
-                        order_idx=len(out),
-                        used_fallback=used_fallback,
-                    )
+                _append_alto_block(
+                    child,
+                    local,
+                    tags_map,
+                    schema_labels,
+                    out,
+                    extract_text=True,
+                    resolved=(raw_label, label, used_fallback),
                 )
             else:
                 _collect_alto_blocks(child, tags_map, schema_labels, out)
         elif local in ("Illustration", "GraphicalElement"):
-            geom = _alto_block_geometry(child)
-            if geom is None:
-                continue
-            pts, kind = geom
-            raw_label = _alto_raw_label(child, local, tags_map)
-            label, used_fallback = resolve_xml_label(raw_label, schema_labels)
-            out.append(
-                ParsedBlock(
-                    label=label,
-                    raw_label=raw_label,
-                    points=pts,
-                    kind=kind,
-                    content="",
-                    order_idx=len(out),
-                    used_fallback=used_fallback,
-                )
-            )
+            _append_alto_block(child, local, tags_map, schema_labels, out, extract_text=False)
 
 
 def _parse_alto_xml(root: ET.Element, source_name: str, schema_labels: list) -> list[ParsedPage]:
@@ -827,6 +821,27 @@ def _read_zip_entry_limited(src, *, declared: int, budget: list[int]) -> bytes:
     return b"".join(chunks)
 
 
+def _build_skipped_item(
+    file_name: str, reason_code: str, lang: str, **params: Any
+) -> dict[str, Any]:
+    return {
+        "file_name": file_name,
+        "format": "",
+        "format_short": "",
+        "page_id": None,
+        "page_rel_path": None,
+        "blocks_count": 0,
+        "existing_blocks": 0,
+        "existing_drafts": 0,
+        "existing_human_blocks": 0,
+        "page_status": None,
+        "fallback_labels": 0,
+        "status": "invalid" if reason_code.startswith("xml_") else "skipped",
+        "reason_code": reason_code,
+        "reason": msg(reason_code, lang, **params),
+    }
+
+
 def _extract_inputs(
     uploads: list[RawXmlInput], lang: str
 ) -> tuple[list[RawXmlInput], list[dict[str, Any]]]:
@@ -835,24 +850,7 @@ def _extract_inputs(
     skipped: list[dict[str, Any]] = []
 
     def add_skip(name: str, reason_code: str, **params: Any) -> None:
-        skipped.append(
-            {
-                "file_name": name,
-                "format": "",
-                "format_short": "",
-                "page_id": None,
-                "page_rel_path": None,
-                "blocks_count": 0,
-                "existing_blocks": 0,
-                "existing_drafts": 0,
-                "existing_human_blocks": 0,
-                "page_status": None,
-                "fallback_labels": 0,
-                "status": "invalid" if reason_code.startswith("xml_") else "skipped",
-                "reason_code": reason_code,
-                "reason": msg(reason_code, lang, **params),
-            }
-        )
+        skipped.append(_build_skipped_item(name, reason_code, lang, **params))
 
     for item in uploads:
         name = PurePosixPath(item.filename.replace("\\", "/")).name or item.filename
@@ -969,85 +967,17 @@ def _analyze_inputs(
         try:
             parsed_pages = parse_xml_document(raw.data, raw.filename, schema.labels)
         except XmlSafetyError:
-            items.append(
-                {
-                    "file_name": raw.filename,
-                    "format": "",
-                    "format_short": "",
-                    "page_id": None,
-                    "page_rel_path": None,
-                    "blocks_count": 0,
-                    "existing_blocks": 0,
-                    "existing_drafts": 0,
-                    "existing_human_blocks": 0,
-                    "page_status": None,
-                    "fallback_labels": 0,
-                    "status": "invalid",
-                    "reason_code": "xml_unsafe_dtd",
-                    "reason": msg("xml_unsafe_dtd", lang),
-                }
-            )
+            items.append(_build_skipped_item(raw.filename, "xml_unsafe_dtd", lang))
             continue
         except XmlFormatError:
-            items.append(
-                {
-                    "file_name": raw.filename,
-                    "format": "",
-                    "format_short": "",
-                    "page_id": None,
-                    "page_rel_path": None,
-                    "blocks_count": 0,
-                    "existing_blocks": 0,
-                    "existing_drafts": 0,
-                    "existing_human_blocks": 0,
-                    "page_status": None,
-                    "fallback_labels": 0,
-                    "status": "invalid",
-                    "reason_code": "xml_unsupported_format",
-                    "reason": msg("xml_unsupported_format", lang),
-                }
-            )
+            items.append(_build_skipped_item(raw.filename, "xml_unsupported_format", lang))
             continue
         except (ET.ParseError, ValueError):
-            items.append(
-                {
-                    "file_name": raw.filename,
-                    "format": "",
-                    "format_short": "",
-                    "page_id": None,
-                    "page_rel_path": None,
-                    "blocks_count": 0,
-                    "existing_blocks": 0,
-                    "existing_drafts": 0,
-                    "existing_human_blocks": 0,
-                    "page_status": None,
-                    "fallback_labels": 0,
-                    "status": "invalid",
-                    "reason_code": "xml_malformed",
-                    "reason": msg("xml_malformed", lang),
-                }
-            )
+            items.append(_build_skipped_item(raw.filename, "xml_malformed", lang))
             continue
 
         if not parsed_pages:
-            items.append(
-                {
-                    "file_name": raw.filename,
-                    "format": "",
-                    "format_short": "",
-                    "page_id": None,
-                    "page_rel_path": None,
-                    "blocks_count": 0,
-                    "existing_blocks": 0,
-                    "existing_drafts": 0,
-                    "existing_human_blocks": 0,
-                    "page_status": None,
-                    "fallback_labels": 0,
-                    "status": "invalid",
-                    "reason_code": "xml_no_pages",
-                    "reason": msg("xml_no_pages", lang),
-                }
-            )
+            items.append(_build_skipped_item(raw.filename, "xml_no_pages", lang))
             continue
 
         is_multipage = len(parsed_pages) > 1

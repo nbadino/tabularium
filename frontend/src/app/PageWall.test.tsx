@@ -65,4 +65,48 @@ describe('PageWall', () => {
     expect(onToggle).toHaveBeenCalledWith(42, false, [42])
     expect(screen.getByTestId('where')).toHaveTextContent('/progetti/7')
   })
+
+  it('renders color-coded tag badges on page cards when tagsById is provided', () => {
+    const taggedPage: PageItem = { ...SAMPLE_PAGE, tag_ids: [10, 11] }
+    const tagsById = new Map([
+      [
+        10,
+        {
+          id: 10,
+          project_id: 7,
+          name: 'Handwritten',
+          color: 'slate' as const,
+          pages: 1,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+      [
+        11,
+        {
+          id: 11,
+          project_id: 7,
+          name: 'Two-column',
+          color: 'ochre' as const,
+          pages: 1,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+    ])
+
+    render(
+      <MemoryRouter initialEntries={['/projects/7']}>
+        <Routes>
+          <Route
+            path="/projects/7"
+            element={<PageWall pages={[taggedPage]} loading={false} tagsById={tagsById} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByTestId('page-tag-badge-10')).toHaveTextContent('Handwritten')
+    expect(screen.getByTestId('page-tag-badge-11')).toHaveTextContent('Two-column')
+  })
 })

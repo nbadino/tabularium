@@ -11,10 +11,8 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
-from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 
 from .. import config
 from ..adapters import collections as collectionstore
@@ -63,6 +61,7 @@ from ..services import trash as trashsvc
 from ..services import virtual_keyboard as virtual_keyboard_svc
 from ..services.evaluate import has_finished_training
 from ..services.i18n import msg, parse_lang
+from ._export_responses import ExportFormat, build_export_response
 from .deps import CurrentUser, ResourceRead, ResourceWrite
 
 router = APIRouter(
@@ -1019,21 +1018,11 @@ async def import_uploaded_folder(
     return ScanReportOut(**report.to_dict())
 
 
-def _export_attachment(filename: str, *, inline: bool = False) -> dict[str, str]:
-    fallback = filename.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
-    kind = "inline" if inline else "attachment"
-    return {
-        "Content-Disposition": f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename)}"
-    }
-
-
 @router.get("/api/projects/{project_id}/export")
 def export_project_route(
     project_id: int,
     _auth: ResourceRead,
-    format: Literal[
-        "page_zip", "alto_zip", "tei_xml", "docx", "pdf", "markdown", "text", "csv", "json"
-    ] = "page_zip",
+    format: ExportFormat = "page_zip",
     collection: str | None = None,
     approved_only: bool = False,
     include_mets: bool = True,
@@ -1062,34 +1051,4 @@ def export_project_route(
         line_breaks=line_breaks,
         include_page_headers=include_page_headers,
     )
-    if format in {"page_zip", "alto_zip"}:
-        return StreamingResponse(
-            body, media_type="application/zip", headers=_export_attachment(filename)
-        )
-    if format == "tei_xml":
-        return Response(
-            body, media_type="application/xml; charset=utf-8", headers=_export_attachment(filename)
-        )
-    if format == "docx":
-        return StreamingResponse(
-            body,
-            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            headers=_export_attachment(filename),
-        )
-    if format == "pdf":
-        return StreamingResponse(
-            body, media_type="application/pdf", headers=_export_attachment(filename)
-        )
-    if format == "markdown":
-        return Response(
-            body, media_type="text/markdown; charset=utf-8", headers=_export_attachment(filename)
-        )
-    if format == "text":
-        return PlainTextResponse(body, headers=_export_attachment(filename))
-    if format == "csv":
-        return Response(
-            "\ufeff" + body,
-            media_type="text/csv; charset=utf-8",
-            headers=_export_attachment(filename),
-        )
-    return JSONResponse(body, headers=_export_attachment(filename, inline=True))
+    return build_export_response(format, body, filename)

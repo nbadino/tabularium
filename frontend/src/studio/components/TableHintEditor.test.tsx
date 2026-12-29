@@ -43,6 +43,11 @@ describe('TableHintEditor', () => {
 
     await userEvent.clear(area)
     await userEvent.type(area, 'Year e Tens unite')
+
+    const dirtyEvent = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(dirtyEvent)
+    expect(dirtyEvent.defaultPrevented).toBe(true)
+
     await userEvent.click(screen.getByRole('button', { name: 'Salva' }))
 
     await waitFor(() =>
@@ -50,6 +55,11 @@ describe('TableHintEditor', () => {
         hint: 'Year e Tens unite',
       }),
     )
+    await waitFor(() => {
+      const savedEvent = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(savedEvent)
+      expect(savedEvent.defaultPrevented).toBe(false)
+    })
   })
 
   it('warns when the active model ignores the text hint', async () => {

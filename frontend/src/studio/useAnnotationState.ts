@@ -23,7 +23,7 @@ import {
   translateBlocksPoints,
 } from './canvasGeometry'
 import { shouldIgnoreShortcut } from './shortcutGuard'
-import type { DisplayBlock, SaveStatus, SplitAxis, Tool } from './types'
+import type { DisplayBlock, SaveStatus, SplitAxis, Tool, UpdateBlockOptions } from './types'
 import { type OutsideStep, useHistory } from './useHistory'
 import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
 
@@ -139,7 +139,11 @@ export interface UseAnnotationStateReturn {
     points: { x: number; y: number }[]
     label: string
   }) => void
-  updateBlockPoints: (id: string, points: { x: number; y: number }[]) => void
+  updateBlockPoints: (
+    id: string,
+    points: { x: number; y: number }[],
+    opts?: UpdateBlockOptions,
+  ) => void
   /** Split a non-table block into two consecutive blocks in a single undo step. */
   splitBlock: (
     id: string,
@@ -445,9 +449,12 @@ export function useAnnotationState(
   )
 
   const updateBlockPoints = useCallback(
-    (id: string, points: { x: number; y: number }[]) => {
+    (id: string, points: { x: number; y: number }[], opts?: UpdateBlockOptions) => {
       markDirty()
-      histSet((prev) => prev.map((b) => (b.id === id ? { ...b, points } : b)))
+      histSet(
+        (prev) => prev.map((b) => (b.id === id ? { ...b, points } : b)),
+        opts?.coalesceKey ? { coalesceKey: opts.coalesceKey } : undefined,
+      )
     },
     [histSet, markDirty],
   )
