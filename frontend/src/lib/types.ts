@@ -393,7 +393,14 @@ export interface BlockListOut {
 }
 
 export type PageRevisionTrigger =
-  'autosave' | 'delete_block' | 'clear' | 'submit' | 'review' | 'approve' | 'restore'
+  | 'autosave'
+  | 'delete_block'
+  | 'clear'
+  | 'submit'
+  | 'review'
+  | 'approve'
+  | 'restore'
+  | 'bulk_replace'
 
 export interface PageRevisionSummary {
   block_count: number

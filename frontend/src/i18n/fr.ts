@@ -149,6 +149,7 @@ export const fr: Dict = {
       review: 'Révisée',
       approve: 'Approuvée',
       restore: 'Restaurée',
+      bulk_replace: 'Remplacement en masse',
     },
   },
 
@@ -406,6 +407,30 @@ export const fr: Dict = {
       other: '{replacements} remplacements appliqués dans {count} blocs sur {pages} page(s).',
     },
     tableBadge: 'Tableau',
+    stalePreviewNotice:
+      'Les paramètres ont changé depuis le dernier aperçu. Actualisez l’aperçu avant d’appliquer.',
+    refreshPreview: 'Actualiser l’aperçu',
+    confirmApplyTitle: {
+      one: 'Appliquer 1 remplacement ?',
+      other: 'Appliquer {count} remplacements ?',
+    },
+    confirmApplyMessage: {
+      one: 'Cela mettra à jour 1 bloc sur {pages}. Un instantané de révision préalable sera enregistré pour chaque page concernée afin de pouvoir le restaurer depuis l’historique de la page.',
+      other:
+        'Cela mettra à jour {count} blocs sur {pages}. Un instantané de révision préalable sera enregistré pour chaque page concernée afin de pouvoir le restaurer depuis l’historique de la page.',
+    },
+    confirmApplyAction: 'Appliquer les remplacements',
+    confirmDeleteTitle: {
+      one: 'Supprimer 1 correspondance ?',
+      other: 'Supprimer {count} correspondances ?',
+    },
+    confirmDeleteMessage: {
+      one: 'Le champ de remplacement est vide : tout le texte trouvé sera supprimé.\n\nCela mettra à jour 1 bloc sur {pages}. Un instantané de révision préalable sera enregistré pour chaque page concernée afin de pouvoir le restaurer depuis l’historique de la page.',
+      other:
+        'Le champ de remplacement est vide : tout le texte trouvé sera supprimé.\n\nCela mettra à jour {count} blocs sur {pages}. Un instantané de révision préalable sera enregistré pour chaque page concernée afin de pouvoir le restaurer depuis l’historique de la page.',
+    },
+    confirmDeleteAction: 'Supprimer le texte trouvé',
+    conflictPagesLabel: 'Pages en conflit :',
   },
 
   deposit: {
