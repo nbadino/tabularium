@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from fractions import Fraction
 from itertools import product
+from typing import Any
 
 from ..domain.values import (
     IN_LBS as _IN_LBS,  # noqa: F401
@@ -82,7 +83,8 @@ def label_column(m: list[list[str | None]]) -> int:
     if not m or not m[0]:
         return 0
     return max(
-        range(len(m[0])), key=lambda k: sum(1 for row in m if row[k] and _ALPHA3.search(row[k]))
+        range(len(m[0])),
+        key=lambda k: sum(1 for row in m if (cell := row[k]) and _ALPHA3.search(cell)),
     )
 
 
@@ -136,7 +138,9 @@ def _units(
         alt = None
         if u in _DITTO or u.startswith("„"):
             u, alt = last, run_alt
-        elif u and (nums[r][unit_col] is None if nums is not None else number(u) is None):
+        elif u and (
+            number(u) is None if (nums is None or unit_col is None) else nums[r][unit_col] is None
+        ):
             # only a change of unit makes the ditto marks that follow ambiguous; a unit repeated
             # in full brings them back to itself
             run_alt = last if last and u != last else None
@@ -278,7 +282,7 @@ def _find_checks(
                     out[q] = f
             return out
 
-        best = None
+        best: tuple[list[int], int, dict[int, str]] | None = None
         seen_members: set[tuple[int, ...]] = set()
         for name, members in options.items():
             if len(members) < (1 if name == "totals_above" else 2):
@@ -306,9 +310,12 @@ def _find_checks(
                 if base_held and (best is None or base_held > best[1]):
                     best = (members, base_held, {})
                 continue
-            ambiguous = [q for q in members if alts[q]][:4]
-            for choice in product(*[(units[q], alts[q]) for q in ambiguous]):
-                unit_of = dict(zip(ambiguous, choice))
+            ambiguous: list[tuple[int, str]] = [
+                (q, alt) for q in members if (alt := alts[q]) is not None and alt
+            ][:4]
+            ambiguous_rows = [q for q, _alt in ambiguous]
+            for choice in product(*[(units[q], alt) for q, alt in ambiguous]):
+                unit_of: dict[int, str] = dict(zip(ambiguous_rows, choice))
                 w = {}
                 converted = False
                 for q in members:
@@ -332,7 +339,7 @@ def _find_checks(
                                 ok = False
                                 break
                             total_sum += v if f is _ONE else v * f
-                        if ok and _close(tv, total_sum, converted):
+                        if ok and tv is not None and _close(tv, total_sum, converted):
                             held += 1
                 if held and (best is None or held > best[1]):
                     best = (members, held, unit_of)
@@ -341,7 +348,11 @@ def _find_checks(
         for k in num_cols:
             w = weights(best[0], k, best[2])
             if w and nums[t][k] is not None:
-                check = {"kind": "col", "cells": [[q, k] for q in w], "total": [t, k]}
+                check: dict[str, Any] = {
+                    "kind": "col",
+                    "cells": [[q, k] for q in w],
+                    "total": [t, k],
+                }
                 if any(f != _ONE for f in w.values()):
                     check["factors"] = {(q, k): f for q, f in w.items()}
                 candidates.append(check)
@@ -361,11 +372,12 @@ def _find_checks(
         tv = vals[c["total"][0]][c["total"][1]]
         if tv == 0 and all(v == 0 for v in vs):
             continue  # all empty: nothing to check
-        if None in vs:
+        non_none = [v for v in vs if v is not None]
+        if len(non_none) != len(vs):
             c["ok"] = False
             c["sum"] = None
         else:
-            s = sum(vs, _ZERO)
+            s = sum(non_none, _ZERO)
             c["ok"] = tv is not None and _close(tv, s, bool(c.get("factors")))
             c["sum"] = s
         out.append(c)
@@ -377,7 +389,7 @@ def _weighted(
 ) -> list[Fraction | None]:
     """The values of the addends, converted to the total's unit when needed."""
     factors = check.get("factors")
-    out = []
+    out: list[Fraction | None] = []
     for r, k in check["cells"]:
         if m[r][k] is None:
             continue
@@ -399,8 +411,11 @@ def _holds(m, check: dict, vals: list[list[Fraction | None]] | None = None) -> b
         if vals is None
         else vals[check["total"][0]][check["total"][1]]
     )
+    non_none = [v for v in vs if v is not None]
     return (
-        tv is not None and None not in vs and _close(tv, sum(vs, _ZERO), bool(check.get("factors")))
+        tv is not None
+        and len(non_none) == len(vs)
+        and _close(tv, sum(non_none, _ZERO), bool(check.get("factors")))
     )
 
 

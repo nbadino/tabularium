@@ -1,5 +1,6 @@
 -r requirements.txt
 pytest>=9.2.0,<10
+pytest-xdist>=3.8.0,<4
 # Undefined-name guard (tests/test_static.py): refactors left NameErrors behind.
 pyflakes>=4.1.0,<5
 # Python linter, formatter, typechecker, shell linter, and git hook runner.

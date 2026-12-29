@@ -577,6 +577,7 @@ export const en: Dict = {
     source: 'Page',
     exportXlsx: 'Export to Excel',
     exportParquet: 'Export to Parquet',
+    exportCsv: 'Export to CSV',
     exporting: 'Preparing the file…',
     exportHint:
       'Cells are exported as transcribed. For each row the file gives the source file, page, table, verification and a link to the Studio.',
@@ -3636,6 +3637,13 @@ export const en: Dict = {
     withText: 'Also measure text and tables',
     run: 'Run benchmark',
     running: 'Running…',
+    cancel: 'Cancel',
+    cancelling: 'Cancelling…',
+    cancellingNote:
+      'Cancelling: the benchmark will stop after the current page and shut down any local server.',
+    cancelledNote: 'Benchmark cancelled. Any completed models remain visible below.',
+    endpointUrl: 'Endpoint URL',
+    servedModel: 'Served model name',
     order: 'Order (↓)',
     tables: 'Tables ok',
     seconds: 'Seconds',
@@ -3759,6 +3767,10 @@ export const en: Dict = {
     withText: 'Also recognize text and tables',
     running: 'Evaluation in progress…',
     runBtn: 'Run evaluation',
+    cancel: 'Cancel',
+    cancelling: 'Cancelling…',
+    cancellingNote: 'Cancelling: the evaluation will stop after the current page.',
+    cancelledNote: 'Evaluation cancelled.',
     runningNote:
       'Every approved page (after a training run, only the validation pages) is sent to the server and compared with your annotations. With text recognition enabled this can take several minutes.',
     pagesEvaluated: 'Pages evaluated',

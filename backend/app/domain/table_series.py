@@ -160,12 +160,12 @@ def group(shapes: list[Shape]) -> list[Series]:
         if head is None and item.cols in latest:
             latest[item.cols].continuations.append(item)
             continue
-        key = head or (item.cols, ())
-        if key not in found:
-            found[key] = Series(_id(*key), ())
-        found[key].tables.append(item)
+        series_key = head or (item.cols, ())
+        if series_key not in found:
+            found[series_key] = Series(_id(*series_key), ())
+        found[series_key].tables.append(item)
         if head:
-            latest[item.cols] = found[key]
+            latest[item.cols] = found[series_key]
     for (_, key), series in found.items():
         series.titles = next((t.titles for t in series.tables if _key(t.titles) == key), ())
     return sorted(found.values(), key=lambda s: (-len(s.tables) - len(s.continuations), s.id))
