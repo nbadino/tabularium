@@ -182,7 +182,9 @@ def test_build_datasets(tmp_path: Path):
         assert e2e.status_code == 200, e2e.text
         e2e_table = [
             json.loads(line)
-            for line in (Path(e2e.json()["dataset_dir"]) / "table_train.jsonl")
+            # Which split gets the table depends on the page ids, so on the tests run before.
+            for split in ("train", "val")
+            for line in (Path(e2e.json()["dataset_dir"]) / f"table_{split}.jsonl")
             .read_text()
             .splitlines()
             if line.strip()
