@@ -31,6 +31,8 @@ export interface DisplaySettings {
   fontSize: number
   /** Base text direction for transcription editors (`auto`, `ltr`, or `rtl`). */
   textDirection: TextDirection
+  /** Automatically pan the canvas to center the block selected from the content pane. */
+  autoCenterSelection: boolean
 }
 
 export const DISPLAY_DEFAULTS: DisplaySettings = {
@@ -41,6 +43,7 @@ export const DISPLAY_DEFAULTS: DisplaySettings = {
   overlayOpacity: 100,
   fontSize: 12,
   textDirection: 'auto',
+  autoCenterSelection: true,
 }
 
 function normalizeTextDirection(value: unknown): TextDirection {
@@ -78,6 +81,10 @@ export function normalizeDisplaySettings(
     ),
     fontSize: clampNumber(raw.fontSize, DISPLAY_DEFAULTS.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX),
     textDirection: normalizeTextDirection(raw.textDirection),
+    autoCenterSelection:
+      typeof raw.autoCenterSelection === 'boolean'
+        ? raw.autoCenterSelection
+        : DISPLAY_DEFAULTS.autoCenterSelection,
   }
 }
 
@@ -133,7 +140,7 @@ export function isDisplayModified(
     DisplaySettings,
     'brightness' | 'contrast' | 'invert' | 'showOverlays' | 'overlayOpacity'
   > &
-    Partial<Pick<DisplaySettings, 'textDirection'>>,
+    Partial<Pick<DisplaySettings, 'textDirection' | 'autoCenterSelection'>>,
   includeOverlays = true,
 ): boolean {
   if (isScanFilterModified(settings)) return true
@@ -142,7 +149,9 @@ export function isDisplayModified(
     settings.showOverlays !== DISPLAY_DEFAULTS.showOverlays ||
     settings.overlayOpacity !== DISPLAY_DEFAULTS.overlayOpacity ||
     (settings.textDirection !== undefined &&
-      settings.textDirection !== DISPLAY_DEFAULTS.textDirection)
+      settings.textDirection !== DISPLAY_DEFAULTS.textDirection) ||
+    (settings.autoCenterSelection !== undefined &&
+      settings.autoCenterSelection !== DISPLAY_DEFAULTS.autoCenterSelection)
   )
 }
 
@@ -189,6 +198,7 @@ export function useDisplaySettings() {
               showOverlays: DISPLAY_DEFAULTS.showOverlays,
               overlayOpacity: DISPLAY_DEFAULTS.overlayOpacity,
               textDirection: DISPLAY_DEFAULTS.textDirection,
+              autoCenterSelection: DISPLAY_DEFAULTS.autoCenterSelection,
             }
           : {
               brightness: DISPLAY_DEFAULTS.brightness,
