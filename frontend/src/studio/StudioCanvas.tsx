@@ -874,6 +874,30 @@ const StudioCanvas = memo(function StudioCanvas({
     if (container) container.style.cursor = ''
   }, [interactionTool, stageRef, vp.isPanning])
 
+  const handleMoveSelectedBlocks = useCallback(
+    (dx: number, dy: number) => {
+      if (!isMultiSelect) return
+      const translated = translateBlocksPoints(selectedBlocks, dx, dy, imageNatural)
+      if (!translated) return
+      const ids = selectedBlocks.map((b) => b.id)
+      if (onMoveBlocks) {
+        onMoveBlocks(ids, translated.dx, translated.dy)
+      } else {
+        for (const [bid, nextPoints] of translated.pointsById) {
+          onUpdateBlock(bid, nextPoints)
+        }
+      }
+      announce(
+        t('canvas.announceBlocksMoved', {
+          n: ids.length,
+          dx: Math.round(translated.dx),
+          dy: Math.round(translated.dy),
+        }),
+      )
+    },
+    [announce, imageNatural, isMultiSelect, onMoveBlocks, onUpdateBlock, selectedBlocks, t],
+  )
+
   const onCanvasKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (!interactive || isInteractiveTarget(e.target)) return
@@ -974,24 +998,7 @@ const StudioCanvas = memo(function StudioCanvas({
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
         if (isMultiSelect) {
           if (e.altKey) return
-          const translated = translateBlocksPoints(selectedBlocks, dx, dy, imageNatural)
-          if (translated) {
-            const ids = selectedBlocks.map((b) => b.id)
-            if (onMoveBlocks) {
-              onMoveBlocks(ids, translated.dx, translated.dy)
-            } else {
-              for (const [bid, nextPoints] of translated.pointsById) {
-                onUpdateBlock(bid, nextPoints)
-              }
-            }
-            announce(
-              t('canvas.announceBlocksMoved', {
-                n: ids.length,
-                dx: Math.round(translated.dx),
-                dy: Math.round(translated.dy),
-              }),
-            )
-          }
+          handleMoveSelectedBlocks(dx, dy)
           return
         }
         if (selectedBlock) {
@@ -1047,18 +1054,17 @@ const StudioCanvas = memo(function StudioCanvas({
     [
       announce,
       effectiveActiveVertexIndex,
+      handleMoveSelectedBlocks,
       imageNatural,
       interactionTool,
       interactive,
       isEditingPolygon,
       isMultiSelect,
       keyboardSplitCoord,
-      onMoveBlocks,
       onSplitBlock,
       onUpdateBlock,
       onViewportKeyDown,
       selectedBlock,
-      selectedBlocks,
       splitAxis,
       splitPreview,
       t,
@@ -1349,7 +1355,7 @@ const StudioCanvas = memo(function StudioCanvas({
               block={selectedBlock}
               imageNatural={imageNatural}
               activeVertexIndex={effectiveActiveVertexIndex}
-              onSelectVertex={setActiveVertexIndex}
+              onSelectVertex={isEditingPolygon ? setActiveVertexIndex : undefined}
               onInsertVertex={handleInsertVertex}
               onDeleteVertex={handleDeleteVertex}
               onUpdateBlock={onUpdateBlock}
@@ -1367,6 +1373,7 @@ const StudioCanvas = memo(function StudioCanvas({
           selectedBlocks={selectedBlocks}
           labels={labels}
           canMerge={canMerge}
+          onMove={handleMoveSelectedBlocks}
           onBulkLabel={onBulkLabel}
           onBulkConfirmed={onBulkConfirmed}
           onMerge={onMergeBlocks}
