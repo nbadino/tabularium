@@ -27,6 +27,7 @@ from ..adapters import annotations as annotationstore
 from ..adapters import consensus as runstore
 from ..adapters import pages as pagestore
 from ..errors import AppError
+from . import live
 
 # Kinds a client records; `add_table` and `adopt_page` are written by the adopt
 # endpoints, `revert` by the revert endpoint.
@@ -460,16 +461,7 @@ def revert(
     decision = _single({"id": new_id}, run, page_id)
     if revision is not None:
         # The editors open on the page reload what changed under them.
-        _publish(
-            page_id,
-            {
-                "type": "annotations_changed",
-                "page_id": page_id,
-                "revision": revision,
-                "action": "consensus_revert",
-                "author": _author(actor),
-            },
-        )
+        live.notify_annotations_changed(page_id, revision, "consensus_revert", actor)
     _announce(page_id, int(target["run_id"]), decision, actor)
     return {
         "decision": decision,

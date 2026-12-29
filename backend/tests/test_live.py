@@ -159,6 +159,84 @@ def test_publish_without_loop_is_noop():
     live.LiveHub().publish(1, {"type": "n"})
 
 
+# --- notify_annotations_changed -----------------------------------------------
+def test_notify_annotations_changed_publishes_expected_payload(monkeypatch):
+    published: list[tuple[int, dict]] = []
+    monkeypatch.setattr(live.hub, "publish", lambda pid, msg: published.append((pid, msg)))
+
+    live.notify_annotations_changed(
+        7,
+        3,
+        "sync",
+        {"id": 42, "username": "alice", "role": "editor"},
+    )
+
+    assert published == [
+        (
+            7,
+            {
+                "type": "annotations_changed",
+                "page_id": 7,
+                "revision": 3,
+                "action": "sync",
+                "author": {"id": 42, "username": "alice"},
+            },
+        )
+    ]
+
+
+def test_notify_annotations_changed_skips_when_page_id_or_revision_is_none(monkeypatch):
+    published: list[tuple[int, dict]] = []
+    monkeypatch.setattr(live.hub, "publish", lambda pid, msg: published.append((pid, msg)))
+
+    live.notify_annotations_changed(None, 1, "sync", {"id": 1, "username": "alice"})
+    live.notify_annotations_changed(1, None, "sync", {"id": 1, "username": "alice"})
+    live.notify_annotations_changed(None, None, "sync", None)
+
+    assert published == []
+
+
+def test_notify_annotations_changed_handles_none_actor_and_zero_revision(monkeypatch):
+    published: list[tuple[int, dict]] = []
+    monkeypatch.setattr(live.hub, "publish", lambda pid, msg: published.append((pid, msg)))
+
+    live.notify_annotations_changed(5, 0, "workflow")
+    live.notify_annotations_changed(5, 2, "consensus", None)
+
+    assert published == [
+        (
+            5,
+            {
+                "type": "annotations_changed",
+                "page_id": 5,
+                "revision": 0,
+                "action": "workflow",
+                "author": {"id": None, "username": None},
+            },
+        ),
+        (
+            5,
+            {
+                "type": "annotations_changed",
+                "page_id": 5,
+                "revision": 2,
+                "action": "consensus",
+                "author": {"id": None, "username": None},
+            },
+        ),
+    ]
+
+
+def test_notify_annotations_changed_suppresses_publish_errors(monkeypatch):
+    def _boom(page_id: int, message: dict) -> None:
+        raise RuntimeError("hub exploded")
+
+    monkeypatch.setattr(live.hub, "publish", _boom)
+
+    # Must not raise even if hub.publish fails.
+    live.notify_annotations_changed(1, 2, "approval", {"id": 9, "username": "bob"})
+
+
 # --- authorisation of the page -------------------------------------------------
 def _seed_page(owner_id: int | None, project_name: str = "p") -> tuple[int, int]:
     with connect() as conn:

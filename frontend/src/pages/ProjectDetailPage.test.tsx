@@ -690,6 +690,61 @@ describe('ProjectDetailPage — Pages tab', () => {
     }
   })
 
+  it('keeps Date, Issue, and Page Number columns visible with min-widths in Table view for inline editing', async () => {
+    vi.mocked(apiPatch).mockClear()
+    vi.mocked(apiPatch).mockResolvedValue({})
+    state.pages = [
+      {
+        ...page(1, 'new'),
+        issue_date: '1902-05-14',
+        issue_no: '12',
+        page_no: '3',
+      },
+    ]
+    renderPage()
+    await screen.findByRole('link', { name: /p1\.png/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Tabella' }))
+
+    const dateInput = await screen.findByLabelText(/Data edizione di/)
+    const issueInput = screen.getByLabelText(/Annata o numero di/)
+    const pageNoInput = screen.getByLabelText(/Numero di pagina di/)
+
+    const dateTd = dateInput.closest('td')!
+    const issueTd = issueInput.closest('td')!
+    const pageNoTd = pageNoInput.closest('td')!
+
+    expect(dateTd.className).not.toContain('hidden')
+    expect(dateTd.className).not.toContain('xl:table-cell')
+    expect(dateTd.className).toContain('min-w-32')
+
+    expect(issueTd.className).not.toContain('hidden')
+    expect(issueTd.className).not.toContain('xl:table-cell')
+    expect(issueTd.className).toContain('min-w-28')
+
+    expect(pageNoTd.className).not.toContain('hidden')
+    expect(pageNoTd.className).not.toContain('xl:table-cell')
+    expect(pageNoTd.className).toContain('min-w-16')
+
+    const headers = screen.getAllByRole('columnheader')
+    const dateTh = headers.find((h) => h.className.includes('min-w-32'))
+    const issueTh = headers.find((h) => h.className.includes('min-w-28'))
+    const pageNoTh = headers.find((h) => h.className.includes('min-w-16'))
+    expect(dateTh).toBeDefined()
+    expect(issueTh).toBeDefined()
+    expect(pageNoTh).toBeDefined()
+    for (const th of [dateTh!, issueTh!, pageNoTh!]) {
+      expect(th.className).not.toContain('hidden')
+      expect(th.className).not.toContain('xl:table-cell')
+    }
+
+    fireEvent.change(pageNoInput, { target: { value: '7' } })
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/pages/1', {
+        page_no: '7',
+      }),
+    )
+  })
+
   it('shows Transform menu in selection bar, runs Rotate 90° CW, and refreshes thumbnails', async () => {
     setLocale('en')
     const defaultGet = vi.mocked(apiGet).getMockImplementation()!
@@ -735,13 +790,13 @@ describe('ProjectDetailPage — Pages tab', () => {
       const menuTrigger = within(bar).getByText('Transform')
       fireEvent.click(menuTrigger)
 
-      expect(within(bar).getByRole('button', { name: 'Rotate 90° CCW' })).toBeInTheDocument()
-      expect(within(bar).getByRole('button', { name: 'Rotate 90° CW' })).toBeInTheDocument()
-      expect(within(bar).getByRole('button', { name: 'Rotate 180°' })).toBeInTheDocument()
-      expect(within(bar).getByRole('button', { name: 'Auto-deskew' })).toBeInTheDocument()
-      expect(within(bar).getByRole('button', { name: 'Reset transform' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Rotate 90° CCW' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Rotate 90° CW' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Rotate 180°' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Auto-deskew' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Reset transform' })).toBeInTheDocument()
 
-      fireEvent.click(within(bar).getByRole('button', { name: 'Rotate 90° CW' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Rotate 90° CW' }))
 
       await waitFor(() =>
         expect(state.posted).toContainEqual({
@@ -809,9 +864,9 @@ describe('ProjectDetailPage — Pages tab', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Select all (2)' }))
       const bar = await screen.findByTestId('selection-bar')
       fireEvent.click(within(bar).getByText('Transform'))
-      expect(within(bar).getByText('1 annotated page will be skipped')).toBeInTheDocument()
+      expect(screen.getByText('1 annotated page will be skipped')).toBeInTheDocument()
 
-      fireEvent.click(within(bar).getByRole('button', { name: 'Auto-deskew' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Auto-deskew' }))
 
       await waitFor(() =>
         expect(state.posted).toContainEqual({
@@ -874,7 +929,7 @@ describe('ProjectDetailPage — Pages tab', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Select all (3)' }))
       const bar = await screen.findByTestId('selection-bar')
       fireEvent.click(within(bar).getByText('Transform'))
-      fireEvent.click(within(bar).getByRole('button', { name: 'Auto-deskew' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Auto-deskew' }))
 
       const cancelBtn = await screen.findByTestId('batch-transform-cancel')
       fireEvent.click(cancelBtn)
