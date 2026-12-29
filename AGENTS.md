@@ -112,11 +112,14 @@ scripts/check.sh --docs     # strict MkDocs build (optional; requires mkdocs-mat
 What `check.sh` runs: model surface invariants, Ruff (`ruff check backend scripts clients` +
 `ruff format --check backend scripts clients`), Biome (`npm run check` in `frontend/`,
 requiring `frontend/node_modules`), shell syntax and lint (per-file `bash -n` and
-`shellcheck` on all tracked `.sh` scripts), and (unless `--fast`) parallel backend pytest
+`shellcheck` on all tracked `.sh` scripts), and (unless `--fast`) hygiene, workflow, and
+Dockerfile lint (`pre-commit` hooks `check-yaml`, `end-of-file-fixer`, `trailing-whitespace`,
+`check-merge-conflict`, `actionlint`, and `hadolint` — also runnable standalone via
+`scripts/check.sh --hygiene` or `pre-commit run --all-files`), parallel backend pytest
 (`python -m pytest tests -n auto --dist loadfile -q`), Python typecheck (`python -m mypy
-backend/app`), frontend typecheck + Vitest, and the production build. Use `--docs` to run
+backend/app` and `python -m mypy clients/python scripts`), frontend typecheck + Vitest, and the production build. Use `--docs` to run
 `mkdocs build --strict` locally when changing documentation or `mkdocs.yml`. Pull requests
-and `main` pushes run the Linux CI suite in `.github/workflows/ci.yml`: a dedicated
+and `main` pushes run the Linux CI suite in `.github/workflows/ci.yml`: a `hygiene` job, a dedicated
 `backend-lint` job on Python 3.11 (Ruff, `mypy`, and `scripts/surfaces.py --check`), the
 3-version `backend` test matrix running `pytest` in parallel with `-n auto --dist loadfile`,
 frontend checks (including per-file `bash -n` and `shellcheck` on all tracked `.sh`

@@ -57,6 +57,8 @@ def configure(model_path: str, workflow: dict, serving: dict | None = None) -> N
 
 
 def _apply_generation(overrides: dict) -> None:
+    if _client is None or _defaults is None:
+        raise RuntimeError("MinerU MLX client is not configured")
     if not overrides:
         _client.sampling_params = dict(_defaults)
         return

@@ -21,4 +21,5 @@ root=pathlib.Path('/opt/tabularium')
  'profile':'paddle','adapter_id':'paddleocr-vl','python':str(root/'venv/bin/python'),
  'repo':str(root/'PaddleFormers')}, indent=2))
 PY
+
 CMD ["sleep","infinity"]
