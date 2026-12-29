@@ -10,85 +10,89 @@ import BenchmarkPage from './BenchmarkPage'
 
 const posted = vi.hoisted(() => [] as { path: string; body: unknown }[])
 
-vi.mock('../lib/api', () => ({
-  apiGet: vi.fn(async (path: string) => {
-    if (path === '/projects') return { items: [{ id: 1, name: 'Registro' }] }
-    if (path === '/models')
-      return {
-        items: [
-          {
-            adapter_id: 'monkeyocrv2-parsing',
-            display_name: 'MonkeyOCRv2',
-            local: { runnable: false },
-          },
-        ],
-      }
-    if (path === '/consensus/profiles') {
-      return {
-        items: [
-          {
-            id: 7,
-            name: 'PaddleOCR-VL-1.8',
-            model_adapter_id: 'paddleocr-vl',
-            served_model_name: 'PaddleOCR-VL-1.8',
-            endpoint: 'http://127.0.0.1:8888/v1',
-            provider: 'local',
-            key_required: false,
-            has_key: true,
-          },
-        ],
-      }
-    }
-    if (path.endsWith('/benchmark/pages'))
-      return {
-        items: [
-          {
-            page_id: 1,
-            rel_path: '001.png',
-            status: 'approved',
-            blocks: 2,
-            unconfirmed: 0,
-            ready: true,
-          },
-        ],
-      }
-    if (path.endsWith('/benchmark/status')) return { state: 'done', gold_pages: 1, results: [] }
-    if (path.endsWith('/benchmark/latest')) {
-      return {
-        available: true,
-        project_id: 1,
-        gold_pages: 1,
-        scope: 'gold',
-        config: { with_text: true, limit: 10, use_cache: true },
-        leaderboard: [],
-        targets: [
-          {
-            adapter_id: 'monkeyocrv2-parsing',
-            model: 'MonkeyOCRv2',
-            url: 'http://127.0.0.1:8888/v1',
-            reachable: false,
-            failed: true,
-            error: 'Endpoint non raggiungibile',
-            pages_evaluated: 0,
-            seconds: 0.1,
-            aggregates: {
-              layout: { f1: 0 },
-              layout_strict: { f1: 0 },
-              order: { mean_levenshtein_norm: null },
-              text: { n: 0, mean_cer: null },
-              tables: { n: 0, structure_ok_pct: null, mean_teds: null },
+vi.mock('../lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/api')>()
+  return {
+    ...actual,
+    apiGet: vi.fn(async (path: string) => {
+      if (path === '/projects') return { items: [{ id: 1, name: 'Registro' }] }
+      if (path === '/models')
+        return {
+          items: [
+            {
+              adapter_id: 'monkeyocrv2-parsing',
+              display_name: 'MonkeyOCRv2',
+              local: { runnable: false },
             },
-          },
-        ],
+          ],
+        }
+      if (path === '/consensus/profiles') {
+        return {
+          items: [
+            {
+              id: 7,
+              name: 'PaddleOCR-VL-1.8',
+              model_adapter_id: 'paddleocr-vl',
+              served_model_name: 'PaddleOCR-VL-1.8',
+              endpoint: 'http://127.0.0.1:8888/v1',
+              provider: 'local',
+              key_required: false,
+              has_key: true,
+            },
+          ],
+        }
       }
-    }
-    return {}
-  }),
-  apiPost: vi.fn(async (path: string, body: unknown) => {
-    posted.push({ path, body })
-    return { started: true }
-  }),
-}))
+      if (path.endsWith('/benchmark/pages'))
+        return {
+          items: [
+            {
+              page_id: 1,
+              rel_path: '001.png',
+              status: 'approved',
+              blocks: 2,
+              unconfirmed: 0,
+              ready: true,
+            },
+          ],
+        }
+      if (path.endsWith('/benchmark/status')) return { state: 'done', gold_pages: 1, results: [] }
+      if (path.endsWith('/benchmark/latest')) {
+        return {
+          available: true,
+          project_id: 1,
+          gold_pages: 1,
+          scope: 'gold',
+          config: { with_text: true, limit: 10, use_cache: true },
+          leaderboard: [],
+          targets: [
+            {
+              adapter_id: 'monkeyocrv2-parsing',
+              model: 'MonkeyOCRv2',
+              url: 'http://127.0.0.1:8888/v1',
+              reachable: false,
+              failed: true,
+              error: 'Endpoint non raggiungibile',
+              pages_evaluated: 0,
+              seconds: 0.1,
+              aggregates: {
+                layout: { f1: 0 },
+                layout_strict: { f1: 0 },
+                order: { mean_levenshtein_norm: null },
+                text: { n: 0, mean_cer: null },
+                tables: { n: 0, structure_ok_pct: null, mean_teds: null },
+              },
+            },
+          ],
+        }
+      }
+      return {}
+    }),
+    apiPost: vi.fn(async (path: string, body: unknown) => {
+      posted.push({ path, body })
+      return { started: true }
+    }),
+  }
+})
 
 afterEach(() => {
   cleanup()
@@ -372,6 +376,77 @@ describe('BenchmarkPage', () => {
     } finally {
       if (origGet) vi.mocked(apiGet).mockImplementation(origGet)
       if (origPost) vi.mocked(apiPost).mockImplementation(origPost)
+    }
+  })
+
+  it('exposes accessible labels on custom endpoint inputs before and after text entry', async () => {
+    render(
+      <TestQueryProvider>
+        <MemoryRouter initialEntries={['/projects/1/fine-tuning/compare']}>
+          <Routes>
+            <Route path="/projects/:id/fine-tuning/compare" element={<BenchmarkPage />} />
+          </Routes>
+        </MemoryRouter>
+      </TestQueryProvider>,
+    )
+
+    const customSection = await screen.findByTestId('benchmark-custom-endpoints')
+    await userEvent.click(within(customSection).getByText('Endpoint personalizzati'))
+    const adapterCheckbox = await within(customSection).findByRole('checkbox', {
+      name: /MonkeyOCRv2/,
+    })
+    await userEvent.click(adapterCheckbox)
+
+    const urlInput = within(customSection).getByLabelText('URL endpoint')
+    const modelInput = within(customSection).getByLabelText('Nome modello servito')
+    expect(urlInput).toBeInTheDocument()
+    expect(modelInput).toBeInTheDocument()
+
+    await userEvent.clear(urlInput)
+    await userEvent.type(urlInput, 'https://custom.example/v1')
+    await userEvent.clear(modelInput)
+    await userEvent.type(modelInput, 'MyServedModel')
+
+    expect(within(customSection).getByLabelText('URL endpoint')).toHaveValue(
+      'https://custom.example/v1',
+    )
+    expect(within(customSection).getByLabelText('Nome modello servito')).toHaveValue(
+      'MyServedModel',
+    )
+  })
+
+  it('renders an ErrorNotice with Retry when /consensus/profiles fails and recovers on retry', async () => {
+    const { apiGet } = await import('../lib/api')
+    const origGet = vi.mocked(apiGet).getMockImplementation()
+    let failOnce = true
+
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path === '/consensus/profiles' && failOnce) {
+        failOnce = false
+        throw new Error('backend unavailable')
+      }
+      return origGet ? origGet(path) : {}
+    })
+
+    try {
+      render(
+        <TestQueryProvider>
+          <MemoryRouter initialEntries={['/projects/1/fine-tuning/compare']}>
+            <Routes>
+              <Route path="/projects/:id/fine-tuning/compare" element={<BenchmarkPage />} />
+            </Routes>
+          </MemoryRouter>
+        </TestQueryProvider>,
+      )
+
+      const alert = await screen.findByRole('alert')
+      const retryBtn = within(alert).getByRole('button', { name: 'Riprova' })
+      await userEvent.click(retryBtn)
+
+      expect(await screen.findByTestId('benchmark-saved-models')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    } finally {
+      if (origGet) vi.mocked(apiGet).mockImplementation(origGet)
     }
   })
 })
