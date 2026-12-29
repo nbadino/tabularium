@@ -17,8 +17,18 @@ import type {
   TableGrid,
   TableSaveOut,
 } from '../lib/types'
+import type { UpdateBlockOptions } from './types'
 import type { PageBlocks } from './usePageBlocks'
 import type { RemoteChanges } from './useRemoteChanges'
+
+function pointsEqual(a: { x: number; y: number }[], b: { x: number; y: number }[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].x !== b[i].x || a[i].y !== b[i].y) return false
+  }
+  return true
+}
 
 /** Avoids a burst of detections while the box is being adjusted in several goes. */
 const REDETECT_AFTER_MS = 900
@@ -139,18 +149,24 @@ export function useTableGrids({
     setRedetect({ serverId, state: 'busy' })
     void latestRef.current.readAgain(serverId, true)
   }, [])
-  const moveBox = useCallback((id: string, points: { x: number; y: number }[]) => {
-    // `readAgain` is taken now, not when the timer fires: after a page change the blocks of the
-    // new page no longer say which engine wrote this table.
-    const { ann: curAnn, readAgain } = latestRef.current
-    curAnn.updateBlockPoints(id, points)
-    const block = curAnn.blocks.find((b) => b.id === id)
-    if (!block || block.label !== 'Table' || !block.serverId) return
-    const serverId = block.serverId
-    setRedetect({ serverId, state: 'busy' })
-    clearTimeout(timers.current[serverId])
-    timers.current[serverId] = setTimeout(() => void readAgain(serverId), REDETECT_AFTER_MS)
-  }, [])
+  const moveBox = useCallback(
+    (id: string, points: { x: number; y: number }[], opts?: UpdateBlockOptions) => {
+      // `readAgain` is taken now, not when the timer fires: after a page change the blocks of the
+      // new page no longer say which engine wrote this table.
+      const { ann: curAnn, readAgain } = latestRef.current
+      const block = curAnn.blocks.find((b) => b.id === id)
+      const unchanged = block != null && pointsEqual(block.points, points)
+      if (!unchanged) {
+        curAnn.updateBlockPoints(id, points, opts)
+      }
+      if (unchanged || !block || block.label !== 'Table' || !block.serverId) return
+      const serverId = block.serverId
+      setRedetect({ serverId, state: 'busy' })
+      clearTimeout(timers.current[serverId])
+      timers.current[serverId] = setTimeout(() => void readAgain(serverId), REDETECT_AFTER_MS)
+    },
+    [],
+  )
   const moveBoxes = useCallback(
     (ids: string[], dx: number, dy: number, bounds?: { w: number; h: number }) => {
       const { ann: curAnn, readAgain } = latestRef.current
