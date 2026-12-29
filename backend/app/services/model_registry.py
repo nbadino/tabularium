@@ -718,11 +718,6 @@ def import_model_source(
             or str(manifest.get("served_model_name") or "").strip()
             or None
         )
-        resolved_trust = (
-            trust_remote_code
-            if trust_remote_code is not None
-            else bool(manifest.get("trust_remote_code"))
-        )
         resolved_max_len = (
             max_model_len if max_model_len is not None else manifest.get("max_model_len")
         )
@@ -730,9 +725,6 @@ def import_model_source(
             gpu_memory_utilization
             if gpu_memory_utilization is not None
             else manifest.get("gpu_memory_utilization")
-        )
-        resolved_extra = (
-            extra_args if extra_args is not None else str(manifest.get("extra_args") or "")
         )
         source_train_type = (
             "lora"
@@ -752,10 +744,12 @@ def import_model_source(
                 "hf_repo": str(manifest.get("hf_repo") or "").strip(),
                 "hf_revision": str(manifest.get("hf_revision") or "").strip() or None,
                 "served_model_name": resolved_served,
-                "trust_remote_code": resolved_trust,
+                # Never from the manifest: whoever made the archive would choose to run its code
+                # or change the server's command line. Only the administrator's request counts.
+                "trust_remote_code": bool(trust_remote_code),
                 "max_model_len": resolved_max_len,
                 "gpu_memory_utilization": resolved_gpu_util,
-                "extra_args": resolved_extra,
+                "extra_args": extra_args or "",
                 "source_path": str(dest),
                 "source_train_type": source_train_type,
             },

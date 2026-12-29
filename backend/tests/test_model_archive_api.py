@@ -180,6 +180,27 @@ def test_import_zip_with_wrapper_dir_and_override_fields(isolated_env) -> None:
         assert data["model"]["base_adapter_id"] == "monkeyocrv2-parsing"
 
 
+def test_manifest_cannot_enable_remote_code_or_server_arguments(
+    isolated_env, tmp_path: Path
+) -> None:
+    src = _make_full_dir(
+        tmp_path,
+        "untrusted",
+        manifest={"trust_remote_code": True, "extra_args": "--trust-remote-code"},
+    )
+    with TestClient(app) as client:
+        body = {"source_path": str(src), "base_adapter_id": "glm-ocr"}
+        model = client.post("/api/models/import", json=body).json()["model"]
+        assert model["trust_remote_code"] is False
+        assert model["extra_args"] == ""
+
+        # The administrator can still ask for it.
+        model = client.post("/api/models/import", json={**body, "trust_remote_code": True}).json()[
+            "model"
+        ]
+        assert model["trust_remote_code"] is True
+
+
 def test_import_local_server_directory_via_json_and_form(isolated_env, tmp_path: Path) -> None:
     src = _make_full_dir(tmp_path, "server-folder")
     with TestClient(app) as client:

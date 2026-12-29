@@ -221,6 +221,7 @@ describe('ModelPicker import and export', () => {
     )
     const sentForm = fetchSpy.mock.calls[0][1]?.body as FormData
     expect(sentForm.get('source_path')).toBe('/srv/models/my-ckpt')
+    expect(sentForm.get('trust_remote_code')).toBeNull()
     fetchSpy.mockRestore()
   })
 })

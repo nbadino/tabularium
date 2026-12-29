@@ -92,6 +92,7 @@ export function ModelPicker({
   const [folderPath, setFolderPath] = useState('')
   const [localDisplayName, setLocalDisplayName] = useState('')
   const [baseAdapterId, setBaseAdapterId] = useState('')
+  const [localTrustCode, setLocalTrustCode] = useState(false)
   const [customForm, setCustomForm] = useState<CustomModelForm>(EMPTY_CUSTOM_FORM)
   const [customBusy, setCustomBusy] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -180,11 +181,13 @@ export function ModelPicker({
       if (baseAdapterId.trim()) {
         form.append('base_adapter_id', baseAdapterId.trim())
       }
+      if (localTrustCode) form.append('trust_remote_code', 'true')
       await apiPostForm('/models/import', form)
       setArchiveFile(null)
       setFolderPath('')
       setLocalDisplayName('')
       setBaseAdapterId('')
+      setLocalTrustCode(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
       setShowAddCustom(false)
       await onChanged()
@@ -416,6 +419,14 @@ export function ModelPicker({
                         </option>
                       ))}
                     </select>
+                  </label>
+                  <label className="flex items-center gap-2 text-[11px]">
+                    <input
+                      type="checkbox"
+                      checked={localTrustCode}
+                      onChange={(e) => setLocalTrustCode(e.target.checked)}
+                    />
+                    {t('cloud.models.fieldTrustRemoteCode')}
                   </label>
                 </div>
               </div>
