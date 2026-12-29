@@ -1,4 +1,9 @@
 import '@testing-library/jest-dom/vitest'
+import { cleanup } from '@testing-library/react'
+import { afterEach } from 'vitest'
+
+// A component or hook left mounted keeps updating after jsdom is gone, and fails the run.
+afterEach(cleanup)
 
 // Handsontable observes the container's layout; jsdom does not implement the browser APIs it uses
 // to adapt the sheet. They are global stubs, not local to a single test, because Vitest can run
