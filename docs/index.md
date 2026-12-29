@@ -39,7 +39,7 @@ hide:
 
     <div class="tb-title">
       <h1>Tabularium</h1>
-      <p>State-of-the-art OCR and fine-tuning for historical documents, made simple for researchers.</p>
+      <p>State-of-the-art OCR and fine-tuning for historical documents.</p>
       <div class="tb-cta">
         <a class="tb-btn tb-btn--primary" href="guide/installation/">Install Tabularium <span class="tb-btn-arrow" aria-hidden="true">&rarr;</span></a>
         <a class="tb-btn" href="models/">Supported models</a>

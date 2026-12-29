@@ -1268,6 +1268,10 @@ body:has(.tb-home) .md-top {
   display: none;
 }
 
+body:has(.tb-home) .md-tabs {
+  display: none;
+}
+
 .md-footer.tb-doc-footer {
   background: var(--tb-sheet);
   color: var(--tb-ink-2);
@@ -1514,7 +1518,7 @@ body:has(.tb-home) .md-footer {
   justify-items: center;
   align-content: space-between;
   gap: clamp(12px, 2.2vh, 28px);
-  min-height: min(calc(100vh - 98px), 720px);
+  min-height: min(calc(100vh - 54px), 760px);
   padding: 12px 20px 32px;
   background: var(--tb-table);
   text-align: center;

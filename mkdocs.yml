@@ -1,5 +1,5 @@
 site_name: Tabularium
-site_description: State-of-the-art OCR and fine-tuning for historical documents, made simple for researchers.
+site_description: State-of-the-art OCR and fine-tuning for historical documents.
 site_url: https://tabularium-ocr.org/
 repo_url: https://github.com/nbadino/tabularium
 repo_name: GitHub
