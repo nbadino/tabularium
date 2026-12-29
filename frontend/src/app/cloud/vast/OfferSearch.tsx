@@ -5,6 +5,7 @@ import type { VastOffersState } from './useVastOffers'
 /** Search for a GPU that can serve the model, and its results. */
 export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: boolean }) {
   const { t } = useI18n()
+  const found = offers.found
   return (
     <div className="mt-2 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -108,6 +109,11 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
           cuda: offers.needs.cuda.toFixed(1),
         })}
       </p>
+      {offers.recipe?.gpu_helps === false && (
+        <p className="mt-2 text-xs font-semibold text-[color:var(--color-ink)]">
+          {t('cloud.control.gpuNotNeeded')}
+        </p>
+      )}
       <button
         type="button"
         onClick={() => void offers.search()}
@@ -116,12 +122,13 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
       >
         {busy ? t('cloud.control.loading') : t('cloud.control.findOffers')}
       </button>
-      {offers.items.length > 0 && (
+      {found && found.items.length > 0 && (
         <div className="mt-3 divide-y divide-[color:var(--color-rule)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
-          {offers.items.map((offer) => (
+          {found.items.map((offer) => (
             <div key={offer.id} className="flex flex-wrap items-center justify-between gap-3 p-2.5">
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {offer.recommended && <Badge tone="ok">{t('cloud.control.recommended')}</Badge>}
                   <span className="font-bold text-[color:var(--color-ink)]">
                     {offer.num_gpus}× {offer.gpu_name || 'GPU'}
                   </span>
@@ -130,6 +137,14 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
                   <span className="mono text-xs font-semibold text-[color:var(--color-ink)]">
                     {offer.dph_total == null ? '—' : `$${offer.dph_total.toFixed(3)}/h`}
                   </span>
+                  {offer.session_cost != null && (
+                    <span className="mono text-xs text-[color:var(--color-ink-2)]">
+                      {t('cloud.control.sessionCost', {
+                        cost: offer.session_cost.toFixed(2),
+                        hours: found.session_hours,
+                      })}
+                    </span>
+                  )}
                 </div>
                 <div className="mono text-2xs text-[color:var(--color-ink-2)]">
                   {t('cloud.control.offerSpecs', {
@@ -155,6 +170,15 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
             </div>
           ))}
         </div>
+      )}
+      {found?.items.some((offer) => offer.session_cost != null) && (
+        <p className="mt-2 text-2xs text-[color:var(--color-ink-2)]">
+          {t('cloud.control.sessionCostNote', {
+            hours: found.session_hours,
+            gb: found.download_gb,
+          })}{' '}
+          {found.items.some((offer) => offer.recommended) && t('cloud.control.recommendedNote')}
+        </p>
       )}
     </div>
   )

@@ -4136,6 +4136,14 @@ export const it = {
         'Nessuna offerta datacenter entro questi filtri: alza il budget o disattiva «Solo host datacenter». Gli host community non vengono mostrati al loro posto.',
       verified: 'verificata',
       offerSpecs: '{vram} GB VRAM · {disk} GB disco · {net} Mbps',
+      recommended: 'consigliata',
+      sessionCost: '≈ ${cost} per {hours} h',
+      sessionCostNote:
+        'Il totale stimato comprende {hours} ore di noleggio e circa {gb} GB scaricati per preparare il modello. Le pagine inviate e lette si aggiungono.',
+      recommendedNote:
+        'La consigliata costa meno in totale tra gli host affidabili almeno al 99%, con rete da 500 Mbps in su e una GPU che calcola in bfloat16. La velocità delle GPU non è confrontata.',
+      gpuNotNeeded:
+        'Per questo modello la GPU non serve: nella nostra prova una pagina ha richiesto 2,1 s su CPU e 3,7 s su GPU. Conviene usarlo in locale.',
       compatibilityFilter:
         'Filtro automatico per {model}: almeno {vram} GB VRAM, {ram} GB RAM, {disk} GB disco, compute capability {compute} e driver CUDA {cuda}. Le GPU non compatibili non compaiono; il costo resta a carico della scelta dell’utente.',
       monkeyRefLabel: 'Runner MonkeyOCRv2',

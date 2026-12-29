@@ -4042,6 +4042,14 @@ export const en: Dict = {
         'No datacenter offer matches these filters: raise the budget or turn off "Datacenter hosts only". Community hosts are not shown instead.',
       verified: 'verified',
       offerSpecs: '{vram} GB VRAM · {disk} GB disk · {net} Mbps',
+      recommended: 'recommended',
+      sessionCost: '≈ ${cost} for {hours} h',
+      sessionCostNote:
+        'The estimated total covers {hours} hours of rental and about {gb} GB downloaded to prepare the model. The pages sent and read come on top.',
+      recommendedNote:
+        'The recommended offer has the lowest total among hosts at least 99% reliable, with a 500 Mbps network or faster and a GPU that computes in bfloat16. GPU speed is not compared.',
+      gpuNotNeeded:
+        'This model does not need a GPU: in our test a page took 2.1 s on the CPU and 3.7 s on the GPU. Running it locally is the better choice.',
       compatibilityFilter:
         'Automatic filter for {model}: at least {vram} GB VRAM, {ram} GB RAM, {disk} GB disk, compute capability {compute}, and CUDA driver {cuda}. Incompatible GPUs are hidden; users choose by price.',
       monkeyRefLabel: 'MonkeyOCRv2 runner',
