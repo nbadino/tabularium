@@ -3134,6 +3134,27 @@ export const it = {
     generatedFiles: 'File generati',
     preview: 'Anteprima — {family}',
     previewIntro: 'Le prime righe del JSONL, esattamente come le legge ms-swift.',
+    splitModeLabel: 'Split di validazione',
+    splitModeAuto: 'Rapporto automatico',
+    splitModeManual: 'Set di validazione manuale',
+    manualFilterPlaceholder: 'Filtra pagine o numero…',
+    manualFilterLabel: 'Filtra pagine o numero',
+    manualAssignCollection: 'Assegna raccolta alla validazione:',
+    manualAssignCollectionPlaceholder: 'Tutte le raccolte',
+    manualCounts: '{train} training · {val} validazione',
+    manualGoldExcluded: '{n} gold escluse',
+    manualTrainHeader: 'Set di addestramento ({n})',
+    manualValHeader: 'Set di validazione ({n})',
+    manualMoveSelected: 'Sposta selezionate ({n})',
+    manualMoveToVal: 'Sposta {page} in validazione',
+    manualMoveToTrain: 'Sposta {page} in addestramento',
+    manualTrainEmpty: 'Nessuna pagina idonea nel set di addestramento.',
+    manualValEmpty: 'Nessuna pagina ancora assegnata alla validazione.',
+    manualFilteredWarn:
+      '{n} pagine selezionate in precedenza per la validazione sono escluse dai filtri attivi.',
+    manualNeedBothHint:
+      'Mantieni almeno una pagina idonea sia nel set di addestramento sia nel set di validazione.',
+    splitManual: 'validazione manuale',
   },
 
   training: {
@@ -4834,6 +4855,10 @@ export const it = {
       comment_empty: 'il commento non può essere vuoto',
       comment_not_found: 'commento non trovato',
       dataset_export_failed: 'impossibile esportare il dataset',
+      manual_split_empty_train:
+        'il set di addestramento è vuoto dopo l’applicazione dei filtri: mantieni almeno una pagina idonea in addestramento',
+      manual_split_empty_val:
+        'la validazione manuale è vuota dopo l’applicazione dei filtri: seleziona almeno una pagina idonea',
       deposit_empty: 'nessuna tabella da depositare con questa scelta',
       deposit_incomplete: 'il deposito ha bisogno di un titolo e di almeno un autore',
       deskew_has_blocks:

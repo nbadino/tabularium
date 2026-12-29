@@ -3166,6 +3166,27 @@ export const fr: Dict = {
     generatedFiles: 'Fichiers générés',
     preview: 'Aperçu — {family}',
     previewIntro: 'Les premières lignes du JSONL, exactement comme ms-swift les lit.',
+    splitModeLabel: 'Répartition de validation',
+    splitModeAuto: 'Ratio automatique',
+    splitModeManual: 'Ensemble de validation manuel',
+    manualFilterPlaceholder: 'Filtrer pages ou numéro…',
+    manualFilterLabel: 'Filtrer pages ou numéro',
+    manualAssignCollection: 'Assigner une collection à la validation :',
+    manualAssignCollectionPlaceholder: 'Toutes les collections',
+    manualCounts: '{train} entraînement · {val} validation',
+    manualGoldExcluded: '{n} gold exclues',
+    manualTrainHeader: 'Ensemble d’entraînement ({n})',
+    manualValHeader: 'Ensemble de validation ({n})',
+    manualMoveSelected: 'Déplacer la sélection ({n})',
+    manualMoveToVal: 'Déplacer {page} vers la validation',
+    manualMoveToTrain: 'Déplacer {page} vers l’entraînement',
+    manualTrainEmpty: 'Aucune page éligible dans l’ensemble d’entraînement.',
+    manualValEmpty: 'Aucune page assignée à la validation pour le moment.',
+    manualFilteredWarn:
+      '{n} pages précédemment sélectionnées pour la validation sont exclues par les filtres actifs.',
+    manualNeedBothHint:
+      'Conservez au moins une page éligible dans l’ensemble d’entraînement et dans celui de validation.',
+    splitManual: 'validation manuelle',
   },
 
   training: {
@@ -4888,6 +4909,10 @@ export const fr: Dict = {
       comment_empty: 'le commentaire ne peut pas être vide',
       comment_not_found: 'commentaire introuvable',
       dataset_export_failed: 'impossible d’exporter le jeu de données',
+      manual_split_empty_train:
+        'l’ensemble d’entraînement est vide après application des filtres : conservez au moins une page éligible pour l’entraînement',
+      manual_split_empty_val:
+        'l’ensemble de validation manuel est vide après application des filtres : sélectionnez au moins une page éligible',
       deposit_empty: 'aucun tableau à déposer avec ce choix',
       deposit_incomplete: 'un dépôt demande un titre et au moins un auteur',
       deskew_has_blocks:

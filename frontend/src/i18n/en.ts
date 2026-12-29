@@ -3063,6 +3063,26 @@ export const en: Dict = {
     generatedFiles: 'Generated files',
     preview: 'Preview — {family}',
     previewIntro: 'The first lines of the JSONL, exactly as ms-swift reads them.',
+    splitModeLabel: 'Validation split',
+    splitModeAuto: 'Automatic ratio',
+    splitModeManual: 'Manual validation set',
+    manualFilterPlaceholder: 'Filter pages or issue…',
+    manualFilterLabel: 'Filter pages or issue',
+    manualAssignCollection: 'Assign collection to validation:',
+    manualAssignCollectionPlaceholder: 'All collections',
+    manualCounts: '{train} training · {val} validation',
+    manualGoldExcluded: '{n} gold excluded',
+    manualTrainHeader: 'Training set ({n})',
+    manualValHeader: 'Validation set ({n})',
+    manualMoveSelected: 'Move selected ({n})',
+    manualMoveToVal: 'Move {page} to validation',
+    manualMoveToTrain: 'Move {page} to training',
+    manualTrainEmpty: 'No eligible pages in the training set.',
+    manualValEmpty: 'No pages assigned to validation yet.',
+    manualFilteredWarn:
+      '{n} previously selected validation pages are excluded by the active filters.',
+    manualNeedBothHint: 'Keep at least one eligible page in both Training set and Validation set.',
+    splitManual: 'manual validation split',
   },
 
   training: {
@@ -4731,6 +4751,10 @@ export const en: Dict = {
       comment_empty: 'comment cannot be empty',
       comment_not_found: 'comment not found',
       dataset_export_failed: 'unable to export the dataset',
+      manual_split_empty_train:
+        'training set is empty after applying filters: keep at least one eligible page for training',
+      manual_split_empty_val:
+        'manual validation set is empty after applying filters: select at least one eligible page',
       deposit_empty: 'there are no tables to deposit with this choice',
       deposit_incomplete: 'a deposit needs a title and at least one author',
       deskew_has_blocks:
