@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Project-wide Find & Replace inside SearchPage: permissions, preview diffs, selection, apply, and 409 conflicts. */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ConfirmProvider } from '../app/confirm'
@@ -249,7 +249,9 @@ it('marks preview stale when any input or filter changes, disables Apply, and re
   fireEvent.click(screen.getByRole('checkbox', { name: 'Includi tabelle' }))
   expect(screen.getByRole('button', { name: 'Applica 2 sostituzioni' })).not.toBeDisabled()
 
-  fireEvent.change(screen.getByLabelText('Stato'), { target: { value: 'confirmed' } })
+  fireEvent.click(screen.getByRole('combobox', { name: 'Stato' }))
+  const statusListbox = await screen.findByRole('listbox', { name: 'Stato' })
+  fireEvent.click(within(statusListbox).getByRole('option', { name: 'Confermati' }))
   expect(screen.getByRole('button', { name: 'Applica 2 sostituzioni' })).toBeDisabled()
 })
 
