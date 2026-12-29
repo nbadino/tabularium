@@ -2766,6 +2766,28 @@ def save_inference_config(cfg: dict) -> None:
     configstore.save(items, profile_update=profile_update, deactivate_profile=deactivate_profile)
 
 
+def _same_origin(a: str | None, b: str | None) -> bool:
+    """True when both URLs parse to the exact same (scheme, host, effective_port)."""
+    if not a or not b:
+        return False
+    from urllib.parse import urlsplit  # noqa: PLC0415
+
+    pa = urlsplit(str(a).strip())
+    pb = urlsplit(str(b).strip())
+    ha = (pa.hostname or "").rstrip(".").lower()
+    hb = (pb.hostname or "").rstrip(".").lower()
+    if not pa.scheme or not pb.scheme or not ha or not hb:
+        return False
+    sa = pa.scheme.lower()
+    sb = pb.scheme.lower()
+    try:
+        port_a = pa.port or (443 if sa == "https" else 80)
+        port_b = pb.port or (443 if sb == "https" else 80)
+    except ValueError:
+        return False
+    return (sa, ha, port_a) == (sb, hb, port_b)
+
+
 def get_vllm_client(
     url: str | None = None,
     model: str | None = None,
@@ -2782,24 +2804,32 @@ def get_vllm_client(
         # MonkeyOCRv2 than to refuse the inference request.
         adapter = MonkeyOCRv2ParsingAdapter()
     try:
-        resolved_key = api_key if api_key is not None else cfg.get("api_key")
+        effective_url = url or cfg["url"]
+        url_overridden = bool(url) and not _same_origin(url, cfg.get("url"))
+        resolved_key = (
+            api_key if api_key is not None else (None if url_overridden else cfg.get("api_key"))
+        )
+        resolved_headers = (
+            extra_headers
+            if extra_headers is not None
+            else (None if url_overridden else cfg.get("extra_headers"))
+        )
         # Closed models through the OpenCode gateway have no key in the vault at first use:
         # opencode already keeps it on the machine, so we take it from there instead of asking
-        # to paste it twice.
+        # to paste it twice. Only attach it when targeting an opencode.ai HTTPS origin.
         if not resolved_key and (
             cfg.get("provider") == "opencode"
             or getattr(adapter.capabilities, "serve_backend", "") == "opencode-gateway"
         ):
             from . import opencode_gateway
 
-            resolved_key = opencode_gateway.read_api_key() or None
+            if opencode_gateway.is_opencode_gateway_url(effective_url):
+                resolved_key = opencode_gateway.read_api_key() or None
         kwargs = {
-            "url": url or cfg["url"],
+            "url": effective_url,
             "model": model or cfg["model"],
             "api_key": resolved_key,
-            "extra_headers": (
-                extra_headers if extra_headers is not None else cfg.get("extra_headers")
-            ),
+            "extra_headers": resolved_headers,
             "timeout": timeout if timeout is not None else cfg.get("timeout", 180),
             "adapter": adapter,
             "provider": cfg.get("provider"),

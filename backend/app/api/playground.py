@@ -48,12 +48,13 @@ def playground_parse(
     payload: ParseRequest,
     user: CurrentUser,
 ) -> dict:
+    # project_id is in the body, not in the path: check access first so non-members
+    # never observe whether a page_id exists or belongs to another project (R12).
+    authsvc.require_project_access(payload.project_id, user, write=False)
     page = pagestore.get(payload.page_id)
     project = projectstore.get(payload.project_id)
     if page is None or project is None or page["project_id"] != payload.project_id:
         raise AppError(404, "page_not_found_in_project")
-    # project_id is in the body, not in the path: access is checked by hand.
-    authsvc.require_project_access(payload.project_id, user, write=False)
 
     image = pagesvc.load_source_image(page)
     if image is None:

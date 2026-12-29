@@ -58,6 +58,7 @@ ERROR_CODES: frozenset[str] = frozenset(
         "block_not_on_page",
         "block_ocr_invalid",
         "revision_not_found",
+        "revision_snapshot_corrupt",
         "cell_outside_grid",
         "cell_too_small",
         "cloud_auto_rental_toolchain",

@@ -55,7 +55,19 @@ def require_resource(write: bool = False):
     ) -> dict:
         project_id = _resolve_project(request.path_params)
         if project_id is not None:
-            authsvc.require_project_access(project_id, user, write=write)
+            try:
+                authsvc.require_project_access(project_id, user, write=write)
+            except AppError as exc:
+                if (
+                    exc.status_code == 404
+                    and exc.code == "project_not_found"
+                    and "project_id" not in request.path_params
+                ):
+                    if "page_id" in request.path_params:
+                        raise AppError(404, "page_not_found") from exc
+                    if "block_id" in request.path_params:
+                        raise AppError(404, "block_not_found") from exc
+                raise
         return user
 
     return dep

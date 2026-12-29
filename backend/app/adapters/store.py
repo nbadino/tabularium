@@ -74,8 +74,10 @@ def delete(key: str) -> None:
 
 
 def pop(key: str) -> Any:
-    """Read a value and delete it in one transaction: the state rows are single use."""
-    with connect() as conn:
+    """Read a value and delete it in one atomic write transaction: state rows are single use."""
+    from ..db import write_transaction
+
+    with write_transaction() as conn:
         row = conn.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
         conn.execute("DELETE FROM meta WHERE key=?", (key,))
     if row is None:

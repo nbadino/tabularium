@@ -46,6 +46,17 @@ def current_model(model: str, url: str) -> str:
     return model
 
 
+def is_opencode_gateway_url(url: str | None) -> bool:
+    """True only when `url` is an HTTPS URL pointing at `opencode.ai` or a subdomain of it."""
+    if not url or not isinstance(url, str):
+        return False
+    parsed = urlsplit(url.strip())
+    host = (parsed.hostname or "").rstrip(".").lower()
+    return parsed.scheme.lower() == "https" and (
+        host == "opencode.ai" or host.endswith(".opencode.ai")
+    )
+
+
 def read_api_key() -> str:
     """OpenCode key from the environment or from opencode's credential store."""
     override = os.environ.get("TABULARIUM_OPENCODE_KEY")

@@ -114,7 +114,8 @@ def _target_client(target: dict):
     ):
         from . import opencode_gateway
 
-        api_key = opencode_gateway.read_api_key() or None
+        if opencode_gateway.is_opencode_gateway_url(target.get("url")):
+            api_key = opencode_gateway.read_api_key() or None
     return infmod.VllmClient(
         url=target.get("url") or None,
         model=target.get("model") or None,

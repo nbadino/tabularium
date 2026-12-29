@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 
 from ..adapters import users as userstore
-from ..db import connect  # noqa: F401  (the user service still takes a connection)
+from ..db import connect, write_transaction  # noqa: F401  (the user service still takes a connection)
 from ..errors import AppError
 from ..schemas import ResetPasswordIn, UserCreate, UserCreatedOut, UserOut, UserUpdate
 from ..services import audit as auditsvc
@@ -97,7 +97,7 @@ def update_user(
     payload: UserUpdate,
     admin: AdminUser,
 ) -> UserOut:
-    with connect() as conn:
+    with write_transaction() as conn:
         target = usersvc.get_user(conn, user_id)
         if target is None:
             raise AppError(404, "user_not_found")
@@ -160,7 +160,7 @@ def reset_password(
 
 @router.delete("/api/users/{user_id}", status_code=204)
 def delete_user(user_id: int, admin: AdminUser) -> None:
-    with connect() as conn:
+    with write_transaction() as conn:
         target = usersvc.get_user(conn, user_id)
         if target is None:
             raise AppError(404, "user_not_found")

@@ -49,8 +49,8 @@ def _adapter_or_none(adapter_id: str | None):
         return None
 
 
-@router.get("/api/system/backup", dependencies=[Depends(authsvc.get_current_user)])
-def backup_status() -> dict:
+@router.get("/api/system/backup")
+def backup_status(_user: AdminUser) -> dict:
     return {"integrity": backupsvc.integrity(), "items": backupsvc.list_backups()}
 
 
