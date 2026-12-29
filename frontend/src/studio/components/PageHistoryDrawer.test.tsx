@@ -183,6 +183,13 @@ describe('PageHistoryDrawer', () => {
     expect(within(diffList).getByText('Cell update')).toBeInTheDocument()
     expect(within(diffList).getByText('1,420').tagName).toBe('DEL')
     expect(within(diffList).getByText('1,450').tagName).toBe('INS')
+    for (const el of diffList.querySelectorAll('del')) {
+      expect(el).toHaveClass('diff-del')
+    }
+    for (const el of diffList.querySelectorAll('ins')) {
+      expect(el).toHaveClass('diff-ins')
+      expect(el).not.toHaveClass('no-underline')
+    }
   })
 
   it('asks for confirmation, flushes unsaved edits, restores, and reloads on confirm', async () => {
