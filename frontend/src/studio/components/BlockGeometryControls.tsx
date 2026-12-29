@@ -1,9 +1,11 @@
 import { useEffect, useId, useState } from 'react'
 import {
+  IconCheck,
   IconDown,
   IconMinus,
   IconNext,
   IconPlus,
+  IconPolygon,
   IconPrev,
   IconSplit,
   IconTrash,
@@ -86,6 +88,22 @@ export default function BlockGeometryControls({
     ? `float-layer flex flex-wrap items-center gap-1.5 px-2 py-1 text-[11px] ${className}`
     : `mt-2 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1.5 text-[11px] ${className}`
 
+  const selectVertex = (idx: number) => {
+    if (!onSelectVertex || block.points.length === 0) return
+    const count = block.points.length
+    const normalized = ((idx % count) + count) % count
+    onSelectVertex(normalized)
+    const pt = block.points[normalized]
+    onAnnounce?.(
+      t('canvas.announceVertexSelected', {
+        n: normalized + 1,
+        total: count,
+        x: Math.round(pt.x),
+        y: Math.round(pt.y),
+      }),
+    )
+  }
+
   const isVertexMode =
     block.kind === 'polygon' &&
     activeVertexIndex !== null &&
@@ -162,9 +180,33 @@ export default function BlockGeometryControls({
 
     return (
       <div role="group" aria-label={t('canvas.vertexGroup')} className={containerClass}>
-        <span className="mono px-1 font-medium tabular-nums text-[color:var(--color-sig)]">
-          {t('canvas.vertexCounter', { n: activeVertexIndex + 1, total: block.points.length })}
-        </span>
+        <div className="inline-flex items-center gap-0.5">
+          {onSelectVertex && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={t('canvas.prevVertex')}
+              title={t('canvas.prevVertex')}
+              onClick={() => selectVertex(activeVertexIndex - 1)}
+            >
+              <IconPrev size={11} />
+            </button>
+          )}
+          <span className="mono px-1 font-medium tabular-nums text-[color:var(--color-sig)]">
+            {t('canvas.vertexCounter', { n: activeVertexIndex + 1, total: block.points.length })}
+          </span>
+          {onSelectVertex && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={t('canvas.nextVertex')}
+              title={t('canvas.nextVertex')}
+              onClick={() => selectVertex(activeVertexIndex + 1)}
+            >
+              <IconNext size={11} />
+            </button>
+          )}
+        </div>
 
         <div className="inline-flex items-center gap-0.5 border-l border-[color:var(--color-rule)] pl-1.5">
           <button
@@ -252,6 +294,20 @@ export default function BlockGeometryControls({
             <IconTrash size={11} />
             <span>{t('canvas.deleteVertex')}</span>
           </button>
+          {onSelectVertex && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              title={t('canvas.doneVerticesTitle')}
+              onClick={() => {
+                onSelectVertex(null)
+                onAnnounce?.(t('canvas.announceVertexModeExited'))
+              }}
+            >
+              <IconCheck size={11} />
+              <span>{t('canvas.doneVertices')}</span>
+            </button>
+          )}
         </div>
       </div>
     )
@@ -462,6 +518,20 @@ export default function BlockGeometryControls({
           <IconPlus size={11} />
         </button>
       </div>
+
+      {block.kind === 'polygon' && block.points.length >= 3 && onSelectVertex && (
+        <div className="inline-flex items-center border-l border-[color:var(--color-rule)] pl-1.5">
+          <button
+            type="button"
+            className="btn btn-sm"
+            title={t('canvas.editVerticesTitle')}
+            onClick={() => selectVertex(0)}
+          >
+            <IconPolygon size={11} />
+            <span>{t('canvas.editVertices')}</span>
+          </button>
+        </div>
+      )}
 
       {onSplitBlock && (
         <div

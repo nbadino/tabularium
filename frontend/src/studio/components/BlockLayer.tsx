@@ -6,6 +6,9 @@ import { bboxPoints, type Pt } from '../../lib/coords'
 import { clamp, polygonEdgeMidpoints, type Size } from '../canvasGeometry'
 import type { DisplayBlock, Tool } from '../types'
 
+/** Minimum CSS pixel hit target for polygon canvas handles (WCAG 2.2 SC 2.5.8). */
+export const MIN_HANDLE_HIT_PX = 24
+
 /**
  * Barely hinted fill: on the scan the print under the box must stay legible. The outline,
  * instead, is solid.
@@ -141,11 +144,11 @@ const BlockLayer = memo(function BlockLayer({
   const vertexSize = 12 / viewportK
   const activeVertexSize = 14 / viewportK
   const vertexStrokeWidth = 1.5 / viewportK
-  const vertexHitStroke = Math.max(12 / viewportK, sw)
+  const hitTargetSize = MIN_HANDLE_HIT_PX / viewportK
   const midRadius = 7 / viewportK
+  const midHitRadius = hitTargetSize / 2
   const midPlusHalf = 3 / viewportK
   const midStrokeWidth = 1.2 / viewportK
-  const midHitStroke = Math.max(10 / viewportK, sw)
 
   return (
     <>
@@ -335,12 +338,13 @@ const BlockLayer = memo(function BlockLayer({
                 onInsertVertex?.(editingPolygon.id, edgeIdx)
               }}
             >
+              <Circle name={`midpoint-hit-${edgeIdx}`} radius={midHitRadius} fill="transparent" />
               <Circle
                 radius={midRadius}
                 fill="#ffffff"
                 stroke={sig}
                 strokeWidth={midStrokeWidth}
-                hitStrokeWidth={midHitStroke}
+                listening={false}
                 opacity={opacity}
               />
               <Line
@@ -384,7 +388,14 @@ const BlockLayer = memo(function BlockLayer({
                 fill={isActive ? sig : '#ffffff'}
                 stroke={isActive ? '#ffffff' : '#1c1c18'}
                 strokeWidth={vertexStrokeWidth}
-                hitStrokeWidth={vertexHitStroke}
+                hitStrokeWidth={0}
+                hitFunc={(ctx, shape) => {
+                  const pad = Math.max(0, (hitTargetSize - size) / 2)
+                  ctx.beginPath()
+                  ctx.rect(-pad, -pad, size + pad * 2, size + pad * 2)
+                  ctx.closePath()
+                  ctx.fillStrokeShape(shape)
+                }}
                 opacity={opacity}
                 draggable
                 onMouseEnter={(e) => {
