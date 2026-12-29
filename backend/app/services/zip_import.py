@@ -30,7 +30,7 @@ from ..adapters import collections as collectionstore
 from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
 from ..db import connect
-from . import content_identity, labeling
+from . import bibliographic_metadata, content_identity, labeling
 from . import images as imgmod
 from . import scan as scanmod
 from .i18n import msg
@@ -498,6 +498,12 @@ def run_import(
             except (zipfile.BadZipFile, OSError, EOFError, RuntimeError, NotImplementedError):
                 plan.skipped.append({"name": mets_entry.info.filename, "reason": "corrupt"})
         xml_errors.extend(mets.warnings)
+        if mets.metadata_fields or mets.metadata_custom:
+            bibliographic_metadata.merge_project_metadata(
+                project_id,
+                fields=mets.metadata_fields,
+                custom=mets.metadata_custom,
+            )
 
         # Register pages in METS structMap order when a valid manifest is present,
         # falling back to archive/folder order for unlisted images or absent manifests.

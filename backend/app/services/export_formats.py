@@ -26,6 +26,7 @@ ALTO_NS = "http://www.loc.gov/standards/alto/ns-v4#"
 METS_NS = "http://www.loc.gov/METS/"
 XLINK_NS = "http://www.w3.org/1999/xlink"
 TEI_NS = "http://www.tei-c.org/ns/1.0"
+DC_NS = "http://purl.org/dc/elements/1.1/"
 
 _ZIP_CHUNK_BYTES = 64 * 1024
 _TAG_TYPE_ORDER = {name: idx for idx, name in enumerate(TAG_TYPES)}
@@ -501,23 +502,106 @@ def build_alto_xml(
     return tostring(root, encoding="utf-8", xml_declaration=True)
 
 
+def _xml_safe(value: Any) -> str:
+    """Strip XML 1.0 illegal control characters while leaving escaping to ElementTree."""
+    return _NOT_XML.sub("", str(value or "")).strip()
+
+
+def _clean_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]:
+    """Extract sanitized non-empty metadata fields and custom key-value pairs."""
+    if not isinstance(metadata, dict):
+        return {"fields": {}, "custom": []}
+    fields: dict[str, str] = {}
+    for name in (
+        "author",
+        "date",
+        "language",
+        "script",
+        "read_direction",
+        "repository",
+        "shelfmark",
+        "rights",
+        "attribution",
+        "description",
+    ):
+        cleaned = _xml_safe(metadata.get(name))
+        if cleaned:
+            fields[name] = cleaned
+    custom: list[tuple[str, str]] = []
+    for item in metadata.get("custom") or []:
+        if not isinstance(item, dict):
+            continue
+        key = _xml_safe(item.get("key"))
+        val = _xml_safe(item.get("value"))
+        if key or val:
+            custom.append((key, val))
+    return {"fields": fields, "custom": custom}
+
+
+def _language_ident(language: str) -> str:
+    """Derive a valid TEI `@ident` token from a language label such as `'English (en)'`."""
+    import re  # noqa: PLC0415
+
+    paren = re.search(r"\(([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\)", language)
+    if paren:
+        return paren.group(1)
+    if re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", language):
+        return language
+    slug = re.sub(r"[^A-Za-z0-9\-]+", "-", language.lower()).strip("-")
+    return slug[:32] if slug else "und"
+
+
 def build_mets_xml(
     entries: list[dict[str, Any]],
     *,
     title: str | None = None,
     xml_format: str = "PAGE",
     now: str | None = None,
+    metadata: dict[str, Any] | None = None,
 ) -> bytes:
     """Generate a METS XML manifest (`METS.xml`) listing exported per-page XML files and optional images."""
     timestamp = now or datetime.now(UTC).replace(microsecond=0).isoformat()
     attrs = {"xmlns": METS_NS, "xmlns:xlink": XLINK_NS}
     if title:
-        attrs["LABEL"] = title
+        attrs["LABEL"] = _xml_safe(title)
     root = Element("mets", attrs)
 
     hdr = SubElement(root, "metsHdr", {"CREATEDATE": timestamp})
     agent = SubElement(hdr, "agent", {"ROLE": "CREATOR", "TYPE": "OTHER", "OTHERTYPE": "SOFTWARE"})
     SubElement(agent, "name").text = "Tabularium"
+
+    cleaned_meta = _clean_metadata(metadata)
+    fields: dict[str, str] = cleaned_meta["fields"]
+    custom_pairs: list[tuple[str, str]] = cleaned_meta["custom"]
+    has_dmd = bool(fields or custom_pairs)
+
+    if has_dmd:
+        dmd_sec = SubElement(root, "dmdSec", {"ID": "dmd_1"})
+        md_wrap = SubElement(dmd_sec, "mdWrap", {"MDTYPE": "DC"})
+        xml_data = SubElement(md_wrap, "xmlData", {"xmlns:dc": DC_NS})
+        if title and _xml_safe(title):
+            SubElement(xml_data, "dc:title").text = _xml_safe(title)
+        dc_mapping = (
+            ("author", "dc:creator"),
+            ("date", "dc:date"),
+            ("language", "dc:language"),
+            ("repository", "dc:source"),
+            ("shelfmark", "dc:identifier"),
+            ("rights", "dc:rights"),
+            ("attribution", "dc:contributor"),
+            ("description", "dc:description"),
+        )
+        for field_key, dc_tag in dc_mapping:
+            if field_key in fields:
+                SubElement(xml_data, dc_tag).text = fields[field_key]
+        if "script" in fields:
+            SubElement(xml_data, "dc:format").text = f"script: {fields['script']}"
+        if "read_direction" in fields:
+            SubElement(xml_data, "dc:format").text = f"read_direction: {fields['read_direction']}"
+        for key, val in custom_pairs:
+            SubElement(xml_data, "dc:relation").text = (
+                f"{key}: {val}" if key and val else (key or val)
+            )
 
     file_sec = SubElement(root, "fileSec")
     xml_grp = SubElement(file_sec, "fileGrp", {"ID": "export", "USE": xml_format.upper()})
@@ -730,6 +814,7 @@ def build_tei_xml(
     source_description: str | None = None,
     allowed_tag_types: set[str] | None = None,
     now: str | None = None,
+    metadata: dict[str, Any] | None = None,
 ) -> bytes:
     """Serialize exported pages, blocks, tables, and standoff tags into TEI-XML.
 
@@ -738,14 +823,62 @@ def build_tei_xml(
     timestamp = now or datetime.now(UTC).replace(microsecond=0).isoformat()
     root = Element("TEI", {"xmlns": TEI_NS})
 
+    cleaned_meta = _clean_metadata(metadata)
+    fields: dict[str, str] = cleaned_meta["fields"]
+    custom_pairs: list[tuple[str, str]] = cleaned_meta["custom"]
+
     header = SubElement(root, "teiHeader")
     file_desc = SubElement(header, "fileDesc")
     title_stmt = SubElement(file_desc, "titleStmt")
-    SubElement(title_stmt, "title").text = title
+    SubElement(title_stmt, "title").text = _xml_safe(title)
+    if "author" in fields:
+        SubElement(title_stmt, "author").text = fields["author"]
+
     pub_stmt = SubElement(file_desc, "publicationStmt")
-    SubElement(pub_stmt, "p").text = "Exported from Tabularium"
+    if any(k in fields for k in ("attribution", "date", "rights")):
+        if "attribution" in fields:
+            SubElement(pub_stmt, "publisher").text = fields["attribution"]
+        if "date" in fields:
+            SubElement(pub_stmt, "date").text = fields["date"]
+        if "rights" in fields:
+            avail = SubElement(pub_stmt, "availability")
+            SubElement(avail, "p").text = fields["rights"]
+    else:
+        SubElement(pub_stmt, "p").text = "Exported from Tabularium"
+
+    if custom_pairs:
+        notes_stmt = SubElement(file_desc, "notesStmt")
+        for key, val in custom_pairs:
+            note_attrs = {"type": "metadata", "n": key} if key else {"type": "metadata"}
+            SubElement(notes_stmt, "note", note_attrs).text = val if key else key
+
     source_desc = SubElement(file_desc, "sourceDesc")
-    SubElement(source_desc, "p").text = source_description or title
+    has_ms_desc = any(
+        k in fields for k in ("repository", "shelfmark", "description", "script", "read_direction")
+    )
+    if has_ms_desc:
+        ms_desc = SubElement(source_desc, "msDesc")
+        ms_id = SubElement(ms_desc, "msIdentifier")
+        if "repository" in fields:
+            SubElement(ms_id, "repository").text = fields["repository"]
+        if "shelfmark" in fields:
+            SubElement(ms_id, "idno").text = fields["shelfmark"]
+        elif "repository" not in fields:
+            SubElement(ms_id, "idno").text = _xml_safe(source_description or title)
+        if "description" in fields:
+            ms_contents = SubElement(ms_desc, "msContents")
+            SubElement(ms_contents, "p").text = fields["description"]
+        if "script" in fields or "read_direction" in fields:
+            phys_desc = SubElement(ms_desc, "physDesc")
+            script_desc = SubElement(phys_desc, "scriptDesc")
+            script_attrs = {"rend": fields["read_direction"]} if "read_direction" in fields else {}
+            script_note = SubElement(script_desc, "scriptNote", script_attrs)
+            if "script" in fields:
+                script_note.text = fields["script"]
+            else:
+                script_note.text = fields["read_direction"]
+    else:
+        SubElement(source_desc, "p").text = _xml_safe(source_description or title)
 
     enc_desc = SubElement(header, "encodingDesc")
     app_info = SubElement(enc_desc, "appInfo")
@@ -753,6 +886,13 @@ def build_tei_xml(
         app_info, "application", {"ident": "tabularium", "version": "1.0", "when": timestamp}
     )
     SubElement(app_el, "label").text = "Tabularium"
+
+    if "language" in fields:
+        profile_desc = SubElement(header, "profileDesc")
+        lang_usage = SubElement(profile_desc, "langUsage")
+        SubElement(
+            lang_usage, "language", {"ident": _language_ident(fields["language"])}
+        ).text = fields["language"]
 
     facsimile = SubElement(root, "facsimile")
     text_el = SubElement(root, "text")
@@ -871,6 +1011,7 @@ def stream_archival_zip(
     include_images: bool = False,
     title: str | None = None,
     allowed_tag_types: set[str] | None = None,
+    metadata: dict[str, Any] | None = None,
 ) -> Iterator[bytes]:
     """Build an archival PAGE or ALTO ZIP in a temporary file and stream it in chunks."""
     fmt = xml_format.lower()
@@ -945,6 +1086,7 @@ def stream_archival_zip(
                     title=title,
                     xml_format=fmt.upper(),
                     now=now,
+                    metadata=metadata,
                 )
                 zf.writestr("METS.xml", mets_bytes)
 

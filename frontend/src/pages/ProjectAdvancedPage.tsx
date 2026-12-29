@@ -15,6 +15,10 @@ import { ErrorNotice, Field, Module, PageHeader, PageSkeleton, Select } from '..
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost, apiPut } from '../lib/api'
 import type { LabelDef, PageItem, Project } from '../lib/types'
+import BibliographicMetadataEditor, {
+  normalizeProjectMetadata,
+  type ProjectMetadata,
+} from '../studio/components/BibliographicMetadataEditor'
 import ConventionsChecklist from '../studio/components/ConventionsChecklist'
 import LabelsEditor from '../studio/components/LabelsEditor'
 import TableGuardToggle from '../studio/components/TableGuardToggle'
@@ -43,6 +47,9 @@ export default function ProjectAdvancedPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [pages, setPages] = useState<PageItem[]>([])
   const [labels, setLabels] = useState<LabelDef[] | null>(null)
+  const [metadata, setMetadata] = useState<ProjectMetadata | null>(null)
+  const [metadataBusy, setMetadataBusy] = useState(false)
+  const [metadataSaved, setMetadataSaved] = useState(false)
   const [protocol, setProtocol] = useState<StudyProtocol | null>(null)
   const [protocolBusy, setProtocolBusy] = useState(false)
   const [pilot, setPilot] = useState<{
@@ -65,6 +72,8 @@ export default function ProjectAdvancedPage() {
     setProject(null)
     setPages([])
     setLabels(null)
+    setMetadata(null)
+    setMetadataSaved(false)
     setProtocol(null)
     setPilot(null)
     setActivity([])
@@ -93,6 +102,13 @@ export default function ProjectAdvancedPage() {
       })
       .catch((e) => {
         if (alive && !isAbort(e)) setLabels([])
+      })
+    apiGet<ProjectMetadata>(`/projects/${projectId}/metadata`, { signal: controller.signal })
+      .then((m) => {
+        if (alive && !controller.signal.aborted) setMetadata(normalizeProjectMetadata(m))
+      })
+      .catch((e) => {
+        if (alive && !isAbort(e)) setMetadata(null)
       })
     apiGet<StudyProtocol>(`/projects/${projectId}/study-protocol`, { signal: controller.signal })
       .then((p) => {
@@ -134,6 +150,21 @@ export default function ProjectAdvancedPage() {
       controller.abort()
     }
   }, [projectId, reloadKey])
+
+  const saveMetadata = async () => {
+    if (!metadata) return
+    setMetadataBusy(true)
+    setMetadataSaved(false)
+    try {
+      const saved = await apiPut<ProjectMetadata>(`/projects/${projectId}/metadata`, metadata)
+      setMetadata(normalizeProjectMetadata(saved))
+      setMetadataSaved(true)
+    } catch (e) {
+      setError(e)
+    } finally {
+      setMetadataBusy(false)
+    }
+  }
 
   const saveProtocol = async () => {
     if (!protocol) return
@@ -195,6 +226,22 @@ export default function ProjectAdvancedPage() {
       )}
 
       <div className="space-y-6">
+        {metadata && (
+          <Module tab={t('project.metadata.tab')} quiet>
+            <BibliographicMetadataEditor
+              metadata={metadata}
+              canEdit={canEdit}
+              busy={metadataBusy}
+              saved={metadataSaved}
+              onChange={(next) => {
+                setMetadata(next)
+                setMetadataSaved(false)
+              }}
+              onSave={() => void saveMetadata()}
+            />
+          </Module>
+        )}
+
         {labels && (
           <Module tab={t('labels.tab')} quiet>
             <LabelsEditor

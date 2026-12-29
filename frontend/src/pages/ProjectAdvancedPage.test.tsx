@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
+import { useAuth } from '../app/auth'
 import { apiGet, apiPut } from '../lib/api'
 import ProjectAdvancedPage from './ProjectAdvancedPage'
 
@@ -13,7 +14,7 @@ vi.mock('../lib/api', () => ({
   apiPut: vi.fn(async (_path: string, body: unknown) => body),
   ApiError: class ApiError extends Error {},
 }))
-vi.mock('../app/auth', () => ({ useAuth: () => ({ enabled: false, user: null }) }))
+vi.mock('../app/auth', () => ({ useAuth: vi.fn(() => ({ enabled: false, user: null })) }))
 vi.mock('../app/inference', () => ({ useInference: () => ({ adapterId: 'local-ocr' }) }))
 vi.mock('../studio/components/LabelsEditor', () => ({
   default: () => <div data-testid="labels-editor" />,
@@ -136,5 +137,113 @@ describe('ProjectAdvancedPage', () => {
       '/projects/2/study-protocol',
       expect.objectContaining({ objective: 'Objective B', corpus_scope: 'Scope B' }),
     )
+  })
+
+  it('loads, edits, adds/removes custom metadata pairs, and saves bibliographic metadata', async () => {
+    vi.mocked(useAuth).mockReturnValue({ enabled: false, user: null } as ReturnType<typeof useAuth>)
+    vi.mocked(apiGet).mockImplementation((path: string) => {
+      if (path === '/projects/1')
+        return Promise.resolve({ id: 1, name: 'Aden Trade Sample', pages_count: 5 })
+      if (path === '/projects/1/metadata')
+        return Promise.resolve({
+          author: 'Government of Bombay',
+          date: '1908–1913',
+          language: 'English (en)',
+          script: 'Latin — Printed',
+          read_direction: 'ltr',
+          repository: 'British Library',
+          shelfmark: 'IOR/V/17/214',
+          rights: 'Public Domain Mark 1.0',
+          attribution: 'British Library',
+          description: '',
+          custom: [{ key: 'Series', value: 'Trade Returns' }],
+        })
+      if (path === '/projects/1/labels') return Promise.resolve({ labels: [] })
+      if (path === '/projects/1/study-protocol') return Promise.resolve(null)
+      return Promise.resolve({ items: [] })
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/projects/1/advanced']}>
+        <Routes>
+          <Route path="/projects/:id/advanced" element={<ProjectAdvancedPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const authorInput = await screen.findByDisplayValue('Government of Bombay')
+    fireEvent.change(authorInput, { target: { value: 'Government of Bombay, Political Dept' } })
+
+    // Add a custom key-value row and fill it in.
+    fireEvent.click(screen.getByRole('button', { name: 'Aggiungi campo' }))
+    const keyInputs = screen.getAllByLabelText('Chiave metadato')
+    const valInputs = screen.getAllByLabelText('Valore metadato')
+    expect(keyInputs).toHaveLength(2)
+    fireEvent.change(keyInputs[1], { target: { value: 'IIIF Manifest' } })
+    fireEvent.change(valInputs[1], { target: { value: 'Imported from Gallica' } })
+
+    // Remove the first row.
+    const removeButtons = screen.getAllByRole('button', { name: 'Rimuovi campo' })
+    fireEvent.click(removeButtons[0])
+    expect(screen.getAllByLabelText('Chiave metadato')).toHaveLength(1)
+
+    // Save metadata.
+    fireEvent.click(screen.getByRole('button', { name: 'Salva metadati' }))
+    await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1))
+    expect(apiPut).toHaveBeenCalledWith(
+      '/projects/1/metadata',
+      expect.objectContaining({
+        author: 'Government of Bombay, Political Dept',
+        attribution: 'British Library',
+        custom: [{ key: 'IIIF Manifest', value: 'Imported from Gallica' }],
+      }),
+    )
+  })
+
+  it('renders saved bibliographic metadata in disabled inputs for read-only viewers', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      enabled: true,
+      user: { id: 9, username: 'reader', role: 'viewer' },
+    } as ReturnType<typeof useAuth>)
+    vi.mocked(apiGet).mockImplementation((path: string) => {
+      if (path === '/projects/1')
+        return Promise.resolve({
+          id: 1,
+          name: 'Aden Trade Sample',
+          pages_count: 5,
+          access: { role: 'viewer', source: 'member', can_edit: false, can_manage: false },
+        })
+      if (path === '/projects/1/metadata')
+        return Promise.resolve({
+          author: 'Saved Archival Author',
+          date: '1910',
+          language: 'en',
+          script: 'Latin — Printed',
+          read_direction: 'ltr',
+          repository: 'British Library',
+          shelfmark: 'IOR/1',
+          rights: 'CC0',
+          attribution: '',
+          description: '',
+          custom: [{ key: 'Call number', value: 'MS-10' }],
+        })
+      if (path === '/projects/1/labels') return Promise.resolve({ labels: [] })
+      if (path === '/projects/1/study-protocol') return Promise.resolve(null)
+      return Promise.resolve({ items: [] })
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/projects/1/advanced']}>
+        <Routes>
+          <Route path="/projects/:id/advanced" element={<ProjectAdvancedPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const authorInput = await screen.findByDisplayValue('Saved Archival Author')
+    expect(authorInput).toBeDisabled()
+    expect(screen.getByDisplayValue('MS-10')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Salva metadati' })).toBeDisabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

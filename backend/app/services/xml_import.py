@@ -1240,12 +1240,14 @@ def sniff_xml_format(prefix: bytes) -> str | None:
 
 @dataclass
 class MetsManifest:
-    """Safe, normalized representation of a METS `fileSec` + `structMap` manifest."""
+    """Safe, normalized representation of a METS `dmdSec` + `fileSec` + `structMap` manifest."""
 
     ordered_image_keys: list[tuple[str, ...]] = field(default_factory=list)
     xml_to_image: dict[tuple[str, ...], tuple[str, ...]] = field(default_factory=dict)
     image_order_labels: dict[tuple[str, ...], str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    metadata_fields: dict[str, str] = field(default_factory=dict)
+    metadata_custom: list[tuple[str, str]] = field(default_factory=list)
 
     def merge(self, other: MetsManifest) -> None:
         """Add another manifest of the same archive; what is already known wins."""
@@ -1254,6 +1256,15 @@ class MetsManifest:
         self.xml_to_image = {**other.xml_to_image, **self.xml_to_image}
         self.image_order_labels = {**other.image_order_labels, **self.image_order_labels}
         self.warnings += other.warnings
+        for key, value in other.metadata_fields.items():
+            if value and not self.metadata_fields.get(key):
+                self.metadata_fields[key] = value
+        seen = {(k.casefold(), v.casefold()) for k, v in self.metadata_custom}
+        for key, value in other.metadata_custom:
+            sig = (key.casefold(), value.casefold())
+            if sig not in seen:
+                seen.add(sig)
+                self.metadata_custom.append((key, value))
 
 
 def _attr_by_local(el: ET.Element, name: str) -> str | None:
@@ -1303,15 +1314,81 @@ def _is_mets_xml(parts: tuple[str, ...], mimetype: str) -> bool:
     return "xml" in mimetype.lower()
 
 
+_METS_DC_FIELD_MAP: dict[str, str] = {
+    "creator": "author",
+    "date": "date",
+    "created": "date",
+    "issued": "date",
+    "language": "language",
+    "source": "repository",
+    "publisher": "repository",
+    "identifier": "shelfmark",
+    "rights": "rights",
+    "contributor": "attribution",
+    "description": "description",
+}
+
+
+def _parse_mets_dmdsec(root: ET.Element, manifest: MetsManifest) -> None:
+    """Extract Dublin Core elements from METS `<dmdSec>` into `manifest.metadata_*`."""
+    seen_custom: set[tuple[str, str]] = set()
+    for dmd_sec in _children_by_local(root, "dmdSec"):
+        for md_wrap in _children_by_local(dmd_sec, "mdWrap"):
+            md_type = (_attr_by_local(md_wrap, "MDTYPE") or "").strip().upper()
+            if md_type and md_type not in {"DC", "DCTERMS", "OTHER"}:
+                continue
+            xml_data = _child_by_local(md_wrap, "xmlData")
+            if xml_data is None:
+                continue
+            # Support direct dc:* children or wrapped inside a single container element (e.g. <dc>).
+            elements: list[ET.Element] = []
+            for child in xml_data:
+                if list(child) and not (child.text or "").strip():
+                    elements.extend(list(child))
+                else:
+                    elements.append(child)
+            for el in elements:
+                tag = _local_tag(el.tag).strip().lower()
+                val = " ".join("".join(el.itertext()).split())
+                if not tag or not val or tag == "title":
+                    continue
+                if tag == "format":
+                    low = val.lower()
+                    if low.startswith("script:"):
+                        manifest.metadata_fields.setdefault("script", val.split(":", 1)[1].strip())
+                        continue
+                    if low.startswith("read_direction:"):
+                        manifest.metadata_fields.setdefault(
+                            "read_direction", val.split(":", 1)[1].strip()
+                        )
+                        continue
+                mapped = _METS_DC_FIELD_MAP.get(tag)
+                if mapped and not manifest.metadata_fields.get(mapped):
+                    manifest.metadata_fields[mapped] = val
+                elif tag == "relation" and ":" in val:
+                    k, v = (part.strip() for part in val.split(":", 1))
+                    if k and v:
+                        sig = (k.casefold(), v.casefold())
+                        if sig not in seen_custom:
+                            seen_custom.add(sig)
+                            manifest.metadata_custom.append((k, v))
+                elif tag not in _METS_DC_FIELD_MAP:
+                    sig = (tag.casefold(), val.casefold())
+                    if sig not in seen_custom:
+                        seen_custom.add(sig)
+                        manifest.metadata_custom.append((tag, val))
+
+
 def parse_mets_manifest(
     data: bytes, *, mets_dir: tuple[str, ...] = (), lang: str = "en"
 ) -> MetsManifest:
-    """Parse a METS manifest safely, extracting page order and explicit image-to-XML pairings."""
+    """Parse a METS manifest safely, extracting descriptive metadata, page order, and pairings."""
     root = parse_xml_safe(data)
     if _local_tag(root.tag).lower() != "mets":
         raise XmlFormatError(f"Unsupported METS root element: {_local_tag(root.tag)}")
 
     manifest = MetsManifest()
+    _parse_mets_dmdsec(root, manifest)
     files_by_id: dict[str, tuple[tuple[str, ...], str]] = {}
 
     file_sec = _child_by_local(root, "fileSec")
