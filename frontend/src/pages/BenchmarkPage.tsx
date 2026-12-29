@@ -55,8 +55,6 @@ export default function BenchmarkPage() {
   const inference = useInference()
   const nameOf = useModelNames()
   const [projectId, setProjectId] = useState<number | ''>('')
-  const [adapters, setAdapters] = useState<ModelItem[]>([])
-  const [savedModels, setSavedModels] = useState<SavedModel[]>([])
   const [selectedProfileIds, setSelectedProfileIds] = useState<Set<number>>(new Set())
   const [useActiveModel, setUseActiveModel] = useState(false)
   const [targets, setTargets] = useState<BenchmarkTarget[]>([])
@@ -90,14 +88,28 @@ export default function BenchmarkPage() {
   const modelsUrl =
     projectId !== '' ? modelsHubPath(projectPath(projectId, 'fine-tuning/compare')) : '/models'
 
-  useEffect(() => {
-    apiGet<{ items?: ModelItem[] }>('/models')
-      .then((out) => setAdapters(out.items ?? []))
-      .catch(() => {})
-    apiGet<{ items?: SavedModel[] }>('/consensus/profiles')
-      .then((out) => setSavedModels(out.items ?? []))
-      .catch(() => {})
-  }, [])
+  const modelsQuery = useQuery({
+    queryKey: queryKeys.benchmarkModels,
+    queryFn: async ({ signal }) => {
+      const out = await apiGet<{ items?: ModelItem[] }>('/models', { signal })
+      return out.items ?? []
+    },
+  })
+  const savedModelsQuery = useQuery({
+    queryKey: queryKeys.benchmarkProfiles,
+    queryFn: async ({ signal }) => {
+      const out = await apiGet<{ items?: SavedModel[] }>('/consensus/profiles', { signal })
+      return out.items ?? []
+    },
+  })
+  const adapters = modelsQuery.data ?? []
+  const savedModels = savedModelsQuery.data ?? []
+  const setupError = modelsQuery.error ?? savedModelsQuery.error
+  const retrySetup = () => {
+    if (modelsQuery.error) void modelsQuery.refetch()
+    if (savedModelsQuery.error) void savedModelsQuery.refetch()
+  }
+  const retryingSetup = modelsQuery.isRefetching || savedModelsQuery.isRefetching
 
   const hasActiveModel = Boolean(inference.enabled && inference.configured && inference.adapterId)
   useEffect(() => {
@@ -286,6 +298,12 @@ export default function BenchmarkPage() {
     <div className="p-3">
       <PageHeader title={t('benchmark.title')} />
 
+      {setupError != null && (
+        <div className="mb-3">
+          <ErrorNotice error={setupError} onRetry={retrySetup} retrying={retryingSetup} />
+        </div>
+      )}
+
       {error != null && (
         <div className="mb-3">
           <ErrorNotice error={error} onDismiss={() => setError(null)} />
@@ -448,32 +466,36 @@ export default function BenchmarkPage() {
                           </label>
                           {ticked && (
                             <div className="mt-1 grid gap-2 pl-6 sm:grid-cols-2">
-                              <input
-                                className="fld fld-mono"
-                                value={
-                                  targets.find((x) => x.adapter_id === m.adapter_id)?.url ?? ''
-                                }
-                                onChange={(e) =>
-                                  patch(
-                                    targets.findIndex((x) => x.adapter_id === m.adapter_id),
-                                    { url: e.target.value },
-                                  )
-                                }
-                                placeholder="http://127.0.0.1:8888/v1"
-                              />
-                              <input
-                                className="fld fld-mono"
-                                value={
-                                  targets.find((x) => x.adapter_id === m.adapter_id)?.model ?? ''
-                                }
-                                onChange={(e) =>
-                                  patch(
-                                    targets.findIndex((x) => x.adapter_id === m.adapter_id),
-                                    { model: e.target.value },
-                                  )
-                                }
-                                placeholder="MonkeyOCRv2"
-                              />
+                              <Field label={t('benchmark.endpointUrl')}>
+                                <input
+                                  className="fld fld-mono"
+                                  value={
+                                    targets.find((x) => x.adapter_id === m.adapter_id)?.url ?? ''
+                                  }
+                                  onChange={(e) =>
+                                    patch(
+                                      targets.findIndex((x) => x.adapter_id === m.adapter_id),
+                                      { url: e.target.value },
+                                    )
+                                  }
+                                  placeholder="http://127.0.0.1:8888/v1"
+                                />
+                              </Field>
+                              <Field label={t('benchmark.servedModel')}>
+                                <input
+                                  className="fld fld-mono"
+                                  value={
+                                    targets.find((x) => x.adapter_id === m.adapter_id)?.model ?? ''
+                                  }
+                                  onChange={(e) =>
+                                    patch(
+                                      targets.findIndex((x) => x.adapter_id === m.adapter_id),
+                                      { model: e.target.value },
+                                    )
+                                  }
+                                  placeholder="MonkeyOCRv2"
+                                />
+                              </Field>
                             </div>
                           )}
                         </div>

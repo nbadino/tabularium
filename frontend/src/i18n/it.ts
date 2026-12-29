@@ -3557,6 +3557,8 @@ export const it = {
     cancellingNote:
       'Annullamento in corso: il benchmark si fermerà al termine della pagina corrente e chiuderà l’eventuale server locale.',
     cancelledNote: 'Benchmark annullato. I modelli già completati restano visibili qui sotto.',
+    endpointUrl: 'URL endpoint',
+    servedModel: 'Nome modello servito',
     order: 'Ordine (↓)',
     tables: 'Tabelle ok',
     seconds: 'Secondi',

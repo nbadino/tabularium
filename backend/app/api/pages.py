@@ -31,7 +31,7 @@ from ..schemas import (
 )
 from ..services import auth as authsvc
 from ..services import collections as collectionsvc
-from ..services import images, review_queue, table_checks
+from ..services import images, live, review_queue, table_checks
 from ..services import page_work as worksvc
 from ..services import pages as pagesvc
 from ..services import trash as trashsvc
@@ -422,9 +422,9 @@ def approve_page(
         if key in readiness
     }
     if accepted:
-        from .blocks import _notify_live
-
-        _notify_live(page_id, accepted.get("annotation_revision"), "approval", user)
+        live.notify_annotations_changed(
+            page_id, accepted.get("annotation_revision"), "approval", user
+        )
     return readiness
 
 
@@ -454,10 +454,8 @@ def approve_pages_bulk(
         actor=user,
     )
     accepted_revisions = report.pop("accepted_revisions")
-    from .blocks import _notify_live
-
     for pid, revision in accepted_revisions.items():
-        _notify_live(pid, revision, "approval", user)
+        live.notify_annotations_changed(pid, revision, "approval", user)
     return report
 
 
