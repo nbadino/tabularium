@@ -422,6 +422,14 @@ function AnnotationStudio() {
     },
     [ann.selectBlock],
   )
+  // Drawing selects the new block: it is already in view, so the canvas must not re-center on it.
+  const onAddBlock = useCallback(
+    (block: Parameters<typeof ann.addBlock>[0]) => {
+      setSelectionOrigin('canvas')
+      return ann.addBlock(block)
+    },
+    [ann.addBlock],
+  )
   const onPaneSelect = useCallback(
     (id: string | null, opts?: { toggle?: boolean; range?: boolean }) => {
       setSelectionOrigin('external')
@@ -742,7 +750,7 @@ function AnnotationStudio() {
                     showFlow={showFlow}
                     colorFor={ann.colorFor}
                     onSelect={onCanvasSelect}
-                    onAddBlock={ann.addBlock}
+                    onAddBlock={onAddBlock}
                     onUpdateBlock={tables.moveBox}
                     onMoveBlocks={onMoveBlocks}
                     onDeleteBlock={deleteBlock}
