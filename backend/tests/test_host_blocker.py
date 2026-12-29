@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 from app.services import model_registry, paddle_runtime, recognition
+from app.services.model_registry import ensure_runtime_async  # conftest replaces it in tests
 from fastapi import HTTPException
 
 NO_AVX2 = "this server's CPU does not support AVX2"
@@ -32,8 +33,7 @@ def test_nothing_is_blocked_on_a_cpu_with_avx2(new_cpu):
     assert model_registry.host_blocker("paddleocr-vl") is None
 
 
-def test_catalog_carries_the_blocker(old_cpu, monkeypatch):
-    monkeypatch.setattr(model_registry, "ensure_runtime_async", lambda _a: None)
+def test_catalog_carries_the_blocker(old_cpu):
     items = {item["adapter_id"]: item for item in model_registry.list_models()}
     assert items["paddleocr-vl"]["host_blocker"] == "cpu_no_avx2"
     assert items["mineru2.5"]["host_blocker"] is None
@@ -43,7 +43,7 @@ def test_no_runtime_install_is_started_where_it_cannot_work(old_cpu, monkeypatch
     monkeypatch.setattr(model_registry, "is_installed", lambda _a: True)
     started = []
     monkeypatch.setattr(model_registry.threading, "Thread", lambda *a, **k: started.append(1))
-    model_registry.ensure_runtime_async("paddleocr-vl")
+    ensure_runtime_async("paddleocr-vl")
     assert started == []
 
 
@@ -57,3 +57,12 @@ def test_a_blocked_model_run_is_refused_before_queuing(old_cpu, monkeypatch):
         recognition.create_run(1, [1], engine="model")
     assert refused.value.status_code == 409
     assert "AVX2" in refused.value.detail
+
+
+def test_listing_the_models_in_a_test_starts_no_runtime_install(new_cpu, monkeypatch):
+    """`list_models` installs the Paddle runtime in the background: over 1 GB per test run."""
+    monkeypatch.setattr(model_registry, "is_installed", lambda _a: True)
+    started = []
+    monkeypatch.setattr(model_registry.threading, "Thread", lambda *a, **k: started.append(k))
+    model_registry.list_models()
+    assert started == []
