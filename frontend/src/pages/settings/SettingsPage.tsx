@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router'
 import { useAuth, useCanAdminister } from '../../app/auth'
 import { PageHeader, Tabs } from '../../app/ui'
+import { useUnsavedChangesGuard } from '../../app/unsavedChanges'
 import { useI18n } from '../../i18n'
 import { apiGet } from '../../lib/api'
 import type { HealthResponse } from '../../lib/types'
@@ -47,6 +48,7 @@ const SECTION_ALIASES: Record<string, string> = {
 export default function SettingsPage() {
   const { t } = useI18n()
   const [params, setParams] = useSearchParams()
+  const { hasUnsavedChanges, confirmIfDirty } = useUnsavedChangesGuard()
   // The version lives here, not in the user menu: it is needed when reporting a problem, not on
   // every page.
   const [version, setVersion] = useState<string | null>(null)
@@ -78,6 +80,18 @@ export default function SettingsPage() {
     (requestedSection ? visibleSections.find((s) => s.id === requestedSection) : undefined) ??
     defaultSection
 
+  const selectSection = (sectionId: string) => {
+    if (sectionId === current.id) return
+    const next: Record<string, string> = sectionId === defaultSection.id ? {} : { s: sectionId }
+    if (!hasUnsavedChanges()) {
+      setParams(next)
+      return
+    }
+    void confirmIfDirty().then((ok) => {
+      if (ok) setParams(next)
+    })
+  }
+
   return (
     <div className="p-3">
       <PageHeader
@@ -95,7 +109,7 @@ export default function SettingsPage() {
       <Tabs
         ariaLabel={t('settings.sections')}
         value={current.id}
-        onChange={(nextId) => setParams(nextId === defaultSection.id ? {} : { s: nextId })}
+        onChange={selectSection}
         className=""
         listClassName="-mx-3 flex overflow-x-auto border-b border-[color:var(--color-rule)] px-3"
         panelClassName="swap pt-3"

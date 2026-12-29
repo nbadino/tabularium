@@ -5,6 +5,7 @@ import type {
   HTMLAttributes,
   InputHTMLAttributes,
   ReactElement,
+  KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   ReactNode,
   PointerEvent as ReactPointerEvent,
@@ -1759,6 +1760,7 @@ export function Drawer({
     initialFocusRef,
     fallbackFocusRef,
   })
+  const backdropDismiss = useBackdropDismiss(onClose, closeOnBackdrop && !closeDisabled)
 
   return createPortal(
     <div
@@ -1768,13 +1770,7 @@ export function Drawer({
       }`}
     >
       {showBackdrop && (
-        <div
-          className="fixed inset-0 bg-black/15"
-          aria-hidden="true"
-          onMouseDown={() => {
-            if (closeOnBackdrop && !closeDisabled) onClose()
-          }}
-        />
+        <div className="fixed inset-0 bg-black/15" aria-hidden="true" {...backdropDismiss} />
       )}
       <aside
         ref={dialogRef}
@@ -1890,6 +1886,83 @@ export function Popover({
   )
 }
 
+/* ------------------------------------------------------- Roving selection -- */
+
+type RovingOrientation = 'horizontal' | 'vertical' | 'both'
+
+interface RovingItem<T extends string | number> {
+  value: T
+  disabled?: boolean
+}
+
+function useRovingSelection<T extends string | number>({
+  items,
+  value,
+  onChange,
+  orientation,
+  selectOnSpace = false,
+}: {
+  items: readonly RovingItem<T>[]
+  value: T | null | undefined
+  onChange: (value: T) => void
+  orientation: RovingOrientation
+  selectOnSpace?: boolean
+}) {
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const enabledIndices = items
+    .map((item, index) => (item.disabled ? -1 : index))
+    .filter((index) => index >= 0)
+  const selectedIndex = items.findIndex((item) => item.value === value && !item.disabled)
+  const activeTabStop = selectedIndex >= 0 ? selectedIndex : (enabledIndices[0] ?? -1)
+
+  const moveTo = (targetEnabledPos: number) => {
+    if (enabledIndices.length === 0) return
+    const nextIdx = enabledIndices[targetEnabledPos]
+    const nextItem = items[nextIdx]
+    if (!nextItem) return
+    onChange(nextItem.value)
+    itemRefs.current[nextIdx]?.focus()
+  }
+
+  const setItemRef = (index: number) => (el: HTMLButtonElement | null) => {
+    itemRefs.current[index] = el
+  }
+
+  const handleKeyDown = (index: number, e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const pos = enabledIndices.indexOf(index)
+    if (pos < 0) return
+    const isNext =
+      (orientation !== 'vertical' && e.key === 'ArrowRight') ||
+      (orientation !== 'horizontal' && e.key === 'ArrowDown')
+    const isPrev =
+      (orientation !== 'vertical' && e.key === 'ArrowLeft') ||
+      (orientation !== 'horizontal' && e.key === 'ArrowUp')
+    if (isNext) {
+      e.preventDefault()
+      moveTo((pos + 1) % enabledIndices.length)
+    } else if (isPrev) {
+      e.preventDefault()
+      moveTo((pos - 1 + enabledIndices.length) % enabledIndices.length)
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      moveTo(0)
+    } else if (e.key === 'End') {
+      e.preventDefault()
+      moveTo(enabledIndices.length - 1)
+    } else if (selectOnSpace && e.key === ' ') {
+      e.preventDefault()
+      const item = items[index]
+      if (item && !item.disabled) onChange(item.value)
+    }
+  }
+
+  return {
+    activeTabStop,
+    setItemRef,
+    handleKeyDown,
+  }
+}
+
 /* ------------------------------------------------------------------- Tabs -- */
 
 export interface TabItem<T extends string> {
@@ -1937,21 +2010,12 @@ export function Tabs<T extends string>({
   between?: ReactNode
 }) {
   const baseId = useId()
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
-  const enabledIndices = items
-    .map((item, index) => (item.disabled ? -1 : index))
-    .filter((index) => index >= 0)
-  const selectedIndex = items.findIndex((item) => item.value === value && !item.disabled)
-  const activeTabStop = selectedIndex >= 0 ? selectedIndex : (enabledIndices[0] ?? -1)
-
-  const moveTo = (targetEnabledPos: number) => {
-    if (enabledIndices.length === 0) return
-    const nextIdx = enabledIndices[targetEnabledPos]
-    const nextItem = items[nextIdx]
-    if (!nextItem) return
-    onChange(nextItem.value)
-    tabRefs.current[nextIdx]?.focus()
-  }
+  const { activeTabStop, setItemRef, handleKeyDown } = useRovingSelection({
+    items,
+    value,
+    onChange,
+    orientation: 'horizontal',
+  })
 
   const tabList = (
     <div className={listClassName} role="tablist" aria-label={ariaLabel}>
@@ -1973,9 +2037,7 @@ export function Tabs<T extends string>({
         return (
           <button
             key={item.value}
-            ref={(el) => {
-              tabRefs.current[index] = el
-            }}
+            ref={setItemRef(index)}
             id={tabId}
             type="button"
             role="tab"
@@ -1985,23 +2047,7 @@ export function Tabs<T extends string>({
             tabIndex={index === activeTabStop ? 0 : -1}
             onMouseDown={onTabMouseDown ? (e) => onTabMouseDown(e, item) : undefined}
             onClick={() => !item.disabled && onChange(item.value)}
-            onKeyDown={(e) => {
-              const pos = enabledIndices.indexOf(index)
-              if (pos < 0) return
-              if (e.key === 'ArrowRight') {
-                e.preventDefault()
-                moveTo((pos + 1) % enabledIndices.length)
-              } else if (e.key === 'ArrowLeft') {
-                e.preventDefault()
-                moveTo((pos - 1 + enabledIndices.length) % enabledIndices.length)
-              } else if (e.key === 'Home') {
-                e.preventDefault()
-                moveTo(0)
-              } else if (e.key === 'End') {
-                e.preventDefault()
-                moveTo(enabledIndices.length - 1)
-              }
-            }}
+            onKeyDown={(e) => handleKeyDown(index, e)}
             className={classes}
           >
             {item.label}
@@ -2092,21 +2138,12 @@ export function Listbox<T extends string | number>({
     | string
     | ((option: ListboxOption<T>, selected: boolean, index: number) => string)
 }) {
-  const optionRefs = useRef<Array<HTMLButtonElement | null>>([])
-  const enabledIndices = options
-    .map((option, index) => (option.disabled ? -1 : index))
-    .filter((index) => index >= 0)
-  const selectedIndex = options.findIndex((option) => option.value === value && !option.disabled)
-  const activeTabStop = selectedIndex >= 0 ? selectedIndex : (enabledIndices[0] ?? -1)
-
-  const moveTo = (targetEnabledPos: number) => {
-    if (enabledIndices.length === 0) return
-    const nextIdx = enabledIndices[targetEnabledPos]
-    const nextOption = options[nextIdx]
-    if (!nextOption) return
-    onChange(nextOption.value)
-    optionRefs.current[nextIdx]?.focus()
-  }
+  const { activeTabStop, setItemRef, handleKeyDown } = useRovingSelection({
+    items: options,
+    value,
+    onChange,
+    orientation: 'vertical',
+  })
 
   if (loading && options.length === 0) {
     return <div className={className || undefined}>{loadingState}</div>
@@ -2134,9 +2171,7 @@ export function Listbox<T extends string | number>({
         return (
           <button
             key={String(option.value)}
-            ref={(el) => {
-              optionRefs.current[index] = el
-            }}
+            ref={setItemRef(index)}
             type="button"
             role="option"
             aria-selected={selected}
@@ -2144,23 +2179,7 @@ export function Listbox<T extends string | number>({
             tabIndex={index === activeTabStop ? 0 : -1}
             data-testid={option.testId}
             onClick={() => !option.disabled && onChange(option.value)}
-            onKeyDown={(e) => {
-              const pos = enabledIndices.indexOf(index)
-              if (pos < 0) return
-              if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                moveTo((pos + 1) % enabledIndices.length)
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault()
-                moveTo((pos - 1 + enabledIndices.length) % enabledIndices.length)
-              } else if (e.key === 'Home') {
-                e.preventDefault()
-                moveTo(0)
-              } else if (e.key === 'End') {
-                e.preventDefault()
-                moveTo(enabledIndices.length - 1)
-              }
-            }}
+            onKeyDown={(e) => handleKeyDown(index, e)}
             className={classes}
           >
             {option.label}
@@ -2199,21 +2218,13 @@ export function RadioGroup<T extends string>({
   className?: string
   optionClassName?: string | ((option: RadioOption<T>, selected: boolean, index: number) => string)
 }) {
-  const radioRefs = useRef<Array<HTMLButtonElement | null>>([])
-  const enabledIndices = options
-    .map((option, index) => (option.disabled ? -1 : index))
-    .filter((index) => index >= 0)
-  const selectedIndex = options.findIndex((option) => option.value === value && !option.disabled)
-  const activeTabStop = selectedIndex >= 0 ? selectedIndex : (enabledIndices[0] ?? -1)
-
-  const moveTo = (targetEnabledPos: number) => {
-    if (enabledIndices.length === 0) return
-    const nextIdx = enabledIndices[targetEnabledPos]
-    const nextOption = options[nextIdx]
-    if (!nextOption) return
-    onChange(nextOption.value)
-    radioRefs.current[nextIdx]?.focus()
-  }
+  const { activeTabStop, setItemRef, handleKeyDown } = useRovingSelection({
+    items: options,
+    value,
+    onChange,
+    orientation: 'both',
+    selectOnSpace: true,
+  })
 
   return (
     <div role="radiogroup" aria-label={ariaLabel} className={className}>
@@ -2227,35 +2238,14 @@ export function RadioGroup<T extends string>({
         return (
           <button
             key={option.value}
-            ref={(el) => {
-              radioRefs.current[index] = el
-            }}
+            ref={setItemRef(index)}
             type="button"
             role="radio"
             aria-checked={selected}
             disabled={option.disabled}
             tabIndex={index === activeTabStop ? 0 : -1}
             onClick={() => !option.disabled && onChange(option.value)}
-            onKeyDown={(e) => {
-              const pos = enabledIndices.indexOf(index)
-              if (pos < 0) return
-              if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-                e.preventDefault()
-                moveTo((pos + 1) % enabledIndices.length)
-              } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-                e.preventDefault()
-                moveTo((pos - 1 + enabledIndices.length) % enabledIndices.length)
-              } else if (e.key === 'Home') {
-                e.preventDefault()
-                moveTo(0)
-              } else if (e.key === 'End') {
-                e.preventDefault()
-                moveTo(enabledIndices.length - 1)
-              } else if (e.key === ' ') {
-                e.preventDefault()
-                if (!option.disabled) onChange(option.value)
-              }
-            }}
+            onKeyDown={(e) => handleKeyDown(index, e)}
             className={classes}
           >
             {option.label}

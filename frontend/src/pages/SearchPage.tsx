@@ -1065,11 +1065,9 @@ export default function SearchPage() {
                               {passage.segments.map((s, k) =>
                                 s.hit ? (
                                   <span key={k}>
-                                    <del className="rounded bg-[color:var(--color-sig-wash)] px-1 text-[color:var(--color-sig-text)] line-through">
-                                      {s.text}
-                                    </del>
+                                    <del className="diff-del px-1">{s.text}</del>
                                     {s.replacement != null && s.replacement !== '' && (
-                                      <ins className="ml-0.5 rounded bg-[color:var(--color-ok-wash)] px-1 font-medium text-[color:var(--color-ok)] no-underline">
+                                      <ins className="diff-ins ml-0.5 px-1 font-medium">
                                         {s.replacement}
                                       </ins>
                                     )}

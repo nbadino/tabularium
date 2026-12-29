@@ -176,7 +176,10 @@ it('previews inline diffs with scan highlight, allows deselecting a block, and a
 
   expect(await screen.findByText('2 blocchi trovati')).toBeInTheDocument()
   expect(screen.getAllByText('comrnercio')[0].tagName).toBe('DEL')
+  expect(screen.getAllByText('comrnercio')[0].className).toContain('diff-del')
   expect(screen.getAllByText('commercio')[0].tagName).toBe('INS')
+  expect(screen.getAllByText('commercio')[0].className).toContain('diff-ins')
+  expect(screen.getAllByText('commercio')[0].className).not.toContain('no-underline')
   expect(screen.getByTestId('passage-box')).toBeInTheDocument()
 
   // Deselect block 102

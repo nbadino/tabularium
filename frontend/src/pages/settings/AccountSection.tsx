@@ -7,6 +7,7 @@ import { useAuth } from '../../app/auth'
 import ChangePasswordModal from '../../app/ChangePasswordModal'
 import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { Field, Module } from '../../app/ui'
+import { useUnsavedChanges } from '../../app/unsavedChanges'
 import { useI18n } from '../../i18n'
 import ApiTokens from './ApiTokens'
 
@@ -17,6 +18,8 @@ export default function AccountSection() {
   const [pwOpen, setPwOpen] = useState(false)
   const [email, setEmail] = useState(user?.email ?? '')
   const [emailState, setEmailState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const emailDirty = user != null && (email.trim() || '') !== (user.email ?? '')
+  useUnsavedChanges(emailDirty)
 
   // In local mode there are no users: the Account zone stays alive because the language is still
   // a choice of this browser, and it says explicitly why there is nothing else to configure here.
@@ -91,7 +94,7 @@ export default function AccountSection() {
             <button
               type="button"
               className="btn"
-              disabled={emailState === 'saving' || (email.trim() || '') === (user.email ?? '')}
+              disabled={emailState === 'saving' || !emailDirty}
               onClick={() => void saveEmail()}
             >
               {emailState === 'saving' ? t('account.saving') : t('account.saveProfile')}

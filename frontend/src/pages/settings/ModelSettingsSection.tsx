@@ -14,6 +14,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useInference } from '../../app/inference'
 import { Badge, ErrorNotice, Module, Notice, Select, SkeletonLines, Tabs } from '../../app/ui'
+import { useUnsavedChanges, useUnsavedConfirm } from '../../app/unsavedChanges'
 import { useI18n } from '../../i18n'
 import { apiGet, apiPut } from '../../lib/api'
 import {
@@ -135,6 +136,7 @@ export default function ModelSettingsSection({
 }: Props) {
   const { t, tn, locale } = useI18n()
   const inference = useInference()
+  const confirmDiscard = useUnsavedConfirm()
   const [items, setItems] = useState<ModelSettingsItem[]>([])
   const [chosenId, setChosenId] = useState('')
   // Edits belong to one model: switching model (or saving) starts again from what is saved.
@@ -168,6 +170,26 @@ export default function ModelSettingsSection({
       alive = false
     }
   }, [])
+
+  const hasEdits = edits !== null && selected !== null && edits.id === selected.adapter_id
+  useUnsavedChanges(hasEdits)
+
+  useEffect(() => {
+    setEdits((current) => (current && current.id !== selectedId ? null : current))
+  }, [selectedId])
+
+  const handleModelChange = (nextId: string) => {
+    if (nextId === selectedId) return
+    if (!hasEdits) {
+      setChosenId(nextId)
+      return
+    }
+    void confirmDiscard().then((ok) => {
+      if (!ok) return
+      setEdits(null)
+      setChosenId(nextId)
+    })
+  }
 
   const draft: Values =
     edits && selected && edits.id === selected.adapter_id
@@ -371,7 +393,7 @@ export default function ModelSettingsSection({
               ariaLabel={t('settings.modelChoose')}
               value={selectedId}
               disabled={loading}
-              onChange={setChosenId}
+              onChange={handleModelChange}
               options={items.map((item) => ({
                 value: item.adapter_id,
                 label: item.display_name,

@@ -126,4 +126,50 @@ describe('TextDiffPanel', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(65)
     expect(screen.getByText(/Block number 65/)).toBeInTheDocument()
   })
+
+  it('applies shared .diff-ins and .diff-del classes without no-underline in inline, side-by-side, and legend views', () => {
+    render(<TextDiffPanel blocks={[sampleBlocks[1]]} />)
+
+    // Legend spans reuse shared diff classes
+    const legendDels = document.querySelectorAll('del.diff-del')
+    const legendIns = document.querySelectorAll('ins.diff-ins')
+    expect(legendDels.length).toBeGreaterThan(1)
+    expect(legendIns.length).toBeGreaterThan(1)
+
+    for (const el of document.querySelectorAll('ins')) {
+      expect(el).toHaveClass('diff-ins')
+      expect(el).not.toHaveClass('no-underline')
+    }
+    for (const el of document.querySelectorAll('del')) {
+      expect(el).toHaveClass('diff-del')
+    }
+
+    // Switch to side-by-side and verify the same classes apply
+    fireEvent.click(screen.getByRole('button', { name: 'Side-by-side' }))
+    expect(document.querySelectorAll('li ins.diff-ins').length).toBeGreaterThan(0)
+    expect(document.querySelectorAll('li del.diff-del').length).toBeGreaterThan(0)
+    for (const el of document.querySelectorAll('ins')) {
+      expect(el).toHaveClass('diff-ins')
+      expect(el).not.toHaveClass('no-underline')
+    }
+  })
+
+  it('exposes role="status" on the persistent count label and empty-match notice during filter updates', () => {
+    const exactOnly: TextDiffBlock[] = [sampleBlocks[0]]
+    render(<TextDiffPanel blocks={exactOnly} />)
+
+    const statusCount = screen.getByRole('status')
+    expect(statusCount).toHaveTextContent('1 block')
+    expect(statusCount).toHaveAttribute('aria-atomic', 'true')
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Errors only' }))
+
+    // Count status node remains mounted in the DOM and updates text in place
+    expect(statusCount).toBeInTheDocument()
+    expect(statusCount).toHaveTextContent('0 of 1 blocks')
+
+    const statuses = screen.getAllByRole('status')
+    expect(statuses).toHaveLength(2)
+    expect(statuses[1]).toHaveTextContent('No blocks match the current filter.')
+  })
 })
