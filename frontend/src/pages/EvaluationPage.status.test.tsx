@@ -58,6 +58,10 @@ vi.mock('../lib/api', async (importOriginal) => ({
   }),
   apiPost: vi.fn(async (path: string) => {
     if (path.endsWith('/evaluate')) server.status = server.started
+    if (path.endsWith('/evaluate/cancel')) {
+      server.status = { state: 'cancelling' }
+      return { state: 'cancelling' }
+    }
     return {}
   }),
 }))
@@ -157,4 +161,36 @@ it('waits for the model when it is started again after an earlier start succeede
   fireEvent.click(button)
   await letRun(300)
   expect(button).not.toHaveTextContent('Avvia il modello locale')
+})
+
+it('cancels a running evaluation and transitions through cancelling to cancelled', async () => {
+  const { apiPost } = await import('../lib/api')
+  server.status = { state: 'running' }
+  mount()
+
+  const cancelBtn = await screen.findByRole('button', { name: 'Annulla' })
+  expect(cancelBtn).toBeEnabled()
+  expect(screen.getByRole('progressbar', { name: 'Valutazione in corso…' })).toBeInTheDocument()
+
+  fireEvent.click(cancelBtn)
+  await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/projects/1/evaluate/cancel', {}))
+  await vi.waitFor(() => {
+    const cancellingBtn = screen.getByRole('button', { name: 'Annullamento…' })
+    expect(cancellingBtn).toBeDisabled()
+  })
+  expect(
+    screen.getByText(
+      'Annullamento in corso: la valutazione si fermerà al termine della pagina corrente.',
+    ),
+  ).toBeInTheDocument()
+
+  server.status = { state: 'cancelled' }
+  await vi.waitFor(
+    () => {
+      expect(screen.getByText('Valutazione annullata.')).toBeInTheDocument()
+    },
+    { timeout: 4000 },
+  )
+  expect(screen.queryByRole('button', { name: 'Annulla' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Esegui valutazione' })).toBeEnabled()
 })

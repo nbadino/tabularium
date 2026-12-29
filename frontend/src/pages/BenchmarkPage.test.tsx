@@ -279,4 +279,99 @@ describe('BenchmarkPage', () => {
       clickSpy.mockRestore()
     }
   })
+
+  it('cancels a running benchmark and transitions through cancelling to cancelled', async () => {
+    const { apiGet, apiPost } = await import('../lib/api')
+    const origGet = vi.mocked(apiGet).getMockImplementation()
+    const origPost = vi.mocked(apiPost).getMockImplementation()
+    let benchState: Record<string, unknown> = {
+      state: 'running',
+      current_adapter: 'paddleocr-vl',
+      index: 0,
+      total: 2,
+      page_index: 1,
+      page_total: 4,
+      results: [],
+    }
+
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path.endsWith('/benchmark/status')) return structuredClone(benchState)
+      return origGet ? origGet(path) : {}
+    })
+    vi.mocked(apiPost).mockImplementation(async (path: string, body: unknown) => {
+      posted.push({ path, body })
+      if (path.endsWith('/benchmark/cancel')) {
+        benchState = { ...benchState, state: 'cancelling' }
+        return structuredClone(benchState)
+      }
+      return origPost ? origPost(path, body) : { started: true }
+    })
+
+    try {
+      render(
+        <TestQueryProvider>
+          <MemoryRouter initialEntries={['/projects/1/fine-tuning/compare']}>
+            <Routes>
+              <Route path="/projects/:id/fine-tuning/compare" element={<BenchmarkPage />} />
+            </Routes>
+          </MemoryRouter>
+        </TestQueryProvider>,
+      )
+
+      const cancelBtn = await screen.findByRole('button', { name: 'Annulla' })
+      expect(cancelBtn).toBeEnabled()
+      expect(screen.getByRole('progressbar', { name: 'In corso…' })).toBeInTheDocument()
+
+      await userEvent.click(cancelBtn)
+      await waitFor(() =>
+        expect(posted).toContainEqual({ path: '/projects/1/benchmark/cancel', body: {} }),
+      )
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Annullamento…' })).toBeDisabled()
+      })
+      expect(
+        screen.getByText(
+          'Annullamento in corso: il benchmark si fermerà al termine della pagina corrente e chiuderà l’eventuale server locale.',
+        ),
+      ).toBeInTheDocument()
+
+      benchState = {
+        ...benchState,
+        state: 'cancelled',
+        results: [
+          {
+            adapter_id: 'paddleocr-vl',
+            model: 'PaddleOCR-VL-1.8',
+            url: 'http://127.0.0.1:8888/v1',
+            reachable: true,
+            pages_evaluated: 1,
+            seconds: 1.2,
+            aggregates: {
+              layout: { f1: 0.9 },
+              layout_strict: { f1: 0.85 },
+              order: { mean_levenshtein_norm: 0.1 },
+              text: { n: 1, mean_cer: 0.05 },
+              tables: { n: 0, structure_ok_pct: null, mean_teds: null },
+            },
+          },
+        ],
+      }
+
+      await waitFor(
+        () => {
+          expect(
+            screen.getByText(
+              'Benchmark annullato. I modelli già completati restano visibili qui sotto.',
+            ),
+          ).toBeInTheDocument()
+        },
+        { timeout: 4000 },
+      )
+      expect(screen.queryByRole('button', { name: 'Annulla' })).not.toBeInTheDocument()
+      expect(screen.getAllByText('PaddleOCR-VL-1.8').length).toBeGreaterThan(0)
+    } finally {
+      if (origGet) vi.mocked(apiGet).mockImplementation(origGet)
+      if (origPost) vi.mocked(apiPost).mockImplementation(origPost)
+    }
+  })
 })
