@@ -376,3 +376,184 @@ def test_unreachable_target_marked_failed_and_excluded_from_leaderboard(tmp_path
     assert entry["failed"] is True
     assert entry["pages_evaluated"] == 0
     assert entry.get("error")
+
+
+def test_benchmark_cancel_during_wait_ready_stops_local_server_and_allows_restart(
+    tmp_path, monkeypatch
+):
+    """Cancelling while `_wait_ready` polls exits within 2s, stops the local server, marks
+    state `cancelled`, and lets a new benchmark start immediately."""
+    import threading
+    import time
+
+    started_local = threading.Event()
+    stopped_locals: list[dict] = []
+
+    class _FakeProc:
+        pid = 54321
+
+    def _fake_start_local(adapter_id: str, log_dir: Path) -> dict:
+        started_local.set()
+        return {
+            "proc": _FakeProc(),
+            "port": 19999,
+            "repo": "fake/repo",
+            "url": "http://127.0.0.1:19999/v1",
+            "native_url": None,
+        }
+
+    def _fake_stop_local(local: dict) -> None:
+        stopped_locals.append(local)
+
+    def _never_ready(*_args, **_kwargs):
+        raise ConnectionError("starting up")
+
+    monkeypatch.setattr(benchmod, "_start_local", _fake_start_local)
+    monkeypatch.setattr(benchmod, "_stop_local", _fake_stop_local)
+    monkeypatch.setattr(benchmod, "_endpoint_alive", lambda _url, timeout=2.0: False)
+    monkeypatch.setattr(benchmod, "safe_request", _never_ready)
+
+    with TestClient(app) as client:
+        pid = _gold_project(client, tmp_path)
+        res = client.post(
+            f"/api/projects/{pid}/benchmark",
+            json={"targets": [{"adapter_id": "lightonocr-3"}], "limit": 1, "with_text": False},
+        )
+        assert res.status_code == 200
+        assert res.json()["started"] is True
+        assert started_local.wait(timeout=3.0), "worker did not enter _start_local"
+
+        t0 = time.monotonic()
+        cancel_res = client.post(f"/api/projects/{pid}/benchmark/cancel")
+        assert cancel_res.status_code == 200
+        assert cancel_res.json()["state"] in {"cancelling", "cancelled"}
+
+        deadline = time.monotonic() + 2.0
+        status = cancel_res.json()
+        while status.get("state") != "cancelled" and time.monotonic() < deadline:
+            time.sleep(0.02)
+            status = client.get(f"/api/projects/{pid}/benchmark/status").json()
+
+        elapsed = time.monotonic() - t0
+        assert status["state"] == "cancelled"
+        assert status.get("error") is None
+        assert status.get("serve_pid") is None
+        assert elapsed < 2.0, f"cancel during _wait_ready took too long: {elapsed:.2f}s"
+        assert len(stopped_locals) == 1
+        assert pid not in benchmod._ACTIVE
+
+        # A new benchmark can start without restarting the backend.
+        calls: list[str] = []
+        monkeypatch.setattr(benchmod, "_start_local", lambda *_a, **_kw: None)
+        monkeypatch.setattr(infmod, "VllmClient", _fake_client_factory(calls))
+        monkeypatch.setattr(
+            "app.services.evaluate.pagesvc.load_source_image",
+            lambda page: Image.new("RGB", (900, 1300)),
+        )
+        restart = client.post(
+            f"/api/projects/{pid}/benchmark",
+            json={
+                "targets": [
+                    {
+                        "adapter_id": "lightonocr-3",
+                        "model": "good",
+                        "url": "http://127.0.0.1:18880/v1",
+                    }
+                ],
+                "limit": 1,
+                "with_text": False,
+            },
+        )
+        assert restart.status_code == 200
+        assert restart.json()["started"] is True
+        done_deadline = time.monotonic() + 5.0
+        while time.monotonic() < done_deadline:
+            st = client.get(f"/api/projects/{pid}/benchmark/status").json()
+            if st.get("state") == "done":
+                break
+            time.sleep(0.02)
+        assert client.get(f"/api/projects/{pid}/benchmark/status").json()["state"] == "done"
+
+
+def test_benchmark_cancel_between_targets_preserves_completed_results(tmp_path, monkeypatch):
+    """Cancelling between targets stops remaining work, keeps completed target results in status,
+    and marks the run `cancelled` instead of `error`."""
+    import threading
+    import time
+
+    calls: list[str] = []
+    target1_done = threading.Event()
+    allow_target2 = threading.Event()
+    base_cls = _fake_client_factory(calls)
+
+    class _CoordinatedClient(base_cls):
+        def end2end(self, image):
+            if self.model == "second":
+                allow_target2.wait(timeout=3.0)
+            out = super().end2end(image)
+            if self.model == "good" and calls.count("good") == 2:
+                target1_done.set()
+            return out
+
+    monkeypatch.setattr(infmod, "VllmClient", _CoordinatedClient)
+    monkeypatch.setattr(
+        "app.services.evaluate.pagesvc.load_source_image",
+        lambda page: Image.new("RGB", (900, 1300)),
+    )
+    monkeypatch.setattr(benchmod, "_start_local", lambda *_a, **_kw: None)
+    monkeypatch.setattr(benchmod, "_endpoint_alive", lambda _url, timeout=2.0: False)
+
+    with TestClient(app) as client:
+        pid = _gold_project(client, tmp_path)
+        res = client.post(
+            f"/api/projects/{pid}/benchmark",
+            json={
+                "targets": [
+                    {
+                        "adapter_id": "lightonocr-3",
+                        "model": "good",
+                        "url": "http://127.0.0.1:18881/v1",
+                    },
+                    {
+                        "adapter_id": "lightonocr-3",
+                        "model": "second",
+                        "url": "http://127.0.0.1:18882/v1",
+                    },
+                ],
+                "limit": 2,
+                "with_text": False,
+                "use_cache": False,
+            },
+        )
+        assert res.status_code == 200
+        assert target1_done.wait(timeout=5.0)
+        cancel_res = client.post(f"/api/projects/{pid}/benchmark/cancel")
+        assert cancel_res.status_code == 200
+        allow_target2.set()
+
+        deadline = time.monotonic() + 5.0
+        status = cancel_res.json()
+        while status.get("state") != "cancelled" and time.monotonic() < deadline:
+            time.sleep(0.02)
+            status = client.get(f"/api/projects/{pid}/benchmark/status").json()
+
+    assert status["state"] == "cancelled"
+    assert status.get("error") is None
+    assert [r["model"] for r in status.get("results", [])] == ["good"]
+    assert calls.count("second") < 2
+
+
+def test_benchmark_cancel_when_idle_or_done_is_idempotent(tmp_path):
+    with TestClient(app) as client:
+        pid = _gold_project(client, tmp_path)
+        idle_res = client.post(f"/api/projects/{pid}/benchmark/cancel")
+        assert idle_res.status_code == 200
+        assert idle_res.json()["state"] == "idle"
+
+        benchmod._write_state(pid, state="done", results=[])
+        done_res = client.post(f"/api/projects/{pid}/benchmark/cancel")
+        assert done_res.status_code == 200
+        assert done_res.json()["state"] == "done"
+
+        missing = client.post("/api/projects/999999/benchmark/cancel")
+        assert missing.status_code == 404

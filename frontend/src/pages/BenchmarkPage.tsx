@@ -38,6 +38,8 @@ import type { BenchmarkEntry, BenchmarkReport, BenchmarkTarget, BenchStatus } fr
 
 const num = (v: number | null | undefined, d = 3) => (v == null ? '—' : v.toFixed(d))
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(1)}%`)
+const isActiveBenchState = (state?: BenchStatus['state']) =>
+  state === 'running' || state === 'cancelling'
 
 interface BenchPage {
   page_id: number
@@ -54,8 +56,6 @@ export default function BenchmarkPage() {
   const inference = useInference()
   const nameOf = useModelNames()
   const [projectId, setProjectId] = useState<number | ''>('')
-  const [adapters, setAdapters] = useState<ModelItem[]>([])
-  const [savedModels, setSavedModels] = useState<SavedModel[]>([])
   const [selectedProfileIds, setSelectedProfileIds] = useState<Set<number>>(new Set())
   const [useActiveModel, setUseActiveModel] = useState(false)
   const [targets, setTargets] = useState<BenchmarkTarget[]>([])
@@ -67,11 +67,14 @@ export default function BenchmarkPage() {
   const [withText, setWithText] = useState(true)
   const [tableOnly, setTableOnly] = useState(false)
   const [running, setRunning] = useState(false)
+  const [cancelPending, setCancelPending] = useState(false)
   const [report, setReport] = useState<BenchmarkReport | null>(null)
   const [status, setStatus] = useState<BenchStatus | null>(null)
   const [selectedModelKey, setSelectedModelKey] = useState<string | null>(null)
   const [selectedPageId, setSelectedPageId] = useState<number | null>(null)
   const [error, setError] = useState<unknown>(null)
+
+  const isCancelling = cancelPending || status?.state === 'cancelling'
 
   const entryKey = (entry: BenchmarkEntry) => `${entry.adapter_id}::${entry.model}`
 
@@ -88,14 +91,28 @@ export default function BenchmarkPage() {
   const modelsUrl =
     projectId !== '' ? modelsHubPath(projectPath(projectId, 'fine-tuning/compare')) : '/models'
 
-  useEffect(() => {
-    apiGet<{ items?: ModelItem[] }>('/models')
-      .then((out) => setAdapters(out.items ?? []))
-      .catch(() => {})
-    apiGet<{ items?: SavedModel[] }>('/consensus/profiles')
-      .then((out) => setSavedModels(out.items ?? []))
-      .catch(() => {})
-  }, [])
+  const modelsQuery = useQuery({
+    queryKey: queryKeys.benchmarkModels,
+    queryFn: async ({ signal }) => {
+      const out = await apiGet<{ items?: ModelItem[] }>('/models', { signal })
+      return out.items ?? []
+    },
+  })
+  const savedModelsQuery = useQuery({
+    queryKey: queryKeys.benchmarkProfiles,
+    queryFn: async ({ signal }) => {
+      const out = await apiGet<{ items?: SavedModel[] }>('/consensus/profiles', { signal })
+      return out.items ?? []
+    },
+  })
+  const adapters = modelsQuery.data ?? []
+  const savedModels = savedModelsQuery.data ?? []
+  const setupError = modelsQuery.error ?? savedModelsQuery.error
+  const retrySetup = () => {
+    if (modelsQuery.error) void modelsQuery.refetch()
+    if (savedModelsQuery.error) void savedModelsQuery.refetch()
+  }
+  const retryingSetup = modelsQuery.isRefetching || savedModelsQuery.isRefetching
 
   const hasActiveModel = Boolean(inference.enabled && inference.configured && inference.adapterId)
   useEffect(() => {
@@ -181,6 +198,7 @@ export default function BenchmarkPage() {
     setReport(null)
     setStatus(null)
     setRunning(false)
+    setCancelPending(false)
   }, [projectId])
 
   const statusQuery = useQuery({
@@ -188,7 +206,7 @@ export default function BenchmarkPage() {
     enabled: projectId !== '',
     queryFn: ({ signal }) =>
       apiGet<BenchStatus>(`/projects/${projectId}/benchmark/status`, { signal }),
-    refetchInterval: (q) => (running || q.state.data?.state === 'running' ? 2000 : false),
+    refetchInterval: (q) => (running || isActiveBenchState(q.state.data?.state) ? 2000 : false),
     ...POLLING_QUERY_DEFAULTS,
   })
 
@@ -196,11 +214,13 @@ export default function BenchmarkPage() {
     const s = statusQuery.data
     if (!s || projectId === '') return
     setStatus(s)
-    if (s.state === 'running') {
+    if (isActiveBenchState(s.state)) {
       setRunning(true)
+      if (s.state === 'cancelling') setCancelPending(false)
       return
     }
     setRunning(false)
+    setCancelPending(false)
     if (s.state === 'done') {
       let active = true
       apiGet<BenchmarkReport>(`/projects/${projectId}/benchmark/latest`)
@@ -223,6 +243,7 @@ export default function BenchmarkPage() {
     if (!statusQuery.error) return
     setError(statusQuery.error)
     setRunning(false)
+    setCancelPending(false)
   }, [statusQuery.error])
 
   const run = async () => {
@@ -231,6 +252,7 @@ export default function BenchmarkPage() {
     if (clean.length === 0) return
     setError(null)
     setReport(null)
+    setCancelPending(false)
     try {
       await apiPost<{ started: boolean }>(`/projects/${projectId}/benchmark`, {
         targets: clean,
@@ -247,9 +269,33 @@ export default function BenchmarkPage() {
     }
   }
 
+  const cancel = async () => {
+    if (projectId === '' || isCancelling) return
+    setCancelPending(true)
+    setError(null)
+    try {
+      const next = await apiPost<BenchStatus>(`/projects/${projectId}/benchmark/cancel`, {})
+      setStatus(next)
+      if (!isActiveBenchState(next.state)) {
+        setRunning(false)
+        setCancelPending(false)
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.benchmarkStatus(Number(projectId)) })
+    } catch (e) {
+      setCancelPending(false)
+      setError(e)
+    }
+  }
+
   return (
     <div className="p-3">
       <PageHeader title={t('benchmark.title')} />
+
+      {setupError != null && (
+        <div className="mb-3">
+          <ErrorNotice error={setupError} onRetry={retrySetup} retrying={retryingSetup} />
+        </div>
+      )}
 
       {error != null && (
         <div className="mb-3">
@@ -413,32 +459,36 @@ export default function BenchmarkPage() {
                           </label>
                           {ticked && (
                             <div className="mt-1 grid gap-2 pl-6 sm:grid-cols-2">
-                              <input
-                                className="fld fld-mono"
-                                value={
-                                  targets.find((x) => x.adapter_id === m.adapter_id)?.url ?? ''
-                                }
-                                onChange={(e) =>
-                                  patch(
-                                    targets.findIndex((x) => x.adapter_id === m.adapter_id),
-                                    { url: e.target.value },
-                                  )
-                                }
-                                placeholder="http://127.0.0.1:8888/v1"
-                              />
-                              <input
-                                className="fld fld-mono"
-                                value={
-                                  targets.find((x) => x.adapter_id === m.adapter_id)?.model ?? ''
-                                }
-                                onChange={(e) =>
-                                  patch(
-                                    targets.findIndex((x) => x.adapter_id === m.adapter_id),
-                                    { model: e.target.value },
-                                  )
-                                }
-                                placeholder="MonkeyOCRv2"
-                              />
+                              <Field label={t('benchmark.endpointUrl')}>
+                                <input
+                                  className="fld fld-mono"
+                                  value={
+                                    targets.find((x) => x.adapter_id === m.adapter_id)?.url ?? ''
+                                  }
+                                  onChange={(e) =>
+                                    patch(
+                                      targets.findIndex((x) => x.adapter_id === m.adapter_id),
+                                      { url: e.target.value },
+                                    )
+                                  }
+                                  placeholder="http://127.0.0.1:8888/v1"
+                                />
+                              </Field>
+                              <Field label={t('benchmark.servedModel')}>
+                                <input
+                                  className="fld fld-mono"
+                                  value={
+                                    targets.find((x) => x.adapter_id === m.adapter_id)?.model ?? ''
+                                  }
+                                  onChange={(e) =>
+                                    patch(
+                                      targets.findIndex((x) => x.adapter_id === m.adapter_id),
+                                      { model: e.target.value },
+                                    )
+                                  }
+                                  placeholder="MonkeyOCRv2"
+                                />
+                              </Field>
                             </div>
                           )}
                         </div>
@@ -566,7 +616,11 @@ export default function BenchmarkPage() {
                     !effectiveTargets.some((target) => target.adapter_id)
                   }
                 >
-                  {running ? t('benchmark.running') : t('benchmark.run')}
+                  {isCancelling
+                    ? t('benchmark.cancelling')
+                    : running
+                      ? t('benchmark.running')
+                      : t('benchmark.run')}
                 </button>
               </div>
               <p className="mt-2 max-w-[80ch] text-[11px] text-[color:var(--color-ink-3)]">
@@ -577,15 +631,38 @@ export default function BenchmarkPage() {
               {running && (
                 <div className="mt-2">
                   <Notice>
-                    {t('benchmark.runningNow', {
-                      model: status?.current_adapter ?? '…',
-                      i: (status?.index ?? 0) + 1,
-                      n: status?.total ?? '?',
-                    })}
-                    {status?.page_total
-                      ? ` · ${t('benchmark.pageProgress', { i: status.page_index ?? 0, n: status.page_total })}`
-                      : ''}
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {isCancelling ? (
+                          t('benchmark.cancellingNow')
+                        ) : (
+                          <>
+                            {t('benchmark.runningNow', {
+                              model: status?.current_adapter ?? '…',
+                              i: (status?.index ?? 0) + 1,
+                              n: status?.total ?? '?',
+                            })}
+                            {status?.page_total
+                              ? ` · ${t('benchmark.pageProgress', { i: status.page_index ?? 0, n: status.page_total })}`
+                              : ''}
+                          </>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => void cancel()}
+                        disabled={isCancelling}
+                      >
+                        {isCancelling ? t('benchmark.cancelling') : t('benchmark.cancel')}
+                      </button>
+                    </span>
                   </Notice>
+                </div>
+              )}
+              {status?.state === 'cancelled' && (
+                <div className="mt-2">
+                  <Notice>{t('benchmark.cancelled')}</Notice>
                 </div>
               )}
               {status?.state === 'error' && status.error && (
