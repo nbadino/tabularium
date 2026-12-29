@@ -4311,8 +4311,10 @@ export const it = {
         'PaddleOCR-VL-1.8 riconosce testo, tabelle e formule. Il deployment VLM non include il detector layout Paddle: Tabularium usa il detector OCR locale per i blocchi e Paddle GPU per i crop, incluse le tabelle HTML.',
       modalMonkeyPerformance:
         'Profilo performance: B-Parsing + draft DFlash, vLLM 0.25.1/CUDA 12.9 e container caldo per eliminare il cold start. La qualità resta quella del modello target; DFlash è supportato solo da B-Parsing.',
-      modalMineruCaveat:
-        'MinerU2.5 è usabile per il riconoscimento della pagina (verificato su pagine a tabella piena, come il corpus Historic Shipping Index). Pagine con layout misto (titoli, paragrafi e tabelle insieme) non sono ancora state verificate.',
+      modalNoPageReading:
+        'Su Modal questo modello non può ancora leggere le pagine: il server parte (e la GPU si paga), ma manca il servizio del produttore che divide la pagina. Usa Vast.ai.',
+      modalQwenGpu:
+        'Questo modello non entra nella GPU L4: Tabularium usa una L40S, circa 2 $ l’ora invece di 0,75 $.',
       modalTokenOk: 'Connesso',
       modalTokenMissing: 'Non connesso',
       modalCliMissing:

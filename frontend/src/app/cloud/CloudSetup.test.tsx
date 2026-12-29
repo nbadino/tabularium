@@ -26,14 +26,14 @@ vi.mock('../../lib/api', () => ({
   ApiError: class ApiError extends Error {},
 }))
 
-const show = (provider: CloudProvider, onSaved = () => {}) =>
+const show = (provider: CloudProvider, onSaved = () => {}, adapterId = 'monkeyocrv2-parsing') =>
   render(
     <TestQueryProvider>
       <MemoryRouter>
         <ConfirmProvider>
           <CloudSetup
             provider={provider}
-            adapterId="monkeyocrv2-parsing"
+            adapterId={adapterId}
             modelLabel="MonkeyOCRv2"
             onSaved={onSaved}
           />
@@ -59,6 +59,17 @@ describe('CloudSetup', () => {
     expect(
       vi.mocked(apiGet).mock.calls.every(([path]) => path.startsWith('/system/cloud/modal')),
     ).toBe(true)
+  })
+
+  it('says before the deploy which models cannot read pages on Modal', async () => {
+    for (const adapterId of ['mineru2.5', 'glm-ocr', 'teleocr']) {
+      show('modal', () => {}, adapterId)
+      expect(await screen.findByText(/non può ancora leggere le pagine/)).toBeInTheDocument()
+      cleanup()
+    }
+    show('modal')
+    await screen.findByRole('button', { name: 'Esegui deploy serverless' })
+    expect(screen.queryByText(/non può ancora leggere le pagine/)).not.toBeInTheDocument()
   })
 
   it('remembers the "keep warm" choice for Modal', async () => {
