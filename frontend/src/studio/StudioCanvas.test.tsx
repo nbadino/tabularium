@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import type { DisplayBlock } from './types'
@@ -28,7 +28,7 @@ vi.mock('react-konva', () => ({
   Transformer: () => null,
 }))
 
-import StudioCanvas from './StudioCanvas'
+import StudioCanvas, { type StudioCanvasActions } from './StudioCanvas'
 
 afterEach(cleanup)
 
@@ -110,10 +110,16 @@ describe('StudioCanvas accessibility', () => {
     expect(lighttable.contains(panLeft)).toBe(true)
   })
 
-  it('inserts a default rectangle via the New block button and announces it politely', () => {
-    const { onAddBlock } = renderCanvas({ selectedId: null })
-    const newBlockBtn = screen.getByRole('button', { name: /New block|Nuovo blocco|Nouveau bloc/i })
-    fireEvent.click(newBlockBtn)
+  it('inserts a default rectangle via actionsRef.addDefaultBlock without a floating New block overlay', () => {
+    const actionsRef: { current: StudioCanvasActions | null } = { current: null }
+    const { onAddBlock } = renderCanvas({ selectedId: null, actionsRef })
+    expect(
+      screen.queryByRole('button', { name: /New block|Nuovo blocco|Nouveau bloc/i }),
+    ).toBeNull()
+    expect(actionsRef.current).not.toBeNull()
+    act(() => {
+      actionsRef.current?.addDefaultBlock()
+    })
     expect(onAddBlock).toHaveBeenCalledTimes(1)
     const call = onAddBlock.mock.calls[0][0]
     expect(call.kind).toBe('rect')
@@ -144,10 +150,12 @@ describe('StudioCanvas accessibility', () => {
       { x: 170, y: 120 },
     ])
 
-    // Guardrail: keyboard events originating inside numeric inputs must not trigger canvas nudging.
+    // Guardrail: keyboard events originating inside interactive controls must not trigger canvas nudging.
     onUpdateBlock.mockClear()
-    const xInput = screen.getByRole('spinbutton', { name: 'X' })
-    fireEvent.keyDown(xInput, { key: 'ArrowRight' })
+    const zoomIn = screen.getByRole('button', {
+      name: /Zoom in|Aumenta lo zoom|Augmenter le zoom/i,
+    })
+    fireEvent.keyDown(zoomIn, { key: 'ArrowRight' })
     expect(onUpdateBlock).not.toHaveBeenCalled()
   })
 
@@ -185,9 +193,10 @@ describe('StudioCanvas accessibility', () => {
     })
     const lighttable = container.querySelector('.lighttable') as HTMLElement
 
-    // Tab focuses vertex 1 of 4 and switches BlockGeometryControls into active-vertex mode.
+    // Tab focuses vertex 1 of 4 and announces it via the live region (no floating overlay on canvas).
     fireEvent.keyDown(lighttable, { key: 'Tab' })
-    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+    expect(screen.getByRole('status').textContent).toMatch(/1.*4/)
+    expect(screen.queryByRole('group', { name: /vertex|vertice|sommet/i })).toBeNull()
 
     // ArrowRight nudges only vertex 0 by 4px; Shift+ArrowDown nudges by 20px.
     fireEvent.keyDown(lighttable, { key: 'ArrowRight' })
@@ -249,7 +258,6 @@ describe('StudioCanvas accessibility', () => {
     // First Escape clears vertex focus without deselecting the block; second Escape deselects.
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onSelect).not.toHaveBeenCalled()
-    expect(screen.queryByText(/1 \/ 3/)).not.toBeInTheDocument()
 
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onSelect).toHaveBeenCalledWith(null)

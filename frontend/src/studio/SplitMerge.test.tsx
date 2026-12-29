@@ -265,29 +265,19 @@ describe('ContentPane multi-select and keyboard merge parity', () => {
 
     fireEvent.keyDown(row1Btn, { key: 'm' })
     expect(onMergeBlocks).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(screen.getByRole('button', { name: /Merge \(2\)/ }))
-    expect(onMergeBlocks).toHaveBeenCalledTimes(2)
+    expect(screen.queryByTestId('content-bulk-bar')).toBeNull()
   })
 
-  it('splits a selected non-Table block via BlockGeometryControls inside ContentPane and disables split for Table blocks', () => {
-    const onSplitBlock = vi.fn(() => true)
-    const onSplitAxisChange = vi.fn()
+  it('does not render duplicate inline BlockGeometryControls inside ContentPane rows', () => {
     const textBlock = makeBlock('b1', 1, 'Text', 'Line 1\nLine 2')
-    const tableBlock = makeBlock('b2', 2, 'Table', '')
 
-    const { rerender } = render(
+    render(
       <ContentPane
-        blocks={[textBlock, tableBlock]}
+        blocks={[textBlock]}
         drafts={[]}
         labels={[TEXT_LABEL]}
         selectedId="b1"
         onSelect={vi.fn()}
-        onUpdateBlock={vi.fn()}
-        splitAxis="horizontal"
-        onSplitAxisChange={onSplitAxisChange}
-        onSplitBlock={onSplitBlock}
-        canvasImageSize={{ w: 1000, h: 1400 }}
         onContent={vi.fn()}
         onLabel={vi.fn()}
         onConfirmed={vi.fn()}
@@ -302,45 +292,7 @@ describe('ContentPane multi-select and keyboard merge parity', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Vertical' }))
-    expect(onSplitAxisChange).toHaveBeenCalledWith('vertical')
-
-    const splitPctInput = screen.getByRole('spinbutton', { name: 'Split (%)' })
-    fireEvent.change(splitPctInput, { target: { value: '40' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Split' }))
-    // b1 has y in [30, 50], span=20, 40% -> 30 + 8 = 38
-    expect(onSplitBlock).toHaveBeenCalledWith('b1', 'horizontal', 38)
-    expect(screen.getByRole('status')).toHaveTextContent('Block split into two')
-
-    rerender(
-      <ContentPane
-        blocks={[textBlock, tableBlock]}
-        drafts={[]}
-        labels={[TEXT_LABEL]}
-        selectedId="b2"
-        onSelect={vi.fn()}
-        onUpdateBlock={vi.fn()}
-        splitAxis="horizontal"
-        onSplitAxisChange={onSplitAxisChange}
-        onSplitBlock={onSplitBlock}
-        canvasImageSize={{ w: 1000, h: 1400 }}
-        onContent={vi.fn()}
-        onLabel={vi.fn()}
-        onConfirmed={vi.fn()}
-        onDelete={vi.fn()}
-        onSaveTable={vi.fn()}
-        onDraftContent={vi.fn()}
-        onDraftGrid={vi.fn()}
-        onSaveDraftGrid={vi.fn()}
-        onDraftConfirmed={vi.fn()}
-        onDraftReject={vi.fn()}
-        working={null}
-      />,
-    )
-
-    const disabledSplit = screen.getByRole('button', { name: 'Split' })
-    expect(disabledSplit).toBeDisabled()
-    expect(disabledSplit.getAttribute('title')).toMatch(/Table/i)
+    expect(screen.queryByRole('group', { name: 'Block position and size' })).toBeNull()
   })
 })
 
@@ -419,6 +371,6 @@ describe('StudioCanvas keyboard split mode and geometry split controls', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Table blocks cannot be split to preserve their grid',
     )
-    expect(screen.getByRole('button', { name: 'Split' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Split' })).toBeNull()
   })
 })
