@@ -107,6 +107,9 @@ SPEC = ModelSpec(
             min_compute_capability=7.5,
             # CUDA 12 minor-version compatibility: any 12.x driver runs a 12.x build.
             min_cuda_driver=12.0,
+            # One page on the same Vast.ai host (EPYC 7272, RTX A4000, 2026-12-29): 2.1 s on
+            # 4 CPU threads, 3.7 s on CUDA, where reading the lines takes twice as long.
+            gpu_helps=False,
             pip_extra=(INDRA_PACKAGE, *GATEWAY_PACKAGES, ONNXRUNTIME_GPU_PACKAGE),
             source="github.com/datalab-to/indra README, indra_ocr/pipeline.py OrtOCR (1.3.1, 2026-12-15)",
         )

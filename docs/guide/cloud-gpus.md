@@ -71,6 +71,12 @@ API key and run the account check. In one step Tabularium:
 
 ### Step 2: Rent
 
+Each offer shows its hourly price and an estimated total for a two-hour session,
+which adds what the setup downloads: some hosts charge ten times more than others
+for traffic. The list is sorted by that total. The **recommended** offer is the
+cheapest one whose host is at least 99% reliable, has a 500 Mbps network and a GPU
+that computes in bfloat16; GPU speed is not compared.
+
 Filter by GPU and maximum price, then **Rent** (always with an explicit cost
 confirmation). The instance starts without an `onstart` hook: Tabularium
 prepares it afterwards over SSH, polling every 8 seconds until the provider

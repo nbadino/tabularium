@@ -55,6 +55,9 @@ class ServeRecipe:
     # weights are installed from a local folder, so a rented GPU has nothing to
     # download. The recipe still owns the launch command.
     local_only: bool = False
+    # False when a rented GPU was measured slower than a CPU: the offer search then
+    # recommends none and says so.
+    gpu_helps: bool = True
 
     @property
     def needs_own_image(self) -> bool:

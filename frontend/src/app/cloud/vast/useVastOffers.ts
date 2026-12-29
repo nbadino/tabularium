@@ -5,7 +5,7 @@ import { describeError } from '../../../lib/errors'
 import { useConfirm } from '../../confirm'
 import type { Feedback } from './feedback'
 import { vastRequirements } from './requirements'
-import type { VastModel, VastOffer } from './types'
+import type { VastModel, VastOffer, VastOffers } from './types'
 import type { VastAccountState } from './useVastAccount'
 import type { VastInstancesState } from './useVastInstances'
 
@@ -34,7 +34,7 @@ export function useVastOffers({
   const { t } = useI18n()
   const confirm = useConfirm()
   const needs = vastRequirements(recipe)
-  const [items, setItems] = useState<VastOffer[]>([])
+  const [found, setFound] = useState<VastOffers | null>(null)
   const [gpu, setGpu] = useState('')
   const [maxPrice, setMaxPrice] = useState('')
   const [diskGb, setDiskGb] = useState('80')
@@ -73,8 +73,9 @@ export function useVastOffers({
     setBusy(true)
     notify(null)
     try {
-      const res = await apiPost<{ items: VastOffer[] }>('/system/cloud/vast/offers', {
+      const res = await apiPost<VastOffers>('/system/cloud/vast/offers', {
         ...credential,
+        adapter_id: adapter,
         gpu_name: gpu.trim(),
         max_dph: maxPrice ? Number(maxPrice) : null,
         disk_gb: Math.max(Number(diskGb) || 40, needs.diskGb),
@@ -89,7 +90,7 @@ export function useVastOffers({
         min_reliability: 0.95,
         instance_type: 'on-demand',
       })
-      setItems(res.items)
+      setFound(res)
       notify(
         res.items.length
           ? t('cloud.control.offersFound', { count: res.items.length })
@@ -109,8 +110,15 @@ export function useVastOffers({
       notify(t('cloud.control.missingKey'))
       return
     }
-    const price =
+    const hourly =
       offer.dph_total == null ? t('cloud.control.priceUnknown') : `$${offer.dph_total.toFixed(3)}/h`
+    const price =
+      offer.session_cost == null || !found
+        ? hourly
+        : `${hourly} (${t('cloud.control.sessionCost', {
+            cost: offer.session_cost.toFixed(2),
+            hours: found.session_hours,
+          })})`
     const rentOk = await confirm({
       title: t('cloud.control.rentTitle'),
       message: t('cloud.control.rentConfirm', {
@@ -148,7 +156,7 @@ export function useVastOffers({
         prepare_server: false,
         port: 8888,
       })
-      setItems([])
+      setFound(null)
       notify(t('cloud.control.rentStarted'))
       if (res.contract_id != null) {
         gpus.setWaitingId(res.contract_id)
@@ -164,7 +172,7 @@ export function useVastOffers({
   }
 
   return {
-    items,
+    found,
     needs,
     recipe,
     wantedAdapter,

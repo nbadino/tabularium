@@ -4179,6 +4179,14 @@ export const fr: Dict = {
       idleStopOn: 'Active : après {minutes} minutes sans travail, le GPU est mis en pause.',
       idleStopOff:
         'Inactive : le GPU est facturé tant que vous ne le mettez pas en pause ou ne le détruisez pas.',
+      recommended: 'recommandée',
+      sessionCost: '≈ ${cost} pour {hours} h',
+      sessionCostNote:
+        'Le total estimé comprend {hours} heures de location et environ {gb} Go téléchargés pour préparer le modèle. Les pages envoyées et lues s’y ajoutent.',
+      recommendedNote:
+        'L’offre recommandée a le total le plus bas parmi les hôtes fiables à 99 % au moins, avec un réseau de 500 Mbps ou plus et un GPU qui calcule en bfloat16. La vitesse des GPU n’est pas comparée.',
+      gpuNotNeeded:
+        'Ce modèle n’a pas besoin de GPU : dans notre essai, une page a pris 2,1 s sur le CPU et 3,7 s sur le GPU. Mieux vaut l’utiliser en local.',
       compatibilityFilter:
         'Filtre automatique pour {model} : au moins {vram} Go VRAM, {ram} Go RAM, {disk} Go disque, compute capability {compute} et pilote CUDA {cuda}. Les GPU incompatibles sont masqués ; le choix final dépend du prix.',
       monkeyRefLabel: 'Runner MonkeyOCRv2',

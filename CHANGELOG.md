@@ -9,6 +9,9 @@ Notable changes to Tabularium. The format follows
 ### Added
 - A rented Vast.ai GPU pauses itself after 30 minutes without work (or 15, 60, 120, never), also when
   the computer running Tabularium is off. It is never destroyed: the disk is kept, and still billed.
+- Renting a Vast.ai GPU: the offers show the estimated cost of a two-hour session, downloads included,
+  are sorted by it, and the cheapest one on a reliable, fast host is marked as recommended. Models that
+  read faster on a CPU (Indra OCR) say that no GPU is needed.
 
 ### Changed
 - The documentation lives at <https://tabularium-ocr.org/>; the old GitHub Pages address redirects there.
@@ -37,6 +40,7 @@ Notable changes to Tabularium. The format follows
   for two minutes instead of 10 seconds.
 - Cloud GPU: a Vast.ai host that cannot start its container is reported with Vast's error and what to
   do, instead of staying "starting" while it is billed.
+- The "verified" badge appears on the Vast.ai offers that are verified; it never did.
 
 ## [0.10.0] - 2026-12-23
 

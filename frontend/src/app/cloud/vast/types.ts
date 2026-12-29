@@ -36,6 +36,17 @@ export interface VastOffer {
   /** Vast's `hosting_type`: 1 for a datacenter (Secure Cloud) host, 0 for community. */
   hosting_type?: number | null
   datacenter?: boolean
+  /** $ for a session (`VastOffers.session_hours`), the setup's downloads included. */
+  session_cost?: number | null
+  /** The cheapest session on a host that meets the backend's floors. At most one, listed first. */
+  recommended?: boolean
+}
+
+export interface VastOffers {
+  items: VastOffer[]
+  session_hours: number
+  /** What the setup downloads on the instance, in GB. */
+  download_gb: number
 }
 
 /**
@@ -63,6 +74,8 @@ export interface VastModel {
   min_free_ram_gb?: number
   min_compute_capability?: number
   min_cuda_driver?: number
+  /** False when a rented GPU was measured slower than a CPU for this model. */
+  gpu_helps?: boolean
 }
 
 export interface TunnelState {

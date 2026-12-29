@@ -4144,6 +4144,14 @@ export const it = {
       idleStopNever: 'mai',
       idleStopOn: 'Attiva: dopo {minutes} minuti senza lavoro la GPU va in pausa.',
       idleStopOff: 'Non attiva: la GPU costa finché non la metti in pausa o la distruggi.',
+      recommended: 'consigliata',
+      sessionCost: '≈ ${cost} per {hours} h',
+      sessionCostNote:
+        'Il totale stimato comprende {hours} ore di noleggio e circa {gb} GB scaricati per preparare il modello. Le pagine inviate e lette si aggiungono.',
+      recommendedNote:
+        'La consigliata costa meno in totale tra gli host affidabili almeno al 99%, con rete da 500 Mbps in su e una GPU che calcola in bfloat16. La velocità delle GPU non è confrontata.',
+      gpuNotNeeded:
+        'Per questo modello la GPU non serve: nella nostra prova una pagina ha richiesto 2,1 s su CPU e 3,7 s su GPU. Conviene usarlo in locale.',
       compatibilityFilter:
         'Filtro automatico per {model}: almeno {vram} GB VRAM, {ram} GB RAM, {disk} GB disco, compute capability {compute} e driver CUDA {cuda}. Le GPU non compatibili non compaiono; il costo resta a carico della scelta dell’utente.',
       monkeyRefLabel: 'Runner MonkeyOCRv2',

@@ -161,8 +161,11 @@ def search_vast_offers(payload: dict, _admin: AdminUser) -> dict:
             min_cuda=payload.get("min_cuda"),
             verified_only=bool(payload.get("verified_only", False)),
             datacenter_only=payload.get("datacenter_only") is True,
+            # Vast sorts by hourly price: rank more than are shown, the traffic changes the order.
+            limit=50,
         )
-        return {"items": items}
+        adapter_id = str(payload.get("adapter_id") or "")
+        return cloud_manager.rank_vast_offers(items, adapter_id) if adapter_id else {"items": items}
     except Exception as exc:
         raise_mapped_error(400, "cloud_vast_error", exc, logger=logger)
 

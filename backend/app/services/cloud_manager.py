@@ -785,9 +785,12 @@ def search_vast_offers(
                 or offer.get("location")
                 or offer.get("country"),
                 "disk_cost": offer.get("storage_cost") or offer.get("disk_space_cost"),
-                "verified": offer.get("verified"),
+                # `verification` is the field of the answer; `verified` is only a filter.
+                "verified": offer.get("verification") == "verified",
                 "disk_space": offer.get("disk_space"),
                 "inet_down": offer.get("inet_down"),
+                # $ per GB received, billed on top of the hourly price.
+                "inet_down_cost": offer.get("inet_down_cost"),
                 "cuda_max_good": offer.get("cuda_max_good"),
                 "cpu_arch": offer.get("cpu_arch"),
                 "hosting_type": offer.get("hosting_type"),
@@ -853,6 +856,63 @@ def search_vast_offers(
             continue
         compatible.append(item)
     return _with_cost("vast", compatible)
+
+
+# The session an offer's total is worked out on: `docs/guide/cloud-gpus.md` suggests blocks of
+# one or two hours.
+VAST_SESSION_HOURS = 2
+# Packages the setup downloads next to the weights: installing Indra and PaddleOCR-VL on one
+# instance was billed for about 5 GB (2026-12-29). A dedicated image already contains them.
+VAST_RUNTIME_DOWNLOAD_GB = 5
+# What a recommended offer needs on top of the model's requirements: bfloat16 (sm_8.0, the
+# precision vLLM's recipes run in), and a host that rarely fails and downloads in minutes.
+VAST_RECOMMENDED = {"compute_cap": 800, "reliability": 0.99, "inet_down": 500}
+VAST_OFFERS_SHOWN = 12
+
+
+def rank_vast_offers(offers: list[dict[str, Any]], adapter_id: str) -> dict[str, Any]:
+    """The offers by what a session costs, traffic included, and the one to recommend.
+
+    The recommended offer is the cheapest that meets `VAST_RECOMMENDED`: GPU speed does not
+    enter, because it has not been measured per model and card.
+    """
+    from . import serve_recipes
+    from .model_adapters import get_adapter
+
+    recipe = serve_recipes.recipe_for(adapter_id)
+    weights_gb = get_adapter(adapter_id).capabilities.approx_size_gb or 0
+    download_gb = weights_gb + (0 if recipe.needs_own_image else VAST_RUNTIME_DOWNLOAD_GB)
+    needed_vram_gb = serve_recipes.resource_budget(recipe)["min_free_vram_gb"]
+    ranked = []
+    for offer in offers:
+        # The setup wants whole GB *free*, and part of the card is always in use: an 8 GB card
+        # has 7 and is refused, after it was rented.
+        if (float(offer.get("gpu_ram") or 0) - 1) // 1024 < needed_vram_gb:
+            continue
+        hourly, per_gb = offer.get("dph_total"), offer.get("inet_down_cost")
+        known = hourly is not None and per_gb is not None
+        cost = VAST_SESSION_HOURS * hourly + download_gb * per_gb if known else None
+        ranked.append({**offer, "session_cost": cost, "recommended": False})
+    ranked.sort(key=lambda o: (o["session_cost"] is None, o["session_cost"] or 0))
+    best = next(
+        (
+            o
+            for o in ranked
+            if recipe.gpu_helps
+            and o["session_cost"] is not None
+            and all((o.get(field) or 0) >= floor for field, floor in VAST_RECOMMENDED.items())
+        ),
+        None,
+    )
+    if best:
+        best["recommended"] = True
+        ranked.remove(best)
+        ranked.insert(0, best)
+    return {
+        "items": ranked[:VAST_OFFERS_SHOWN],
+        "session_hours": VAST_SESSION_HOURS,
+        "download_gb": round(download_gb),
+    }
 
 
 def _hf_blocked_location(location: Any) -> bool:

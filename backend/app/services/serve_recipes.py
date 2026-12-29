@@ -255,6 +255,7 @@ def remote_models() -> list[dict[str, object]]:
             "needs_own_image": recipe.needs_own_image,
             "docker_image": recipe.docker_image,
             "native_remote_port": recipe.native_remote_port,
+            "gpu_helps": recipe.gpu_helps,
             **resource_budget(recipe),
         }
         for recipe in RECIPES.values()

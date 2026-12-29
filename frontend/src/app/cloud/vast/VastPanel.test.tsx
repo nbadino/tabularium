@@ -41,6 +41,8 @@ const fake = {
   brokenHost: false,
   /** The instance carries the key it needs to pause itself. */
   canPause: true,
+  offers: [] as object[],
+  gpuHelps: true,
 }
 const BROKEN = {
   id: 7,
@@ -76,6 +78,7 @@ vi.mock('../../../lib/api', () => ({
             docker_image: '',
             min_free_disk_gb: 22,
             min_free_vram_gb: 10,
+            gpu_helps: fake.gpuHelps,
           },
         ],
       }
@@ -132,7 +135,11 @@ vi.mock('../../../lib/api', () => ({
     }
     if (path === '/system/inference/test') return { ok: fake.probeOk }
     if (path === '/system/cloud/vast/offers')
-      return { items: fake.brokenHost ? [{ id: 1, num_gpus: 1, gpu_name: 'RTX A4000' }] : [] }
+      return {
+        items: fake.brokenHost ? [{ id: 1, num_gpus: 1, gpu_name: 'RTX A4000' }] : fake.offers,
+        session_hours: 2,
+        download_gb: 8,
+      }
     return {}
   }),
   apiPut: vi.fn(async () => ({})),
@@ -253,6 +260,42 @@ describe('Vast.ai guided path', () => {
     })
     expect(await screen.findByText(/^Non attiva: la GPU costa/)).toBeInTheDocument()
     expect(idleCalls()).toEqual([0])
+  })
+
+  it('shows the total of a session, the recommended offer, and repeats the total when renting', async () => {
+    const offer = { num_gpus: 1, dph_total: 0.2, session_cost: 0.43 }
+    fake.offers = [
+      { ...offer, id: 1, gpu_name: 'RTX 3090', recommended: true },
+      { ...offer, id: 2, gpu_name: 'RTX 2060', session_cost: null, recommended: false },
+    ]
+    try {
+      renderVast()
+      const search = await screen.findByRole('button', { name: 'Cerca offerte' })
+      await waitFor(() => expect(search).toBeEnabled())
+      expect(screen.queryByText(/la GPU non serve/)).not.toBeInTheDocument()
+      fireEvent.click(search)
+      expect(await screen.findAllByText('consigliata')).toHaveLength(1)
+      expect(screen.getAllByText('≈ $0.43 per 2 h')).toHaveLength(1)
+      expect(screen.getByText(/circa 8 GB scaricati/)).toBeInTheDocument()
+      const sent = vi
+        .mocked(apiPost)
+        .mock.calls.find(([path]) => path === '/system/cloud/vast/offers')
+      expect(sent?.[1]).toMatchObject({ adapter_id: 'monkeyocrv2-parsing' })
+      fireEvent.click(screen.getAllByRole('button', { name: 'Noleggia' })[0])
+      expect(await screen.findByRole('dialog')).toHaveTextContent('≈ $0.43 per 2 h')
+    } finally {
+      fake.offers = []
+    }
+  })
+
+  it('says when the model does not need a GPU', async () => {
+    fake.gpuHelps = false
+    try {
+      renderVast()
+      expect(await screen.findByText(/la GPU non serve/)).toBeInTheDocument()
+    } finally {
+      fake.gpuHelps = true
+    }
   })
 
   it('after renting a host that cannot start, says so instead of "starting"', async () => {
