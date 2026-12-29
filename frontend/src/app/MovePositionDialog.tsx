@@ -3,13 +3,15 @@
  */
 import { useId, useState } from 'react'
 import { useI18n } from '../i18n'
-import { Field, Modal } from './ui'
+import { ErrorNotice, Field, Modal } from './ui'
 
 export default function MovePositionDialog({
   count,
   totalPages,
   currentPosition,
   busy,
+  error,
+  onDismissError,
   onSubmit,
   onClose,
 }: {
@@ -17,6 +19,8 @@ export default function MovePositionDialog({
   totalPages: number
   currentPosition?: number | null
   busy: boolean
+  error?: unknown
+  onDismissError?: () => void
   onSubmit: (targetPosition: number) => void
   onClose: () => void
 }) {
@@ -49,6 +53,11 @@ export default function MovePositionDialog({
         </>
       }
     >
+      {error != null && (
+        <div className="px-3 pt-3">
+          <ErrorNotice error={error} onDismiss={onDismissError} />
+        </div>
+      )}
       <form id={formId} onSubmit={handleSubmit} className="p-3">
         {currentPosition != null && (
           <p className="mono mb-2 text-[12px] tabular-nums text-[color:var(--color-ink-2)]">
