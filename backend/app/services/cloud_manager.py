@@ -1980,18 +1980,33 @@ def ensure_ssh_access(
     return access
 
 
+# `curl -f`: the server answered, with a status of 400 or more.
+CURL_HTTP_ERROR = 22
+
+
 def probe_vast_server(
-    host: str, port: int, *, user: str = "root", remote_port: int = 8888
+    host: str, port: int, *, user: str = "root", remote_port: int = 8888, api_key: str = ""
 ) -> dict[str, Any]:
-    """Non-destructive remote check: is the vLLM server already ready or not."""
+    """Non-destructive remote check: does a server hold the port, and with which model.
+
+    A server that answers with an HTTP error (another API key, weights still loading) is
+    there too, with `model` empty: the setup has to replace it to take its port.
+    """
     remote_port = int(remote_port)
+    # The key travels on stdin (`curl -K -`): an argument would show in the host's `ps`.
+    escaped = api_key.replace("\\", "\\\\").replace('"', '\\"')
+    curl_config = f'header = "Authorization: Bearer {escaped}"\n' if api_key else ""
     cmd = _ssh_base_args(host, port, user) + [
-        f"curl -fsS --max-time 4 http://127.0.0.1:{remote_port}/v1/models"
+        f"curl -K - -fsS --max-time 4 http://127.0.0.1:{remote_port}/v1/models"
     ]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=False)
+        proc = subprocess.run(
+            cmd, input=curl_config, capture_output=True, text=True, timeout=20, check=False
+        )
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return {"ready": False, "model": ""}
+    if proc.returncode == CURL_HTTP_ERROR:
+        return {"ready": True, "model": ""}
     if proc.returncode != 0:
         return {"ready": False, "model": ""}
     try:
@@ -2277,12 +2292,16 @@ def provision_vast_server(
         native_ready = probe_vast_native_gateway(
             host, port, user=user, remote_port=int(recipe["native_remote_port"])
         )
-        legacy_server = probe_vast_server(host, port, user=user, remote_port=remote_port)
+        legacy_server = probe_vast_server(
+            host, port, user=user, remote_port=remote_port, api_key=server_api_key.strip()
+        )
         existing = (
             {"ready": True, "model": recipe["served_model_name"]} if native_ready else legacy_server
         )
     else:
-        existing = probe_vast_server(host, port, user=user, remote_port=remote_port)
+        existing = probe_vast_server(
+            host, port, user=user, remote_port=remote_port, api_key=server_api_key.strip()
+        )
     if existing["ready"] and existing["model"] == recipe["served_model_name"]:
         native_ready = (
             native_ready

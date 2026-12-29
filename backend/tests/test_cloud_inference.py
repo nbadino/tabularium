@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -1959,6 +1960,59 @@ def test_provision_sends_the_recipe_to_the_instance(monkeypatch, tmp_path):
     recipe = jsonlib.loads(base64.b64decode(payload))
     assert recipe["adapter_id"] == "paddleocr-vl"
     assert "--no-enable-prefix-caching" in recipe["argv"]
+
+
+@pytest.mark.parametrize("server_key", ['s3 cret"\\\\', "another-key", ""])
+def test_changing_model_replaces_a_server_protected_by_a_key(monkeypatch, tmp_path, server_key):
+    """The probe sent no key, read the 401 as "no server", and the new model found the port
+    taken after its whole installation (RTX A4000, 2026-12-29)."""
+    import http.server
+    import threading
+
+    from app.services import cloud_manager as cm
+
+    asked = []
+
+    class Server(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.headers.get("Authorization"))
+            ok = not server_key or asked[-1] == f"Bearer {server_key}"
+            self.send_response(200 if ok else 401)
+            self.end_headers()
+            if ok:
+                self.wfile.write(b'{"data": [{"id": "indra-ocr"}]}')
+
+        def log_message(self, *_args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    launched = []
+    run = subprocess.run
+
+    def fake_ssh(cmd, stdin=None, **kwargs):
+        if cmd[-1].startswith("curl "):
+            return run(["sh", "-c", cmd[-1]], **kwargs)
+        launched.append(cmd[-1])
+        return subprocess.CompletedProcess(cmd, 0, "tabularium-provision-started\n", "")
+
+    monkeypatch.setattr(cm.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
+    monkeypatch.setattr(cm.subprocess, "run", fake_ssh)
+    our_key = 's3 cret"\\\\'
+    try:
+        cm.provision_vast_server(
+            "ssh5.vast.ai",
+            34567,
+            monkeyocr_ref="",
+            adapter_id="paddleocr-vl",
+            remote_port=server.server_port,
+            server_api_key=our_key,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert asked == [f"Bearer {our_key}"]
+    assert "--replace-running-server" in launched[-1]
 
 
 def test_recipes_share_only_compatible_framework_environments():
