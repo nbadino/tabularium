@@ -25,6 +25,8 @@ export default function TableWorkspacePage({
   const serverId = Number(blockId)
   const revision = useRef(block?.annotation_revision ?? 0)
   const [error, setError] = useState<unknown>(null)
+  const [closeError, setCloseError] = useState(false)
+  const [retryingClose, setRetryingClose] = useState(false)
   const pageId = block?.page_id ?? (Number(params.get('page')) || null)
   const projectForPage = block?.project_id ?? (Number(params.get('project')) || null)
   const [loadedPage, setLoadedPage] = useState<PageItem | null>(initialPage ?? null)
@@ -84,9 +86,12 @@ export default function TableWorkspacePage({
     : ''
   useDocumentTitle(t('table.workspaceTitle'), pageTitle ? `${pageTitle}${pageNum}` : null)
   const closeAndReturn = async () => {
+    setRetryingClose(true)
     try {
       await flushRef.current?.()
       if (!mountedRef.current) return
+      setError(null)
+      setCloseError(false)
       if (!fromStudio) {
         navigate(studioUrl)
         return
@@ -103,7 +108,12 @@ export default function TableWorkspacePage({
         }
       }, 200)
     } catch (e) {
-      if (mountedRef.current) setError(e)
+      if (mountedRef.current) {
+        setError(e)
+        setCloseError(true)
+      }
+    } finally {
+      if (mountedRef.current) setRetryingClose(false)
     }
   }
 
@@ -139,6 +149,7 @@ export default function TableWorkspacePage({
       notifyStudio({ revision: out.annotation_revision, blockId: serverId, confirmed: next })
     } catch (e) {
       setError(e)
+      setCloseError(false)
       setConfirmed(!next)
     }
   }
@@ -175,7 +186,17 @@ export default function TableWorkspacePage({
           <VerifiedToggle checked={confirmed} onChange={(v) => void setVerified(v)} compact />
         </div>
       </header>
-      {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
+      {error != null && (
+        <ErrorNotice
+          error={error}
+          onRetry={closeError ? () => void closeAndReturn() : undefined}
+          retrying={retryingClose}
+          onDismiss={() => {
+            setError(null)
+            setCloseError(false)
+          }}
+        />
+      )}
       {/* Opened in another window, the view enters like the app's sections. */}
       <div className="enter flex min-h-0 flex-1 flex-col p-2">
         <TableWorkspacePanel

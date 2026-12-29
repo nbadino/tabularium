@@ -10,6 +10,7 @@ import type { SubmitEvent } from 'react'
 import { useState } from 'react'
 import { AuthShell } from '../app/AuthShell'
 import { useAuth } from '../app/auth'
+import { isAdminProtectedPath } from '../app/routes'
 import { Field, PasswordInput } from '../app/ui'
 import { useI18n } from '../i18n'
 import { apiPost } from '../lib/api'
@@ -35,12 +36,7 @@ export default function SetPasswordPage() {
     try {
       await apiPost('/auth/change-password', { current_password: current, new_password: next })
       // Avoid dropping a newly activated user onto an admin-only route left in the tab URL.
-      if (
-        window.location.pathname.startsWith('/settings') ||
-        window.location.pathname.startsWith('/users') ||
-        window.location.pathname.startsWith('/impostazioni') ||
-        window.location.pathname.startsWith('/utenti')
-      ) {
+      if (isAdminProtectedPath(window.location.pathname)) {
         window.history.replaceState(null, '', '/projects')
       }
       // The gate reads the user again: without the flag, they enter the app.

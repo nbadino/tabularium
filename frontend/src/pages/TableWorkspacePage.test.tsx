@@ -25,19 +25,24 @@ vi.mock('../studio/components/UniverSheet', () => ({
   },
 }))
 
-vi.mock('../lib/api', () => ({
-  apiGet: vi.fn(),
-  apiPost: vi.fn(),
-  apiPut: vi.fn(),
-  apiPatch: vi.fn(),
-}))
+vi.mock('../lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/api')>()
+  return {
+    ...actual,
+    apiGet: vi.fn(),
+    apiPost: vi.fn(),
+    apiPut: vi.fn(),
+    apiPatch: vi.fn(),
+  }
+})
 
-import { apiGet, apiPost } from '../lib/api'
+import { apiGet, apiPost, apiPut } from '../lib/api'
 import type { BlockOut, PageItem } from '../lib/types'
 import TableWorkspacePage from './TableWorkspacePage'
 
 const mockGet = vi.mocked(apiGet)
 const mockPost = vi.mocked(apiPost)
+const mockPut = vi.mocked(apiPut)
 
 afterEach(() => {
   cleanup()
@@ -341,5 +346,40 @@ describe('TableWorkspacePage', () => {
     fireEvent.keyDown(sheet, { key: 'Escape' })
     const toolbar = screen.getByRole('toolbar')
     expect(toolbar.contains(document.activeElement)).toBe(true)
+  })
+
+  it('shows ErrorNotice with Retry on close-flush failure and navigates once retry succeeds', async () => {
+    setupApis()
+    mockPut
+      .mockRejectedValueOnce(new Error('Network offline'))
+      .mockResolvedValueOnce({ otsl: '', annotation_revision: 2 })
+
+    render(
+      <MemoryRouter initialEntries={['/tabella/25']}>
+        <Routes>
+          <Route
+            path="/tabella/:blockId"
+            element={<TableWorkspacePage block={BLOCK} page={PAGE} />}
+          />
+          <Route path="/projects/:projectId/studio" element={<div data-testid="studio-dest" />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await screen.findByTestId('univer-sheet')
+    // Mutate the grid so flush triggers a save on close.
+    fireEvent.click(screen.getByText('Struttura'))
+    fireEvent.click(screen.getByRole('button', { name: 'MAIUSCOLE' }))
+
+    // Attempt to leave: save fails, page stays open and shows ErrorNotice with Retry.
+    fireEvent.click(screen.getByRole('button', { name: /Torna allo Studio/ }))
+    const retryButtons = await screen.findAllByRole('button', { name: /Riprova|Retry|Réessayer/i })
+    expect(retryButtons.length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByTestId('studio-dest')).not.toBeInTheDocument()
+
+    // Click the page-level ErrorNotice Retry button (first alert in DOM, above the panel).
+    fireEvent.click(retryButtons[0])
+    await waitFor(() => expect(screen.getByTestId('studio-dest')).toBeInTheDocument())
+    expect(mockPut).toHaveBeenCalledTimes(2)
   })
 })

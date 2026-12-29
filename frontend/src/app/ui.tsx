@@ -157,6 +157,7 @@ export function ErrorNotice({
   onRetry,
   retrying = false,
   retryLabel,
+  actions,
   children,
 }: {
   error: unknown
@@ -164,6 +165,7 @@ export function ErrorNotice({
   onRetry?: () => void
   retrying?: boolean
   retryLabel?: string
+  actions?: ReactNode
   children?: ReactNode
 }) {
   const { t } = useI18n()
@@ -179,7 +181,7 @@ export function ErrorNotice({
           <IconAlert size={12} />
           {e.titolo}
         </span>
-        {(onRetry || onDismiss) && (
+        {(onRetry || onDismiss || actions) && (
           <div className="mod-head-aux">
             {onRetry && (
               <button type="button" onClick={onRetry} disabled={retrying} className="btn btn-sm">
@@ -187,6 +189,7 @@ export function ErrorNotice({
                 {retrying ? t('common.retrying') : (retryLabel ?? t('common.retry'))}
               </button>
             )}
+            {actions}
             {onDismiss && (
               <button
                 type="button"

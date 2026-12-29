@@ -2,17 +2,15 @@ import { useMemo, useState } from 'react'
 import { useI18n } from '../i18n'
 import { apiDownloadFile } from '../lib/api'
 import { saveBlob } from '../lib/saveBlob'
-import { TAG_TYPES } from '../lib/standoff'
-import type { BlockTagType, RecognitionRun } from '../lib/types'
+import type { RecognitionRun } from '../lib/types'
 import { UNASSIGNED, useCollections } from './collections'
 import {
-  appendExportFilterParams,
-  EXPORT_REGION_LABELS,
   ExportContentFilters,
   ExportDocxOptions,
   type ExportPageOption,
   ExportPagePicker,
-  type TagMode,
+  formatExportSize,
+  useExportFilters,
 } from './ExportFilters'
 import { Module, Select } from './ui'
 
@@ -58,12 +56,6 @@ function rememberFormat(format: ExportFormat) {
   }
 }
 
-function formatSize(bytes: number, locale: string): string {
-  const mb = bytes / (1024 * 1024)
-  if (mb >= 1) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(mb)} MB`
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(Math.max(1, bytes / 1024))} KB`
-}
-
 /**
  * Export of one recognition run: pick a format, pick which text and filters, download.
  * One button, named after the file it produces.
@@ -86,19 +78,6 @@ export function RunExport({
   const [format, setFormat] = useState<ExportFormat>(rememberedFormat)
   const [scope, setScope] = useState<Scope>('reviewed')
   const [collection, setCollection] = useState('all')
-  const [pageSelectionMode, setPageSelectionMode] = useState<'all' | 'custom'>('all')
-  const [selectedPageIds, setSelectedPageIds] = useState<Set<number>>(() => new Set())
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const [selectedLabels, setSelectedLabels] = useState<Set<string>>(
-    () => new Set(EXPORT_REGION_LABELS),
-  )
-  const [tagMode, setTagMode] = useState<TagMode>('all')
-  const [selectedTagTypes, setSelectedTagTypes] = useState<Set<BlockTagType>>(
-    () => new Set(TAG_TYPES),
-  )
-  const [pageBreaks, setPageBreaks] = useState(true)
-  const [lineBreaks, setLineBreaks] = useState(false)
-  const [includePageHeaders, setIncludePageHeaders] = useState(true)
   // null when idle; the bytes received so far while downloading.
   const [received, setReceived] = useState<number | null>(null)
   const ext = EXPORT_FORMATS.find((item) => item.key === format)?.ext ?? format
@@ -127,14 +106,11 @@ export function RunExport({
     }))
   }, [runItems, collection])
 
-  const matchingSelectedIds = useMemo(
-    () => matchingPages.filter((p) => selectedPageIds.has(p.id)).map((p) => p.id),
-    [matchingPages, selectedPageIds],
-  )
+  const filters = useExportFilters(matchingPages)
   const activeCount =
     matchingPages.length > 0
-      ? pageSelectionMode === 'custom'
-        ? matchingSelectedIds.length
+      ? filters.pageSelectionMode === 'custom'
+        ? filters.matchingSelectedIds.length
         : matchingPages.length
       : run.total_pages
 
@@ -143,60 +119,12 @@ export function RunExport({
     rememberFormat(next)
   }
 
-  const handlePageModeChange = (next: 'all' | 'custom') => {
-    setPageSelectionMode(next)
-    if (next === 'custom' && matchingSelectedIds.length === 0) {
-      setSelectedPageIds(new Set(matchingPages.map((p) => p.id)))
-    }
-    if (next === 'all') setPickerOpen(false)
-  }
-
-  const togglePage = (id: number) => {
-    setSelectedPageIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  const toggleLabel = (label: string) => {
-    setSelectedLabels((prev) => {
-      const next = new Set(prev)
-      if (next.has(label)) {
-        if (next.size > 1) next.delete(label)
-      } else {
-        next.add(label)
-      }
-      return next
-    })
-  }
-
-  const toggleTagType = (tagType: BlockTagType) => {
-    setSelectedTagTypes((prev) => {
-      const next = new Set(prev)
-      if (next.has(tagType)) next.delete(tagType)
-      else next.add(tagType)
-      return next
-    })
-  }
-
   const download = async () => {
     setReceived(0)
     try {
       const query = new URLSearchParams({ scope, format })
       if (collection !== 'all') query.set('collection', collection)
-      appendExportFilterParams(query, {
-        pageSelectionMode,
-        selectedPageIds: matchingSelectedIds,
-        excludedLabels: EXPORT_REGION_LABELS.filter((l) => !selectedLabels.has(l)),
-        tagMode,
-        selectedTagTypes: TAG_TYPES.filter((tt) => selectedTagTypes.has(tt)),
-        isDocx: format === 'docx',
-        pageBreaks,
-        lineBreaks,
-        includePageHeaders,
-      })
+      filters.appendFilterParams(query, format === 'docx')
       const { blob, filename } = await apiDownloadFile(
         `/projects/${run.project_id}/recognition-runs/${run.id}/export?${query}`,
         setReceived,
@@ -210,8 +138,6 @@ export function RunExport({
   }
 
   const busy = received !== null
-  const activeTagCount =
-    tagMode === 'none' ? 0 : tagMode === 'all' ? TAG_TYPES.length : selectedTagTypes.size
 
   const renderFormatItem = (item: (typeof EXPORT_FORMATS)[number]) => (
     <label key={item.key} className="flex items-start gap-2 text-sm">
@@ -298,37 +224,37 @@ export function RunExport({
           {matchingPages.length > 0 && (
             <ExportPagePicker
               pages={matchingPages}
-              mode={pageSelectionMode}
-              selectedIds={selectedPageIds}
-              pickerOpen={pickerOpen}
+              mode={filters.pageSelectionMode}
+              selectedIds={filters.selectedPageIds}
+              pickerOpen={filters.pickerOpen}
               disabled={busy}
-              onModeChange={handlePageModeChange}
-              onTogglePicker={() => setPickerOpen((open) => !open)}
-              onTogglePage={togglePage}
-              onSelectAll={() => setSelectedPageIds(new Set(matchingPages.map((p) => p.id)))}
-              onClear={() => setSelectedPageIds(new Set())}
+              onModeChange={filters.handlePageModeChange}
+              onTogglePicker={filters.togglePicker}
+              onTogglePage={filters.togglePage}
+              onSelectAll={filters.selectAllPages}
+              onClear={filters.clearPages}
             />
           )}
 
           <ExportContentFilters
-            selectedLabels={selectedLabels}
-            tagMode={tagMode}
-            selectedTagTypes={selectedTagTypes}
+            selectedLabels={filters.selectedLabels}
+            tagMode={filters.tagMode}
+            selectedTagTypes={filters.selectedTagTypes}
             disabled={busy}
-            onToggleLabel={toggleLabel}
-            onTagModeChange={setTagMode}
-            onToggleTagType={toggleTagType}
+            onToggleLabel={filters.toggleLabel}
+            onTagModeChange={filters.setTagMode}
+            onToggleTagType={filters.toggleTagType}
           />
 
           {format === 'docx' && (
             <ExportDocxOptions
-              pageBreaks={pageBreaks}
-              lineBreaks={lineBreaks}
-              includePageHeaders={includePageHeaders}
+              pageBreaks={filters.pageBreaks}
+              lineBreaks={filters.lineBreaks}
+              includePageHeaders={filters.includePageHeaders}
               disabled={busy}
-              onPageBreaksChange={setPageBreaks}
-              onLineBreaksChange={setLineBreaks}
-              onIncludePageHeadersChange={setIncludePageHeaders}
+              onPageBreaksChange={filters.setPageBreaks}
+              onLineBreaksChange={filters.setLineBreaks}
+              onIncludePageHeadersChange={filters.setIncludePageHeaders}
             />
           )}
 
@@ -339,14 +265,18 @@ export function RunExport({
               disabled={
                 busyRun ||
                 busy ||
-                (matchingPages.length > 0 && pageSelectionMode === 'custom' && activeCount === 0)
+                (matchingPages.length > 0 &&
+                  filters.pageSelectionMode === 'custom' &&
+                  activeCount === 0)
               }
               aria-busy={busy}
               onClick={() => void download()}
             >
               {busy
                 ? received
-                  ? t('recognition.export.preparingSize', { size: formatSize(received, locale) })
+                  ? t('recognition.export.preparingSize', {
+                      size: formatExportSize(received, locale),
+                    })
                   : t('recognition.export.preparing')
                 : t('recognition.export.download', { ext })}
             </button>
@@ -358,10 +288,10 @@ export function RunExport({
                 ? t('recognition.export.waitRun')
                 : activeCount > 0
                   ? format === 'tei_xml'
-                    ? activeTagCount > 0
+                    ? filters.activeTagCount > 0
                       ? t('project.export.summaryTeiTags', {
                           n: activeCount,
-                          tags: activeTagCount,
+                          tags: filters.activeTagCount,
                         })
                       : t('project.export.summaryTei', { n: activeCount })
                     : format === 'docx'
