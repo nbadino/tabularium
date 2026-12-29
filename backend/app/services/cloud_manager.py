@@ -1555,7 +1555,7 @@ def _normalize_vast_instance(inst: dict[str, Any]) -> dict[str, Any]:
     ssh_host, ssh_port = _vast_ssh_endpoint(inst)
     direct_host, direct_port = endpoints["direct"]
     proxy_host, proxy_port = endpoints["proxy"]
-    return {
+    item = {
         "id": inst.get("id"),
         "status": inst.get("actual_status") or inst.get("status_msg") or "unknown",
         "actual_status": str(inst.get("actual_status") or "").lower() or None,
@@ -1584,6 +1584,9 @@ def _normalize_vast_instance(inst: dict[str, Any]) -> dict[str, Any]:
         "label": inst.get("label") or f"{inst.get('num_gpus', 1)}x {inst.get('gpu_name', 'GPU')}",
         "ports": inst.get("ports", {}),
     }
+    # Only what Vast reports as an error: the time limits need the history of the status.
+    item["start_failed"] = vast_provisioning_failure(item) is not None
+    return item
 
 
 def observe_vast_instance(

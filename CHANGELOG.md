@@ -31,6 +31,8 @@ Notable changes to Tabularium. The format follows
 - Reading a whole document with Unlimited-OCR-2: a page the model returned empty is read again on
   its own instead of being saved as finished without blocks, and the upload of the pages may stall
   for two minutes instead of 10 seconds.
+- Cloud GPU: a Vast.ai host that cannot start its container is reported with Vast's error and what to
+  do, instead of staying "starting" while it is billed.
 
 ## [0.10.0] - 2026-12-23
 

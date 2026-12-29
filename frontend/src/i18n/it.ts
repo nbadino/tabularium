@@ -4077,6 +4077,8 @@ export const it = {
         gpuStarting: 'In accensione',
         gpuStartingBody:
           'Istanza {id} in accensione: di solito 1–5 minuti. Puoi lasciare la pagina, il noleggio prosegue.',
+        gpuFailedBody:
+          'Questo host non riesce ad avviare la GPU, ma l’istanza continua a costare: eliminala e noleggia un’altra offerta. Errore di Vast.ai: {detail}',
         gpuTodo: 'Da scegliere',
         useInstance: 'Usa l’istanza {id}',
         noInstances: 'Nessuna istanza nell’account: cerca un’offerta e noleggiala.',
@@ -4183,6 +4185,7 @@ export const it = {
       statusFrozen: 'congelata',
       statusRebooting: 'in riavvio',
       statusNoContact: 'nessun contatto',
+      statusFailed: 'Host guasto',
       connect: 'Connetti tunnel',
       pause: 'Pausa',
       pauseTitle: 'Metti in pausa per interrompere il costo orario',

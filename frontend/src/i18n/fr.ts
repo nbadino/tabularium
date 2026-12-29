@@ -4112,6 +4112,8 @@ export const fr: Dict = {
         gpuStarting: 'En démarrage',
         gpuStartingBody:
           'Instance {id} en démarrage : en général 1 à 5 minutes. Vous pouvez quitter la page, la location continue.',
+        gpuFailedBody:
+          'Cet hôte n’arrive pas à démarrer le GPU, mais l’instance reste facturée : supprimez-la et louez une autre offre. Erreur de Vast.ai : {detail}',
         gpuTodo: 'À choisir',
         useInstance: 'Utiliser l’instance {id}',
         noInstances: 'Aucune instance sur le compte : cherchez une offre et louez-la.',
@@ -4217,6 +4219,7 @@ export const fr: Dict = {
       statusFrozen: 'gelée',
       statusRebooting: 'redémarrage',
       statusNoContact: 'aucun contact',
+      statusFailed: 'Hôte défaillant',
       connect: 'Connecter le tunnel',
       pause: 'Pause',
       pauseTitle: 'Mettez en pause pour interrompre le coût horaire',
