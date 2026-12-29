@@ -1825,9 +1825,13 @@ export const it = {
       contentFilters: 'Filtri contenuto',
       regionTypes: 'Tipi di regione',
       inlineTags: 'Tag inline',
+      inlineTagsUnsupported:
+        'I tag inline sono supportati solo negli export PAGE-XML, TEI-XML e Word (.docx).',
       tagModeAll: 'Tutti',
       tagModeSelected: 'Selezionati',
       tagModeNone: 'Nessuno',
+      noMatchingPages: 'Nessuna pagina corrisponde ai filtri attuali.',
+      cancelDownload: 'Annulla download',
       docxLayout: 'Impaginazione Word',
       docxPageBreaks: 'Interruzione di pagina tra scansioni',
       docxLineBreaks: 'Mantieni le interruzioni di riga',
