@@ -176,11 +176,9 @@ function PageCell({
             />
           </label>
         )}
-        <span
-          className="mono pointer-events-none absolute right-1.5 top-1.5 z-10 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]/95 px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums text-[color:var(--color-ink-2)]"
-          aria-label={t('reorder.positionLabel', { position })}
-        >
-          #{position}
+        <span className="mono pointer-events-none absolute right-1.5 top-1.5 z-10 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]/95 px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums text-[color:var(--color-ink-2)]">
+          <span className="sr-only">{t('reorder.positionLabel', { position })}</span>
+          <span aria-hidden="true">#{position}</span>
         </span>
         <Link
           to={projectPath(page.project_id, 'studio', { page: page.id })}
