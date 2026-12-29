@@ -20,6 +20,7 @@ const STATUS_LABEL: Record<string, string> = {
 export function InstanceStatus({ instance }: { instance: RentedInstance }) {
   const { t } = useI18n()
   const { is_running: running, status } = instance
+  if (instance.start_failed) return <Badge tone="warn">{t('cloud.control.statusFailed')}</Badge>
   const key = STATUS_LABEL[String(status || '').toLowerCase()]
   return (
     <Badge tone={running ? 'ok' : /fail|error/i.test(status) ? 'warn' : 'neutral'}>

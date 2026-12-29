@@ -1,6 +1,6 @@
 import { useI18n } from '../../../i18n'
 import { ChecklistItem } from '../../models/Checklist'
-import { Progress } from '../../ui'
+import { Progress, WarnNotice } from '../../ui'
 import { InstanceStatus } from '../InstanceStatus'
 import { OfferSearch } from './OfferSearch'
 import type { VastInstancesState } from './useVastInstances'
@@ -28,11 +28,16 @@ export function GpuStep({ gpus, offers, server, accountDone, done: gpuDone, busy
         gpuDone && gpus.selected
           ? gpus.selected.label
           : gpus.waitingId !== null ||
-              gpus.items.some((inst) => !inst.is_running && /load|creat|unknown/i.test(inst.status))
+              gpus.items.some(
+                (inst) =>
+                  !inst.is_running && !inst.start_failed && /load|creat|unknown/i.test(inst.status),
+              )
             ? t('cloud.control.vastGuide.gpuStarting')
-            : !gpus.loaded && accountDone
-              ? t('cloud.control.loading')
-              : t('cloud.control.vastGuide.gpuTodo')
+            : gpus.selected?.start_failed
+              ? t('cloud.control.statusFailed')
+              : !gpus.loaded && accountDone
+                ? t('cloud.control.loading')
+                : t('cloud.control.vastGuide.gpuTodo')
       }
     >
       {accountDone && (
@@ -122,6 +127,15 @@ export function GpuStep({ gpus, offers, server, accountDone, done: gpuDone, busy
                         {t('cloud.control.deleteResource')}
                       </button>
                     </div>
+                    {inst.start_failed && (
+                      <div className="w-full">
+                        <WarnNotice title={t('cloud.control.statusFailed')} live="assertive">
+                          {t('cloud.control.vastGuide.gpuFailedBody', {
+                            detail: inst.status_message?.trim() ?? '',
+                          })}
+                        </WarnNotice>
+                      </div>
+                    )}
                   </div>
                 )
               })}

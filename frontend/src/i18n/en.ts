@@ -3984,6 +3984,8 @@ export const en: Dict = {
         gpuStarting: 'Starting',
         gpuStartingBody:
           'Instance {id} is starting: usually 1–5 minutes. You can leave the page, the rental goes on.',
+        gpuFailedBody:
+          'This host cannot start the GPU, but the instance is still billed: delete it and rent another offer. Vast.ai error: {detail}',
         gpuTodo: 'To choose',
         useInstance: 'Use instance {id}',
         noInstances: 'No instance on the account: search an offer and rent it.',
@@ -4088,6 +4090,7 @@ export const en: Dict = {
       statusFrozen: 'frozen',
       statusRebooting: 'rebooting',
       statusNoContact: 'no contact',
+      statusFailed: 'Broken host',
       connect: 'Connect tunnel',
       pause: 'Pause',
       pauseTitle: 'Pause to stop the hourly cost',

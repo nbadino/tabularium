@@ -16,6 +16,9 @@ export interface RentedInstance {
   ssh_proxy_port?: number | null
   ssh_via?: 'direct' | 'proxy' | 'unknown'
   is_running: boolean
+  /** Vast.ai reports a container error: the instance will never start, and it is billed. */
+  start_failed?: boolean
+  status_message?: string
   label: string
   cost_estimate?: { estimated_usd: number; hours: number; hourly_rate: number }
 }

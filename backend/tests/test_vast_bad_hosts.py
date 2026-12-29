@@ -107,6 +107,15 @@ def test_a_daemon_error_fails_the_host_at_once():
     assert "Error response from daemon" in i18n.localize_detail(reason, "en")
 
 
+def test_the_cloud_screen_is_told_that_the_host_will_never_start(monkeypatch):
+    row = {"id": 7, "actual_status": "created", "status_msg": DAEMON_ERROR}
+    monkeypatch.setattr(cloud_manager, "vast_instance_record", lambda *_a: row)
+    monkeypatch.setattr(cloud_manager, "track_cloud_resource", lambda *_a, **_k: None)
+    assert cloud_manager.get_vast_instance("key", 7)["start_failed"] is True
+    row.update(actual_status="loading", status_msg="a30da298bda6: Pull complete")
+    assert cloud_manager.get_vast_instance("key", 7)["start_failed"] is False
+
+
 @pytest.mark.parametrize("status", ["created", "offline"])
 def test_created_or_offline_fails_only_after_the_grace_period(status):
     inst = {"is_running": False, "actual_status": status, "status_message": ""}

@@ -5,7 +5,7 @@
  * model's state to another.
  */
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
@@ -36,6 +36,21 @@ const fake = {
   tunnel: { running: false } as Record<string, unknown>,
   probeOk: false,
   noRecipes: false,
+  /** The rented host cannot start its container. */
+  brokenHost: false,
+}
+const BROKEN = {
+  id: 7,
+  status: 'created',
+  is_running: false,
+  start_failed: true,
+  status_message: 'Error response from daemon: unresolvable CDI devices',
+  label: '1x RTX A4000',
+  gpu_name: 'RTX A4000',
+  num_gpus: 1,
+  dph_total: 0.094,
+  ssh_host: null,
+  ssh_port: null,
 }
 
 vi.mock('../../../lib/api', () => ({
@@ -77,7 +92,10 @@ vi.mock('../../../lib/api', () => ({
   apiPost: vi.fn(async (path: string, body: Record<string, unknown>) => {
     if (path === '/system/cloud/vast/account')
       return { id: 1, email: 'a@b.c', balance: 5, balance_ok: true }
+    if (path === '/system/cloud/vast/instance') return { ...BROKEN, ssh_ready: false }
+    if (path === '/system/cloud/vast/rent') return { contract_id: 7 }
     if (path === '/system/cloud/vast/instances') {
+      if (fake.brokenHost) return { items: [BROKEN] }
       return {
         items: [
           {
@@ -108,7 +126,8 @@ vi.mock('../../../lib/api', () => ({
       return fake.tunnel
     }
     if (path === '/system/inference/test') return { ok: fake.probeOk }
-    if (path === '/system/cloud/vast/offers') return { items: [] }
+    if (path === '/system/cloud/vast/offers')
+      return { items: fake.brokenHost ? [{ id: 1, num_gpus: 1, gpu_name: 'RTX A4000' }] : [] }
     return {}
   }),
   apiPut: vi.fn(async () => ({})),
@@ -185,6 +204,29 @@ describe('Vast.ai guided path', () => {
     expect(
       await screen.findByText(/Nessuna offerta datacenter entro questi filtri/),
     ).toBeInTheDocument()
+  })
+
+  it('after renting a host that cannot start, says so instead of "starting"', async () => {
+    fake.brokenHost = true
+    try {
+      renderVast()
+      const search = await screen.findByRole('button', { name: 'Cerca offerte' })
+      await waitFor(() => expect(search).toBeEnabled())
+      fireEvent.click(search)
+      fireEvent.click(await screen.findByRole('button', { name: 'Noleggia' }))
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.click(within(dialog).getByRole('button', { name: /noleggia/i }))
+      await waitFor(() =>
+        expect(
+          vi.mocked(apiPost).mock.calls.some(([path]) => path === '/system/cloud/vast/instance'),
+        ).toBe(true),
+      )
+      expect(await screen.findByRole('alert')).toHaveTextContent(/unresolvable CDI devices/)
+      await waitFor(() => expect(screen.queryByText(/in accensione/i)).not.toBeInTheDocument())
+      expect(screen.getByRole('button', { name: 'Distruggi' })).toBeEnabled()
+    } finally {
+      fake.brokenHost = false
+    }
   })
 
   it('on a GPU never touched the server stage says "to prepare"', async () => {

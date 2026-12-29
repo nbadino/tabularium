@@ -129,7 +129,11 @@ export function useVastInstances({ account, tunnel, notify, reportError, setBusy
         ? prev.map((item) => (String(item.id) === String(inst.id) ? { ...item, ...inst } : item))
         : [...prev, inst],
     )
-    if (inst.ssh_ready) {
+    if (inst.start_failed) {
+      // The row of the instance says why and what to do: no longer "starting".
+      setWaitingId(null)
+      notify(null)
+    } else if (inst.ssh_ready) {
       setWaitingId(null)
       notify(
         t('cloud.control.instanceReady', {
