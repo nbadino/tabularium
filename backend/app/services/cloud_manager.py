@@ -1757,6 +1757,9 @@ MONKEYOCR_REPO = "Yuliang-Liu/MonkeyOCRv2"
 SETUP_SCRIPT = "scripts/cloud/setup_cloud_vllm.sh"
 REMOTE_SETUP_PATH = "/root/tabularium_setup_cloud_vllm.sh"
 REMOTE_LOG_PATH = "/var/log/tabularium_setup.log"
+IDLE_STOP_SCRIPT = "scripts/cloud/idle_stop.py"
+REMOTE_IDLE_STOP_PATH = "/root/tabularium_idle_stop.py"
+IDLE_STOP_MAX_MINUTES = 24 * 60
 # Line that `setup_cloud_vllm.sh` writes at the top: ">> Official recipe: <adapter> · vLLM …".
 _RECIPE_MARKER = ">> Official recipe:"
 
@@ -2427,6 +2430,31 @@ def provision_vast_server(
     }
 
 
+def set_vast_idle_stop(host: str, port: int, minutes: int, *, user: str = "root") -> dict[str, Any]:
+    """Make the instance pause itself after `minutes` without use; 0 turns it off.
+
+    `idle_stop_minutes` is what holds afterwards: None also when the instance does not carry
+    the id and the key it needs to stop itself.
+    """
+    minutes = int(minutes)
+    if not 0 <= minutes <= IDLE_STOP_MAX_MINUTES:
+        raise ValueError("Invalid number of minutes for the automatic pause.")
+    ensure_ssh_access(host, port, user=user)
+    script = config.REPO_DIR / IDLE_STOP_SCRIPT
+    remote = f"cat > {REMOTE_IDLE_STOP_PATH} && python3 {REMOTE_IDLE_STOP_PATH} --minutes {minutes}"
+    proc = subprocess.run(
+        _ssh_base_args(host, port, user) + [remote],
+        input=script.read_text(encoding="utf-8"),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"Automatic pause not set: {(proc.stderr or proc.stdout).strip()[:300]}")
+    return {"idle_stop_minutes": minutes if "idle-stop-on" in proc.stdout else None}
+
+
 def publish_vast_checkpoint(
     host: str,
     port: int,
@@ -2644,6 +2672,7 @@ def provision_log(host: str, port: int, *, user: str = "root", lines: int = 80) 
         # setup script with `sglang.launch_server`.
         f"if pgrep -f '[t]abularium_setup_cloud_vllm.sh|[s]erve[.]py|[v]llm.entrypoints|[s]glang[.]launch_server' > /dev/null 2>&1; "
         f"then echo {_ALIVE_MARKER}; else echo {_DEAD_MARKER}; fi; "
+        "pgrep -af '[t]abularium_idle_stop.py --minutes'; "
         f"if [ -f {REMOTE_LOG_PATH} ]; then "
         f"echo {_PHASE_SECTION}; grep -E {shlex.quote(markers)} {REMOTE_LOG_PATH} | tail -n 40; "
         f"echo {_TAIL_SECTION}; tail -n {lines} {REMOTE_LOG_PATH}; "
@@ -2659,8 +2688,13 @@ def provision_log(host: str, port: int, *, user: str = "root", lines: int = 80) 
         raise RuntimeError(f"Remote log not readable: {(proc.stderr or '').strip()[:300]}")
     output = proc.stdout.splitlines()
     alive = any(line.strip() == _ALIVE_MARKER for line in output)
+    idle_stop = re.search(
+        r"^\d+ .*tabularium_idle_stop\.py --minutes (\d+)$", proc.stdout, re.MULTILINE
+    )
+    idle_stop_minutes = int(idle_stop[1]) if idle_stop else None
     if any("tabularium-log-missing" in line for line in output):
         return {
+            "idle_stop_minutes": idle_stop_minutes,
             "lines": [],
             "ready": False,
             "phase": "absent",
@@ -2753,6 +2787,7 @@ def provision_log(host: str, port: int, *, user: str = "root", lines: int = 80) 
         "present": True,
         "alive": alive,
         "adapter_id": adapter_id,
+        "idle_stop_minutes": idle_stop_minutes,
     }
 
 

@@ -16,6 +16,7 @@ import { CloudSetup } from '../CloudSetup'
 import { readVastJob, writeVastJob } from './job'
 
 type LogReply = {
+  idle_stop_minutes?: number | null
   present: boolean
   ready: boolean
   failed: boolean
@@ -38,6 +39,8 @@ const fake = {
   noRecipes: false,
   /** The rented host cannot start its container. */
   brokenHost: false,
+  /** The instance carries the key it needs to pause itself. */
+  canPause: true,
 }
 const BROKEN = {
   id: 7,
@@ -113,6 +116,8 @@ vi.mock('../../../lib/api', () => ({
         ],
       }
     }
+    if (path === '/system/cloud/vast/idle-stop')
+      return { idle_stop_minutes: fake.canPause && body.minutes ? body.minutes : null }
     if (path === '/system/cloud/vast/hostkey')
       return { host: body.host, port: body.port, key_types: ['ed25519'] }
     if (path === '/system/cloud/vast/provision/log') {
@@ -204,6 +209,50 @@ describe('Vast.ai guided path', () => {
     expect(
       await screen.findByText(/Nessuna offerta datacenter entro questi filtri/),
     ).toBeInTheDocument()
+  })
+
+  const idleCalls = () =>
+    vi
+      .mocked(apiPost)
+      .mock.calls.filter(([path]) => path === '/system/cloud/vast/idle-stop')
+      .map(([, body]) => (body as { minutes: number }).minutes)
+
+  it('sets the automatic pause before preparing the GPU, and says when it cannot', async () => {
+    fake.canPause = false
+    try {
+      renderVast()
+      const choice = await screen.findByRole('combobox', { name: /Pausa automatica/ })
+      await waitFor(() => expect(choice).toBeEnabled())
+      expect(choice).toHaveValue('30')
+      fireEvent.change(choice, { target: { value: '60' } })
+      expect(idleCalls()).toEqual([])
+      // From here on the instance reports a preparation in progress.
+      fake.log = { ...fake.log, present: true, phase: 'python', idle_stop_minutes: null }
+      fireEvent.click(screen.getByRole('button', { name: /^Prepara/ }))
+      await waitFor(() => expect(idleCalls()).toEqual([60]))
+      expect(await screen.findByText(/^Non attiva: la GPU costa/)).toBeInTheDocument()
+    } finally {
+      fake.canPause = true
+    }
+  })
+
+  it('on a GPU already prepared, shows the pause in force and changes it at once', async () => {
+    fake.log = {
+      present: true,
+      ready: true,
+      failed: false,
+      phase: 'ready',
+      error: '',
+      lines: [],
+      idle_stop_minutes: 60,
+    }
+    renderVast()
+    expect(await screen.findByText(/^Attiva: dopo 60 minuti/)).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('combobox', { name: /Pausa automatica/ }), {
+      target: { value: '0' },
+    })
+    expect(await screen.findByText(/^Non attiva: la GPU costa/)).toBeInTheDocument()
+    expect(idleCalls()).toEqual([0])
   })
 
   it('after renting a host that cannot start, says so instead of "starting"', async () => {

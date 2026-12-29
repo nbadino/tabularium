@@ -1686,7 +1686,8 @@ export const fr: Dict = {
         'aucun GPU nécessaire : un environnement ONNX Runtime ({size} de modèles) s’installe au premier démarrage ; il utilise le GPU NVIDIA s’il y en a un.',
       modalBody: 'Vous ne payez que les secondes où le modèle travaille ; il s’éteint tout seul.',
       modalNeeds: 'un compte Modal.',
-      vastBody: 'Louez un GPU à l’heure : Tabularium le prépare et l’éteint quand vous avez fini.',
+      vastBody:
+        'Louez un GPU à l’heure : Tabularium le prépare et le met en pause quand il reste inactif.',
       vastNeeds: 'un compte Vast.ai approvisionné.',
       runpodBody: 'Louez un GPU sur RunPod : Tabularium l’utilise via internet.',
       runpodNeeds: 'un compte RunPod.',
@@ -4170,6 +4171,14 @@ export const fr: Dict = {
         'Aucune offre datacenter ne correspond à ces filtres : augmentez le budget ou désactivez « Hôtes datacenter uniquement ». Les hôtes community ne sont pas affichés à la place.',
       verified: 'vérifiée',
       offerSpecs: '{vram} Go VRAM · {disk} Go disque · {net} Mbps',
+      idleStopLabel: 'Pause automatique',
+      idleStopHint:
+        'Le GPU se met en pause tout seul quand il ne travaille pas et ne reçoit pas de pages, même ordinateur éteint. Les données restent et seul le disque est encore facturé. Pour repartir, le GPU doit être encore libre ; le serveur est ensuite préparé à nouveau.',
+      idleStopAfter: 'après {minutes} minutes sans travail',
+      idleStopNever: 'jamais',
+      idleStopOn: 'Active : après {minutes} minutes sans travail, le GPU est mis en pause.',
+      idleStopOff:
+        'Inactive : le GPU est facturé tant que vous ne le mettez pas en pause ou ne le détruisez pas.',
       compatibilityFilter:
         'Filtre automatique pour {model} : au moins {vram} Go VRAM, {ram} Go RAM, {disk} Go disque, compute capability {compute} et pilote CUDA {cuda}. Les GPU incompatibles sont masqués ; le choix final dépend du prix.',
       monkeyRefLabel: 'Runner MonkeyOCRv2',

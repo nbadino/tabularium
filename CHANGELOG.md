@@ -6,6 +6,10 @@ Notable changes to Tabularium. The format follows
 
 ## [Unreleased]
 
+### Added
+- A rented Vast.ai GPU pauses itself after 30 minutes without work (or 15, 60, 120, never), also when
+  the computer running Tabularium is off. It is never destroyed: the disk is kept, and still billed.
+
 ### Changed
 - The documentation lives at <https://tabularium-ocr.org/>; the old GitHub Pages address redirects there.
 - The documentation site has a new home page and look, matching the app's About page.

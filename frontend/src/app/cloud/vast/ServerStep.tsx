@@ -1,6 +1,6 @@
 import { useI18n } from '../../../i18n'
 import { ChecklistItem } from '../../models/Checklist'
-import { Progress } from '../../ui'
+import { Field, Progress } from '../../ui'
 import type { VastModel } from './types'
 import type { VastInstancesState } from './useVastInstances'
 import type { VastServerState } from './useVastServer'
@@ -17,6 +17,9 @@ const PHASE_LABEL: Record<string, string> = {
   ready: 'phaseReady',
   failed: 'phaseFailed',
 }
+
+/** Minutes offered for the automatic pause; 0 is never. */
+const IDLE_CHOICES = [15, 30, 60, 120, 0]
 
 interface ServerStepProps {
   gpus: VastInstancesState
@@ -116,6 +119,34 @@ export function ServerStep({
               </button>
             </div>
           )}
+          <div className="max-w-xl">
+            <Field label={t('cloud.control.idleStopLabel')} hint={t('cloud.control.idleStopHint')}>
+              <select
+                className="fld"
+                value={server.idleMinutes}
+                disabled={busy || server.probing || preparing}
+                onChange={(e) => void server.chooseIdleMinutes(Number(e.target.value))}
+              >
+                {IDLE_CHOICES.map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes
+                      ? t('cloud.control.idleStopAfter', { minutes })
+                      : t('cloud.control.idleStopNever')}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {serverDone && server.idleStop === 'on' && (
+              <p className="mt-1 text-2xs">
+                {t('cloud.control.idleStopOn', { minutes: server.idleMinutes })}
+              </p>
+            )}
+            {server.idleStop === 'off' && (serverDone || preparing) && (
+              <p className="mt-1 text-2xs text-[color:var(--color-warn)]">
+                {t('cloud.control.idleStopOff')}
+              </p>
+            )}
+          </div>
           {server.log.length > 0 && (
             <details open={preparing || (server.phase === 'failed' && !server.otherModel)}>
               <summary className="cursor-pointer text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">

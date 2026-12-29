@@ -94,6 +94,16 @@ The four stages (account → GPU → server → connection) are derived from the
 real state, not from your clicks: after a page refresh, a preparation in
 progress resumes where it was.
 
+### Automatic pause
+
+Step 3 also chooses after how long an unused GPU pauses itself: 30 minutes by
+default, or 15, 60, 120, never. `scripts/cloud/idle_stop.py` runs on the instance,
+so it works with your computer off. In use means that the GPU is computing or that
+data is arriving. The instance is stopped, not destroyed: its disk is kept and
+still billed, and resuming it needs the GPU to be still free. After a resume,
+prepare the server again: that also restarts the automatic pause. An instance that
+has been rented but not prepared does not pause itself.
+
 ### What the script does on the instance
 
 `scripts/cloud/setup_cloud_vllm.sh`, in order, logging to
