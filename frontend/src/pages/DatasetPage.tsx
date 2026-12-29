@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import type { ScopeChoice } from '../app/CollectionScopePicker'
@@ -8,6 +8,7 @@ import { useConfirm } from '../app/confirm'
 import { DataTable, Th } from '../app/DataTable'
 import { IconDataset, IconPlus } from '../app/icons'
 import { useInference } from '../app/inference'
+import ManualValidationPicker from '../app/ManualValidationPicker'
 import { useModelNames } from '../app/models/names'
 import { PipelineStrip } from '../app/PipelineView'
 import { buildPipeline, usePipelineState } from '../app/pipeline'
@@ -46,11 +47,14 @@ export default function DatasetPage() {
   const [ratio, setRatio] = useState(0.9)
   const [seed, setSeed] = useState(42)
   const [splitStrategy, setSplitStrategy] = useState('page')
+  const [splitMode, setSplitMode] = useState<'auto' | 'manual'>('auto')
+  const [manualValIds, setManualValIds] = useState<number[]>([])
   const [approvedOnly, setApprovedOnly] = useState(true)
   const [pilotOnly, setPilotOnly] = useState(false)
   const [excludeUnclearGap, setExcludeUnclearGap] = useState(false)
   const [adapterId, setAdapterId] = useState(DEFAULT_MODEL_ID)
   const [scope, setScope] = useState<ScopeChoice>(WHOLE_PROJECT)
+  const [projectPages, setProjectPages] = useState<PageItem[]>([])
   const adapterTouched = useRef(false)
   const [adapters, setAdapters] = useState<
     Array<{
@@ -113,9 +117,16 @@ export default function DatasetPage() {
     setProjectId(pid)
     writeActiveProject(pid === '' ? null : pid)
     setStatus({ built: false, report: null })
+    setSplitMode('auto')
+    setManualValIds([])
     if (pid === '') return
     try {
-      setStatus(await apiGet<DatasetStatus>(`/projects/${pid}/datasets`))
+      const nextStatus = await apiGet<DatasetStatus>(`/projects/${pid}/datasets`)
+      setStatus(nextStatus)
+      if (nextStatus.report?.split?.mode === 'manual') {
+        setSplitMode('manual')
+        setManualValIds(nextStatus.report.pages.val_ids ?? [])
+      }
     } catch (e) {
       setError(e)
     }
@@ -142,6 +153,8 @@ export default function DatasetPage() {
         split_ratio: ratio,
         seed,
         split_strategy: splitStrategy,
+        split_mode: splitMode,
+        validation_page_ids: splitMode === 'manual' ? activeManualValIds : undefined,
         approved_only: approvedOnly,
         pilot_only: pilotOnly,
         exclude_unclear_gap: excludeUnclearGap,
@@ -186,6 +199,8 @@ export default function DatasetPage() {
           split_ratio: ratio,
           seed,
           approved_only: approvedOnly,
+          split_mode: splitMode,
+          validation_page_ids: splitMode === 'manual' ? activeManualValIds : undefined,
         }),
       )
     } catch (e) {
@@ -205,21 +220,66 @@ export default function DatasetPage() {
   })
   useEffect(() => {
     setDraftOnlyPages(null)
+    setProjectPages([])
     if (projectId === '') return
     let alive = true
     apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)
-      .then(
-        (r) =>
-          alive &&
-          setDraftOnlyPages(
-            r.items.filter((p) => p.status === 'new' && (p.drafts ?? 0) > 0).length,
-          ),
-      )
+      .then((r) => {
+        if (!alive) return
+        setProjectPages(r.items)
+        setDraftOnlyPages(r.items.filter((p) => p.status === 'new' && (p.drafts ?? 0) > 0).length)
+      })
       .catch(() => {})
     return () => {
       alive = false
     }
   }, [projectId])
+
+  const { goldPageIds, pilotPageIds } = useMemo(() => {
+    const protocol = (
+      project?.settings_json as {
+        study_protocol?: { gold_pages?: unknown[]; pilot_pages?: unknown[] }
+      } | null
+    )?.study_protocol
+    const toIdSet = (values: unknown[] | undefined) =>
+      new Set((values ?? []).map((v) => Number(v)).filter((n) => Number.isFinite(n)))
+    return {
+      goldPageIds: toIdSet(protocol?.gold_pages),
+      pilotPageIds: toIdSet(protocol?.pilot_pages),
+    }
+  }, [project])
+
+  const { eligiblePages, goldExcludedCount } = useMemo(() => {
+    let goldCount = 0
+    const eligible: PageItem[] = []
+    for (const page of projectPages) {
+      if ((page.blocks ?? 0) <= 0) continue
+      if (goldPageIds.has(page.id)) {
+        goldCount += 1
+        continue
+      }
+      if (approvedOnly && page.status !== 'approved' && page.status !== 'exported') continue
+      if (pilotOnly && !pilotPageIds.has(page.id)) continue
+      if (scope.kind === 'collections') {
+        const inSelected =
+          page.collection_id != null && scope.collection_ids.includes(page.collection_id)
+        const inUnassigned = page.collection_id == null && scope.include_unassigned
+        if (!inSelected && !inUnassigned) continue
+      }
+      eligible.push(page)
+    }
+    return { eligiblePages: eligible, goldExcludedCount: goldCount }
+  }, [projectPages, goldPageIds, pilotPageIds, approvedOnly, pilotOnly, scope])
+
+  const eligibleIdSet = useMemo(() => new Set(eligiblePages.map((p) => p.id)), [eligiblePages])
+  const activeManualValIds = useMemo(
+    () => manualValIds.filter((id) => eligibleIdSet.has(id)),
+    [manualValIds, eligibleIdSet],
+  )
+  const filteredOutManualValCount = manualValIds.length - activeManualValIds.length
+  const manualTrainCount = eligiblePages.length - activeManualValIds.length
+  const manualSplitInvalid =
+    splitMode === 'manual' && (activeManualValIds.length === 0 || manualTrainCount === 0)
   const approvedPages = workflow?.approved_pages ?? 0
   const humanPages =
     (workflow?.counts.annotated ?? 0) + (workflow?.counts.review ?? 0) + (workflow?.counts.qa ?? 0)
@@ -301,76 +361,130 @@ export default function DatasetPage() {
           {hasCollections && collections && (
             <CollectionScopePicker overview={collections} value={scope} onChange={setScope} />
           )}
-          {/* The defaults fit most projects: they are stated in one line, and every
-              choice (share, split, scope, seed, adapter, pilot) sits under Parameters. */}
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">
-            {t('dataset.summary', {
-              pct: (ratio * 100).toFixed(0),
-              unit: splitStrategyLabel(splitStrategy).toLocaleLowerCase(),
-              scope: t(approvedOnly ? 'dataset.scopeApproved' : 'dataset.scopeAll'),
-            })}
-          </p>
+
+          {/* Validation split mode segmented control */}
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <span className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+              {t('dataset.splitModeLabel')}
+            </span>
+            <div
+              role="group"
+              aria-label={t('dataset.splitModeLabel')}
+              className="inline-flex border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={splitMode === 'auto'}
+                onClick={() => setSplitMode('auto')}
+                className={`px-3 py-1 text-[12px] font-medium transition-colors ${
+                  splitMode === 'auto'
+                    ? 'bg-[color:var(--color-ink)] text-white'
+                    : 'text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
+                }`}
+              >
+                {t('dataset.splitModeAuto')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={splitMode === 'manual'}
+                onClick={() => setSplitMode('manual')}
+                className={`px-3 py-1 text-[12px] font-medium transition-colors ${
+                  splitMode === 'manual'
+                    ? 'bg-[color:var(--color-ink)] text-white'
+                    : 'text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
+                }`}
+              >
+                {t('dataset.splitModeManual')}
+              </button>
+            </div>
+          </div>
+
+          {splitMode === 'auto' ? (
+            /* The defaults fit most projects: they are stated in one line, and every
+                choice (share, split, scope, seed, adapter, pilot) sits under Parameters. */
+            <p className="text-[12px] text-[color:var(--color-ink-2)]">
+              {t('dataset.summary', {
+                pct: (ratio * 100).toFixed(0),
+                unit: splitStrategyLabel(splitStrategy).toLocaleLowerCase(),
+                scope: t(approvedOnly ? 'dataset.scopeApproved' : 'dataset.scopeAll'),
+              })}
+            </p>
+          ) : (
+            <ManualValidationPicker
+              eligiblePages={eligiblePages}
+              validationIds={activeManualValIds}
+              onChangeValidationIds={setManualValIds}
+              collections={collections}
+              goldExcludedCount={goldExcludedCount}
+              filteredOutCount={filteredOutManualValCount}
+            />
+          )}
+
           <div className="mt-3">
             <Collapsible tab={t('dataset.params')} quiet>
               <div className="grid gap-3 sm:grid-cols-2">
-                <FieldGroup
-                  legend={t('dataset.trainShare', { pct: (ratio * 100).toFixed(0) })}
-                  hint={t('dataset.trainShareHint', { pct: (100 - ratio * 100).toFixed(0) })}
-                >
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <input
-                      type="range"
-                      min={0.5}
-                      max={0.95}
-                      step={0.05}
-                      value={ratio}
-                      onChange={(e) => setRatio(Number(e.target.value))}
-                      aria-label={t('dataset.trainShareLabel')}
-                      className="min-w-0 flex-1"
-                    />
-                    <div className="flex items-center gap-1">
-                      {[0.8, 0.7, 0.5].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setRatio(preset)}
-                          aria-pressed={Math.abs(ratio - preset) < 0.001}
-                          className={`btn btn-sm !px-1.5 !py-0.5 mono text-[11px] ${Math.abs(ratio - preset) < 0.001 ? '!bg-[color:var(--color-ink)] !text-white' : ''}`}
-                        >
-                          {Math.round(preset * 100)}/{Math.round((1 - preset) * 100)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </FieldGroup>
-                <Field label={t('dataset.splitUnit')} hint={t('dataset.splitUnitHint')}>
-                  <Select
-                    value={splitStrategy}
-                    onChange={setSplitStrategy}
-                    ariaLabel={t('dataset.splitUnit')}
-                    className="fld"
-                    options={[
-                      'page',
-                      'issue',
-                      'year',
-                      'source',
-                      'scanner',
-                      'collection',
-                      'page_type',
-                    ].map((k) => ({
-                      value: k,
-                      label: splitStrategyLabel(k),
-                    }))}
-                  />
-                </Field>
-                <Field label={t('dataset.seed')} hint={t('dataset.seedHint')}>
-                  <input
-                    type="number"
-                    value={seed}
-                    onChange={(e) => setSeed(Number(e.target.value))}
-                    className="fld fld-mono"
-                  />
-                </Field>
+                {splitMode === 'auto' && (
+                  <>
+                    <FieldGroup
+                      legend={t('dataset.trainShare', { pct: (ratio * 100).toFixed(0) })}
+                      hint={t('dataset.trainShareHint', { pct: (100 - ratio * 100).toFixed(0) })}
+                    >
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <input
+                          type="range"
+                          min={0.5}
+                          max={0.95}
+                          step={0.05}
+                          value={ratio}
+                          onChange={(e) => setRatio(Number(e.target.value))}
+                          aria-label={t('dataset.trainShareLabel')}
+                          className="min-w-0 flex-1"
+                        />
+                        <div className="flex items-center gap-1">
+                          {[0.8, 0.7, 0.5].map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => setRatio(preset)}
+                              aria-pressed={Math.abs(ratio - preset) < 0.001}
+                              className={`btn btn-sm !px-1.5 !py-0.5 mono text-[11px] ${Math.abs(ratio - preset) < 0.001 ? '!bg-[color:var(--color-ink)] !text-white' : ''}`}
+                            >
+                              {Math.round(preset * 100)}/{Math.round((1 - preset) * 100)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </FieldGroup>
+                    <Field label={t('dataset.splitUnit')} hint={t('dataset.splitUnitHint')}>
+                      <Select
+                        value={splitStrategy}
+                        onChange={setSplitStrategy}
+                        ariaLabel={t('dataset.splitUnit')}
+                        className="fld"
+                        options={[
+                          'page',
+                          'issue',
+                          'year',
+                          'source',
+                          'scanner',
+                          'collection',
+                          'page_type',
+                        ].map((k) => ({
+                          value: k,
+                          label: splitStrategyLabel(k),
+                        }))}
+                      />
+                    </Field>
+                    <Field label={t('dataset.seed')} hint={t('dataset.seedHint')}>
+                      <input
+                        type="number"
+                        value={seed}
+                        onChange={(e) => setSeed(Number(e.target.value))}
+                        className="fld fld-mono"
+                      />
+                    </Field>
+                  </>
+                )}
                 <Field label={t('dataset.adapter')} hint={t('dataset.adapterHint')}>
                   <Select
                     value={adapterId}
@@ -436,8 +550,20 @@ export default function DatasetPage() {
             <button
               type="button"
               onClick={() => void build()}
-              disabled={building || projectId === '' || exportWouldBeEmpty || scopeIsEmpty(scope)}
-              title={exportWouldBeEmpty ? t('dataset.buildEmptyTitle') : undefined}
+              disabled={
+                building ||
+                projectId === '' ||
+                exportWouldBeEmpty ||
+                scopeIsEmpty(scope) ||
+                manualSplitInvalid
+              }
+              title={
+                exportWouldBeEmpty
+                  ? t('dataset.buildEmptyTitle')
+                  : manualSplitInvalid
+                    ? t('dataset.manualNeedBothHint')
+                    : undefined
+              }
               className="btn btn-primary"
             >
               <IconPlus size={13} />
@@ -456,6 +582,11 @@ export default function DatasetPage() {
             {exportWouldBeEmpty && !building && (
               <span className="text-[11px] text-[color:var(--color-ink-2)]">
                 {t('dataset.buildEmptyHint')}
+              </span>
+            )}
+            {!exportWouldBeEmpty && manualSplitInvalid && !building && (
+              <span className="text-[11px] text-[color:var(--color-ink-2)]">
+                {t('dataset.manualNeedBothHint')}
               </span>
             )}
           </div>
@@ -513,10 +644,12 @@ export default function DatasetPage() {
                 {report.crops_generated}
               </div>
               <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
-                {t('dataset.splitSeed', {
-                  pct: (report.split.ratio * 100).toFixed(0),
-                  seed: report.split.seed,
-                })}
+                {report.split.mode === 'manual'
+                  ? t('dataset.splitManual')
+                  : t('dataset.splitSeed', {
+                      pct: (report.split.ratio * 100).toFixed(0),
+                      seed: report.split.seed,
+                    })}
               </p>
             </Module>
             <Module

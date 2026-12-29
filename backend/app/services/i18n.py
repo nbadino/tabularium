@@ -146,6 +146,10 @@ _IT: dict[str, str] = {
     "no_pages_rendered": "nessuna pagina renderizzata",
     # --- dataset builder -------------------------------------------------------
     "gold_excluded": "{n} pagine gold escluse da train/validation",
+    "manual_val_gold_excluded": "{n} pagine selezionate per la validazione manuale appartengono al gold set e sono state escluse da train/validation",
+    "manual_val_filtered_out": "{n} pagine selezionate per la validazione manuale sono state escluse dai filtri attivi",
+    "manual_split_empty_val": "la validazione manuale è vuota dopo l'applicazione dei filtri: seleziona almeno una pagina idonea",
+    "manual_split_empty_train": "il set di addestramento è vuoto dopo l'applicazione dei filtri: mantieni almeno una pagina idonea in addestramento",
     "page_image_unavailable_w": "pagina {id}: immagine sorgente non disponibile",
     "crop_failed": "blocco {id}: crop fallito ({exc})",
     "points_missing": "blocco {id}: punti mancanti, escluso dal layout",
@@ -512,6 +516,14 @@ _IT: dict[str, str] = {
     "audit_invalid_verdict": "esito di risoluzione non valido",
     "audit_cell_changed": "la cella è stata modificata dopo l’estrazione: chiudi la discrepanza senza applicare la correzione",
     "audit_cell_not_disagreement": "questa cella non presenta una discrepanza da risolvere",
+    "entity_confirm_requires_entity": "scegli o crea un’entità prima di confermare la menzione",
+    "entity_invalid_authority": "autorità non valida per l’entità: {authority}",
+    "entity_invalid_column": "colonna non presente nella serie: {column}",
+    "entity_invalid_kind": "tipo di entità non valido: {kind}",
+    "entity_invalid_status": "azione non valida per la menzione: {status}",
+    "entity_mention_empty": "la menzione non può essere vuota",
+    "entity_name_empty": "il nome canonico dell’entità non può essere vuoto",
+    "entity_not_found": "entità non trovata nel progetto",
 }
 
 _EN: dict[str, str] = {
@@ -627,6 +639,10 @@ _EN: dict[str, str] = {
     "already_worked": "sample already done",
     "no_pages_rendered": "no page rendered",
     "gold_excluded": "{n} gold pages excluded from train/validation",
+    "manual_val_gold_excluded": "{n} manually selected validation pages belong to protected gold pages and were excluded from train/validation",
+    "manual_val_filtered_out": "{n} manually selected validation pages were excluded by active filters",
+    "manual_split_empty_val": "manual validation set is empty after applying filters: select at least one eligible page",
+    "manual_split_empty_train": "training set is empty after applying filters: keep at least one eligible page for training",
     "page_image_unavailable_w": "page {id}: source image not available",
     "crop_failed": "block {id}: crop failed ({exc})",
     "points_missing": "block {id}: missing points, excluded from layout",
@@ -988,6 +1004,14 @@ _EN: dict[str, str] = {
     "audit_invalid_verdict": "invalid settlement verdict",
     "audit_cell_changed": "the cell was edited after the draw: settle the disagreement without applying the correction",
     "audit_cell_not_disagreement": "this cell is not a disagreement to settle",
+    "entity_confirm_requires_entity": "choose or create an entity before confirming a mention",
+    "entity_invalid_authority": "invalid entity authority: {authority}",
+    "entity_invalid_column": "column not in series: {column}",
+    "entity_invalid_kind": "invalid entity kind: {kind}",
+    "entity_invalid_status": "invalid mention action: {status}",
+    "entity_mention_empty": "mention cannot be empty",
+    "entity_name_empty": "entity canonical name cannot be empty",
+    "entity_not_found": "entity not found in project",
 }
 
 _FR: dict[str, str] = {
@@ -1103,6 +1127,10 @@ _FR: dict[str, str] = {
     "already_worked": "échantillon déjà traité",
     "no_pages_rendered": "aucune page rendue",
     "gold_excluded": "{n} pages gold exclues de train/validation",
+    "manual_val_gold_excluded": "{n} pages sélectionnées pour la validation manuelle appartiennent au jeu gold protégé et ont été exclues de train/validation",
+    "manual_val_filtered_out": "{n} pages sélectionnées pour la validation manuelle ont été exclues par les filtres actifs",
+    "manual_split_empty_val": "l’ensemble de validation manuel est vide après application des filtres : sélectionnez au moins une page éligible",
+    "manual_split_empty_train": "l’ensemble d’entraînement est vide après application des filtres : conservez au moins une page éligible pour l’entraînement",
     "page_image_unavailable_w": "page {id} : image source indisponible",
     "crop_failed": "bloc {id} : recadrage impossible ({exc})",
     "points_missing": "bloc {id} : points manquants, exclu du layout",
@@ -1464,6 +1492,14 @@ _FR: dict[str, str] = {
     "audit_invalid_verdict": "verdict de résolution invalide",
     "audit_cell_changed": "la cellule a été modifiée après le tirage : tranchez le désaccord sans appliquer la correction",
     "audit_cell_not_disagreement": "cette cellule ne présente pas de désaccord à trancher",
+    "entity_confirm_requires_entity": "choisissez ou créez une entité avant de confirmer la mention",
+    "entity_invalid_authority": "autorité non valide pour l’entité : {authority}",
+    "entity_invalid_column": "colonne absente de la série : {column}",
+    "entity_invalid_kind": "type d’entité non valide : {kind}",
+    "entity_invalid_status": "action non valide pour la mention : {status}",
+    "entity_mention_empty": "la mention ne peut pas être vide",
+    "entity_name_empty": "le nom canonique de l’entité ne peut pas être vide",
+    "entity_not_found": "entité introuvable dans le projet",
 }
 
 CATALOG: dict[str, dict[str, str]] = {"it": _IT, "en": _EN, "fr": _FR}

@@ -2,7 +2,7 @@
 # checkout the recipe's `main.py` runs from, with the PaddleDetection plugin the layout
 # module trains through (PaddleX installation guide: `pip install -e ".[base]"`, then
 # `paddlex --install PaddleDetection`). Same CUDA base as train-paddle.
-FROM paddlepaddle/paddle:3.3.0-gpu-cuda12.6-cudnn9.5@sha256:bb84347b6365c2980347cf784fc8be3eaa903472f5c40129cb65aaa634ebd776
+FROM paddlepaddle/paddle:3.3.1-gpu-cuda12.6-cudnn9.5@sha256:453c4c67a66588a54cd16446704e7c5785cb1f6db356fff5db172c5acdc61430
 ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates python3-venv libgl1 libglib2.0-0 libgomp1 rsync && rm -rf /var/lib/apt/lists/*
 # Pinned commit on PaddleX release/3.7.
@@ -37,4 +37,5 @@ root=pathlib.Path('/opt/tabularium')
  'profile':'layout','adapter_id':'pp-doclayoutv3','python':str(root/'venv/bin/python'),
  'repo':str(root/'PaddleX')}, indent=2))
 PY
+
 CMD ["sleep","infinity"]
