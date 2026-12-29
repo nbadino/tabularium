@@ -2505,15 +2505,9 @@ export default function ProjectDetailPage() {
                           <Th className={`${th} w-10`}>{t('reorder.colPosition')}</Th>
                           <Th className={`${th} w-12`}>{t('project.colPage')}</Th>
                           <Th className={th}>{t('project.colFile')}</Th>
-                          <Th className={`${th} hidden w-32 xl:table-cell`}>
-                            {t('project.colDate')}
-                          </Th>
-                          <Th className={`${th} hidden w-28 xl:table-cell`}>
-                            {t('project.colIssue')}
-                          </Th>
-                          <Th className={`${th} hidden w-16 xl:table-cell`}>
-                            {t('project.colNumber')}
-                          </Th>
+                          <Th className={`${th} w-32 min-w-32`}>{t('project.colDate')}</Th>
+                          <Th className={`${th} w-28 min-w-28`}>{t('project.colIssue')}</Th>
+                          <Th className={`${th} w-16 min-w-16`}>{t('project.colNumber')}</Th>
                           <Th className={`${th} w-36`}>{t('project.colType')}</Th>
                           <Th className={`${th} w-32`}>{t('project.colStatus')}</Th>
                           <Th className={`${th} w-44`}>{t('pageTags.colTags')}</Th>
@@ -2581,7 +2575,7 @@ export default function ProjectDetailPage() {
                                   {p.width}×{p.height}
                                 </span>
                               </td>
-                              <td className={`${td} hidden xl:table-cell`}>
+                              <td className={`${td} min-w-32`}>
                                 <input
                                   type="date"
                                   value={p.issue_date ?? ''}
@@ -2592,7 +2586,7 @@ export default function ProjectDetailPage() {
                                   className="fld !py-0.5 !text-[12px]"
                                 />
                               </td>
-                              <td className={`${td} hidden xl:table-cell`}>
+                              <td className={`${td} min-w-28`}>
                                 <input
                                   value={p.issue_no ?? ''}
                                   onChange={(e) =>
@@ -2603,7 +2597,7 @@ export default function ProjectDetailPage() {
                                   className="fld !py-0.5 !text-[12px]"
                                 />
                               </td>
-                              <td className={`${td} hidden xl:table-cell`}>
+                              <td className={`${td} min-w-16`}>
                                 <input
                                   value={p.page_no ?? ''}
                                   onChange={(e) =>

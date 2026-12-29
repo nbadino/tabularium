@@ -86,30 +86,6 @@ def _advance_revision(writer, page_id: int, expected: int | None) -> None:
         raise AppError(409, "work_revision_changed")
 
 
-def _notify_live(page_id: int | None, revision: int | None, action: str, user: dict | None) -> None:
-    """Tell the page's other clients that the annotations changed.
-
-    Never raises: a lost live event must not fail the write that produced it. The client ignores
-    the echo of its own change by comparing the revision, so there is no need to filter out the
-    author here.
-    """
-    if page_id is None or revision is None:
-        return
-    try:
-        livesvc.hub.publish(
-            int(page_id),
-            {
-                "type": "annotations_changed",
-                "page_id": int(page_id),
-                "revision": int(revision),
-                "action": action,
-                "author": {"id": (user or {}).get("id"), "username": (user or {}).get("username")},
-            },
-        )
-    except Exception:  # noqa: BLE001
-        pass
-
-
 @router.get("/api/pages/{page_id}/annotations", response_model=BlockListOut)
 def list_annotations(
     page_id: int,
@@ -126,7 +102,7 @@ def replace_annotations(
 ) -> BlockListOut:
     """Synchronise the page's blocks (logic in ``services/blocks.py``)."""
     result = blockssvc.sync_annotations(page_id, payload, actor=user)
-    _notify_live(page_id, result.annotation_revision, "sync", user)
+    livesvc.notify_annotations_changed(page_id, result.annotation_revision, "sync", user)
     return result
 
 
@@ -158,7 +134,7 @@ def delete_page_annotations(
             resource_id=page_id,
             payload={"deleted": int(count)},
         )
-    _notify_live(page_id, int(revision), "clear", user)
+    livesvc.notify_annotations_changed(page_id, int(revision), "clear", user)
     return {"deleted": int(count), "page_id": page_id, "annotation_revision": int(revision)}
 
 
@@ -200,7 +176,7 @@ def restore_page_revision(
         expected_revision=expected,
         actor=user,
     )
-    _notify_live(page_id, result.annotation_revision, "restore", user)
+    livesvc.notify_annotations_changed(page_id, result.annotation_revision, "restore", user)
     return result
 
 
@@ -259,7 +235,7 @@ def update_block(
         )
         out = blockssvc.block_out_with_children(writer, _get_block_or_404(writer, block_id))
         out.annotation_revision = revision
-    _notify_live(out.page_id, out.annotation_revision, "block", user)
+    livesvc.notify_annotations_changed(out.page_id, out.annotation_revision, "block", user)
     return out
 
 
@@ -325,7 +301,7 @@ def create_block_tag(
         if row is None:
             raise AppError(404, "tag_not_found")
         page_id = int(block["page_id"])
-    _notify_live(page_id, int(revision), "block_tag", user)
+    livesvc.notify_annotations_changed(page_id, int(revision), "block_tag", user)
     return blockssvc.tag_out(row, annotation_revision=int(revision))
 
 
@@ -376,7 +352,7 @@ def update_block_tag(
         if row is None:
             raise AppError(404, "tag_not_found")
         page_id = int(block["page_id"])
-    _notify_live(page_id, int(revision), "block_tag", user)
+    livesvc.notify_annotations_changed(page_id, int(revision), "block_tag", user)
     return blockssvc.tag_out(row, annotation_revision=int(revision))
 
 
@@ -404,7 +380,7 @@ def delete_block_tag(
             payload={"tag_id": tag_id},
         )
         page_id = int(block["page_id"])
-    _notify_live(page_id, int(revision), "block_tag", user)
+    livesvc.notify_annotations_changed(page_id, int(revision), "block_tag", user)
     return {"deleted": True, "id": tag_id, "annotation_revision": int(revision)}
 
 
@@ -449,7 +425,7 @@ def create_block_comment(
         if row is None:
             raise AppError(404, "comment_not_found")
         page_id = int(block["page_id"])
-    _notify_live(page_id, int(revision), "block_comment", user)
+    livesvc.notify_annotations_changed(page_id, int(revision), "block_comment", user)
     return blockssvc.comment_out(row, annotation_revision=int(revision))
 
 
@@ -493,7 +469,7 @@ def update_block_comment(
         if row is None:
             raise AppError(404, "comment_not_found")
         page_id = int(block["page_id"])
-    _notify_live(page_id, int(revision), "block_comment", user)
+    livesvc.notify_annotations_changed(page_id, int(revision), "block_comment", user)
     return blockssvc.comment_out(row, annotation_revision=int(revision))
 
 
@@ -521,7 +497,7 @@ def delete_block_comment(
             payload={"comment_id": comment_id},
         )
         page_id = int(block["page_id"])
-    _notify_live(page_id, int(revision), "block_comment", user)
+    livesvc.notify_annotations_changed(page_id, int(revision), "block_comment", user)
     return {"deleted": True, "id": comment_id, "annotation_revision": int(revision)}
 
 
@@ -547,7 +523,7 @@ def delete_block(
             writer.conn, user, "block.deleted", resource_type="block", resource_id=block_id
         )
         page_id = int(block["page_id"])
-    _notify_live(page_id, int(revision), "block", user)
+    livesvc.notify_annotations_changed(page_id, int(revision), "block", user)
     return {"deleted": True, "id": block["id"], "annotation_revision": int(revision)}
 
 
@@ -737,7 +713,7 @@ def block_table_put(
             writer.conn, user, "table.updated", resource_type="block", resource_id=block_id
         )
         page_id = int(block["page_id"])
-    _notify_live(page_id, int(revision), "table", user)
+    livesvc.notify_annotations_changed(page_id, int(revision), "table", user)
     return TableSaveOut(
         grid=TableGrid.model_validate(grid),
         otsl=otsl_str,
