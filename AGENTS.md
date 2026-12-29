@@ -112,15 +112,18 @@ scripts/check.sh --docs     # strict MkDocs build (optional; requires mkdocs-mat
 What `check.sh` runs: model surface invariants, Ruff (`ruff check backend scripts clients` +
 `ruff format --check backend scripts clients`), Biome (`npm run check` in `frontend/`,
 requiring `frontend/node_modules`), shell syntax and lint (per-file `bash -n` and
-`shellcheck` on all tracked `.sh` scripts), and (unless `--fast`) full backend pytest,
-Python typecheck (`python -m mypy backend/app`), frontend typecheck + Vitest, and the
-production build. Use `--docs` to run `mkdocs build --strict` locally when changing
-documentation or `mkdocs.yml`. Pull requests and `main` pushes run the Linux CI suite in
-`.github/workflows/ci.yml` (including per-file `bash -n` and `shellcheck` on all tracked
-`.sh` scripts); documentation
-pull requests also run strict MkDocs builds in `.github/workflows/docs.yml` without
-deploying; macOS validation runs in its dedicated workflow (`.github/workflows/macos.yml`)
-nightly, on `v*` release tags, and via manual `workflow_dispatch`.
+`shellcheck` on all tracked `.sh` scripts), and (unless `--fast`) parallel backend pytest
+(`python -m pytest tests -n auto --dist loadfile -q`), Python typecheck (`python -m mypy
+backend/app`), frontend typecheck + Vitest, and the production build. Use `--docs` to run
+`mkdocs build --strict` locally when changing documentation or `mkdocs.yml`. Pull requests
+and `main` pushes run the Linux CI suite in `.github/workflows/ci.yml`: a dedicated
+`backend-lint` job on Python 3.11 (Ruff, `mypy`, and `scripts/surfaces.py --check`), the
+3-version `backend` test matrix running `pytest` in parallel with `-n auto --dist loadfile`,
+frontend checks (including per-file `bash -n` and `shellcheck` on all tracked `.sh`
+scripts), container health, and E2E suites; documentation pull requests also run strict
+MkDocs builds in `.github/workflows/docs.yml` without deploying; macOS validation runs in
+its dedicated workflow (`.github/workflows/macos.yml`) nightly, on `v*` release tags, and
+via manual `workflow_dispatch`.
 
 For local browser E2E parity (against a running server with `TABULARIUM_AUTH=off`), run
 `npm --prefix frontend run test:e2e`, `npm --prefix frontend run test:e2e:workflow`,
