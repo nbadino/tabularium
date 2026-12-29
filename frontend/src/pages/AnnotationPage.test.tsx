@@ -147,6 +147,12 @@ it('saves what was just drawn before opening another page', async () => {
   expect(search).toContain('page=2')
 })
 
+it('does not re-center the canvas on a block that was just drawn on it', async () => {
+  await openStudio()
+  await draw()
+  expect(seen.canvas.selectionOrigin).toBe('canvas')
+})
+
 it('saves a draft being typed before opening another page', async () => {
   server.blocks[1] = [draft(2)]
   await openStudio()

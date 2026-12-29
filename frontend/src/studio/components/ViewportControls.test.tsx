@@ -72,4 +72,44 @@ describe('ViewportControls', () => {
     )
     expect(onPan).toHaveBeenLastCalledWith(0, -50)
   })
+
+  it('renders an optional Focus block button and respects canFocusSelected', () => {
+    const onFocusSelected = vi.fn()
+    const { rerender } = render(
+      <ViewportControls
+        variant="floating"
+        scale={1}
+        onZoomOut={vi.fn()}
+        onZoomIn={vi.fn()}
+        onFit={vi.fn()}
+        onFocusSelected={onFocusSelected}
+        canFocusSelected={false}
+        onPan={vi.fn()}
+      />,
+    )
+
+    const focusBtn = screen.getByRole('button', {
+      name: /Focus block|Centra blocco|Centrer le bloc/i,
+    })
+    expect(focusBtn).toBeDisabled()
+    fireEvent.click(focusBtn)
+    expect(onFocusSelected).not.toHaveBeenCalled()
+
+    rerender(
+      <ViewportControls
+        variant="floating"
+        scale={1}
+        onZoomOut={vi.fn()}
+        onZoomIn={vi.fn()}
+        onFit={vi.fn()}
+        onFocusSelected={onFocusSelected}
+        canFocusSelected={true}
+        onPan={vi.fn()}
+      />,
+    )
+
+    expect(focusBtn).not.toBeDisabled()
+    fireEvent.click(focusBtn)
+    expect(onFocusSelected).toHaveBeenCalledTimes(1)
+  })
 })

@@ -54,6 +54,7 @@ describe('useDisplaySettings', () => {
       overlayOpacity: OVERLAY_OPACITY_MIN,
       fontSize: FONT_SIZE_MAX,
       textDirection: 'auto',
+      autoCenterSelection: true,
     })
 
     const stored = JSON.parse(localStorage.getItem(DISPLAY_STORAGE_KEY) || '{}')
@@ -177,5 +178,38 @@ describe('useDisplaySettings', () => {
     expect(first.result.current.settings.textDirection).toBe('auto')
     expect(second.result.current.settings.textDirection).toBe('auto')
     expect(isDisplayModified(first.result.current.settings, true)).toBe(false)
+  })
+
+  it('persists autoCenterSelection, falls back on invalid values, and resets in viewing mode', () => {
+    localStorage.setItem(
+      DISPLAY_STORAGE_KEY,
+      JSON.stringify({ ...DISPLAY_DEFAULTS, autoCenterSelection: 'nope' }),
+    )
+    expect(loadDisplaySettings().autoCenterSelection).toBe(true)
+    localStorage.clear()
+
+    const { result } = renderHook(() => useDisplaySettings())
+    expect(result.current.settings.autoCenterSelection).toBe(true)
+
+    act(() => {
+      result.current.update({ autoCenterSelection: false })
+    })
+    expect(result.current.settings.autoCenterSelection).toBe(false)
+    expect(isDisplayModified(result.current.settings, true)).toBe(true)
+    expect(isDisplayModified(result.current.settings, false)).toBe(false)
+
+    const stored = JSON.parse(localStorage.getItem(DISPLAY_STORAGE_KEY) || '{}')
+    expect(stored.autoCenterSelection).toBe(false)
+
+    act(() => {
+      result.current.resetViewing(false)
+    })
+    expect(result.current.settings.autoCenterSelection).toBe(false)
+
+    act(() => {
+      result.current.resetViewing(true)
+    })
+    expect(result.current.settings.autoCenterSelection).toBe(true)
+    expect(isDisplayModified(result.current.settings, true)).toBe(false)
   })
 })
