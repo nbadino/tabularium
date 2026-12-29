@@ -54,6 +54,11 @@ export interface StudioToolbarProps {
   onTool: (tool: Tool) => void
   splitAxis?: SplitAxis
   onSplitAxis?: (axis: SplitAxis) => void
+  /** Insert a default centered rectangle block without dragging on the canvas. */
+  onNewBlock?: () => void
+  /** True when drawing a polygon with at least 3 vertices that can be closed. */
+  canFinishPolygon?: boolean
+  onFinishPolygon?: () => void
   selectedCount?: number
   canMerge?: boolean
   selectionHasTable?: boolean
@@ -93,6 +98,7 @@ const StudioToolbar = memo(function StudioToolbar(p: StudioToolbarProps) {
     t,
     p.tool,
     p.splitAxis,
+    p.canFinishPolygon,
     p.selectedCount,
     p.canMerge,
     p.pageId,
@@ -196,6 +202,30 @@ const StudioToolbar = memo(function StudioToolbar(p: StudioToolbarProps) {
             )
           })}
         </div>
+      )}
+      {p.onNewBlock && (
+        <button
+          type="button"
+          onClick={p.onNewBlock}
+          disabled={off}
+          title={t('canvas.newBlockTitle')}
+          className="btn whitespace-nowrap"
+        >
+          <IconPlus size={12} />
+          <span className="tb-label">{t('canvas.newBlock')}</span>
+        </button>
+      )}
+      {p.tool === 'polygon' && p.canFinishPolygon && p.onFinishPolygon && (
+        <button
+          type="button"
+          onClick={p.onFinishPolygon}
+          disabled={off}
+          title={t('canvas.finishPolygonTitle')}
+          className="btn btn-primary whitespace-nowrap"
+        >
+          <IconCheck size={12} />
+          <span>{t('canvas.finishPolygon')}</span>
+        </button>
       )}
       {p.onMerge && (
         <button

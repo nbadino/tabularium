@@ -4,9 +4,11 @@
  * and provides non-conflicting Alt+Shift canvas zoom shortcuts.
  */
 
-import { cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLocale } from '../i18n'
+import SelectionActionBar from './components/SelectionActionBar'
 import StudioCanvas from './StudioCanvas'
 
 const fit = vi.fn()
@@ -101,6 +103,7 @@ function renderCanvas(over: Partial<Parameters<typeof StudioCanvas>[0]> = {}) {
 }
 
 beforeEach(() => {
+  setLocale('en')
   fit.mockReset()
   zoomBy.mockReset()
   zoomTo100.mockReset()
@@ -289,5 +292,192 @@ describe('StudioCanvas keyboard zoom', () => {
     window.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(true)
     expect(fitBox).toHaveBeenCalledWith({ x: 10, y: 20, w: 100, h: 40 })
+  })
+})
+
+describe('StudioCanvas block copy, paste, and duplicate shortcuts and SelectionActionBar', () => {
+  const sampleBlocks = [
+    {
+      id: 'b1',
+      serverId: 1,
+      label: 'Table',
+      kind: 'rect' as const,
+      points: [
+        { x: 20, y: 30 },
+        { x: 220, y: 120 },
+      ],
+      content: 'Register table',
+      orderIdx: 1,
+      confirmed: true,
+    },
+    {
+      id: 'b2',
+      serverId: 2,
+      label: 'Text',
+      kind: 'rect' as const,
+      points: [
+        { x: 20, y: 140 },
+        { x: 220, y: 190 },
+      ],
+      content: 'Footnote',
+      orderIdx: 2,
+      confirmed: false,
+    },
+  ]
+
+  it('handles Ctrl/Cmd+C, Ctrl/Cmd+V, and Ctrl/Cmd+D with live announcements and conditional preventDefault', () => {
+    const onCopyBlocks = vi.fn(() => 1)
+    const onPasteBlocks = vi.fn(() => ['c1'])
+    const onDuplicateBlocks = vi.fn(() => ['c2'])
+
+    const { rerender } = renderCanvas({
+      blocks: sampleBlocks,
+      selectedId: null,
+      selectedIds: [],
+      hasClipboardBlocks: false,
+      onCopyBlocks,
+      onPasteBlocks,
+      onDuplicateBlocks,
+    })
+
+    // With no selection and empty clipboard, shortcuts do not call preventDefault
+    const emptyCopy = new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, cancelable: true })
+    const emptyPaste = new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, cancelable: true })
+    const emptyDup = new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, cancelable: true })
+    window.dispatchEvent(emptyCopy)
+    window.dispatchEvent(emptyPaste)
+    window.dispatchEvent(emptyDup)
+    expect(emptyCopy.defaultPrevented).toBe(false)
+    expect(emptyPaste.defaultPrevented).toBe(false)
+    expect(emptyDup.defaultPrevented).toBe(false)
+    expect(onCopyBlocks).not.toHaveBeenCalled()
+    expect(onPasteBlocks).not.toHaveBeenCalled()
+    expect(onDuplicateBlocks).not.toHaveBeenCalled()
+
+    // Select a block and mark clipboard non-empty
+    rerender(
+      <StudioCanvas
+        interactive
+        imageUrl="/scan.png"
+        imageNatural={{ w: 1000, h: 1400 }}
+        blocks={sampleBlocks}
+        selectedId="b1"
+        selectedIds={['b1']}
+        tool="select"
+        activeLabel="Text"
+        showFlow={false}
+        colorFor={() => '#000'}
+        onSelect={vi.fn()}
+        onAddBlock={vi.fn()}
+        onUpdateBlock={vi.fn()}
+        onDeleteBlock={vi.fn()}
+        hasClipboardBlocks
+        onCopyBlocks={onCopyBlocks}
+        onPasteBlocks={onPasteBlocks}
+        onDuplicateBlocks={onDuplicateBlocks}
+      />,
+    )
+
+    const copyEvt = new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, cancelable: true })
+    act(() => {
+      window.dispatchEvent(copyEvt)
+    })
+    expect(copyEvt.defaultPrevented).toBe(true)
+    expect(onCopyBlocks).toHaveBeenCalledWith(['b1'])
+    expect(screen.getByRole('status').textContent).toBe('Copied 1 block')
+
+    const pasteEvt = new KeyboardEvent('keydown', { key: 'v', metaKey: true, cancelable: true })
+    act(() => {
+      window.dispatchEvent(pasteEvt)
+    })
+    expect(pasteEvt.defaultPrevented).toBe(true)
+    expect(onPasteBlocks).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status').textContent).toBe('Pasted 1 block')
+
+    const dupEvt = new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, cancelable: true })
+    act(() => {
+      window.dispatchEvent(dupEvt)
+    })
+    expect(dupEvt.defaultPrevented).toBe(true)
+    expect(onDuplicateBlocks).toHaveBeenCalledWith(['b1'])
+    expect(screen.getByRole('status').textContent).toBe('Duplicated 1 block')
+  })
+
+  it('keeps native clipboard behavior inside editable fields and open dialogs', () => {
+    const onCopyBlocks = vi.fn(() => 1)
+    const onPasteBlocks = vi.fn(() => ['c1'])
+    const onDuplicateBlocks = vi.fn(() => ['c2'])
+
+    renderCanvas({
+      blocks: sampleBlocks,
+      selectedId: 'b1',
+      selectedIds: ['b1'],
+      hasClipboardBlocks: true,
+      onCopyBlocks,
+      onPasteBlocks,
+      onDuplicateBlocks,
+    })
+
+    const textarea = document.createElement('textarea')
+    document.body.appendChild(textarea)
+    textarea.focus()
+
+    for (const key of ['c', 'v', 'd']) {
+      const evt = new KeyboardEvent('keydown', {
+        key,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      textarea.dispatchEvent(evt)
+      expect(evt.defaultPrevented).toBe(false)
+    }
+    textarea.remove()
+
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.appendChild(dialog)
+    for (const key of ['c', 'v', 'd']) {
+      const evt = new KeyboardEvent('keydown', { key, ctrlKey: true, cancelable: true })
+      window.dispatchEvent(evt)
+      expect(evt.defaultPrevented).toBe(false)
+    }
+    dialog.remove()
+
+    expect(onCopyBlocks).not.toHaveBeenCalled()
+    expect(onPasteBlocks).not.toHaveBeenCalled()
+    expect(onDuplicateBlocks).not.toHaveBeenCalled()
+  })
+
+  it('offers Copy and Duplicate in SelectionActionBar for single and multi-block selections', () => {
+    const onCopy = vi.fn((ids: string[]) => ids.length)
+    const onDuplicate = vi.fn((ids: string[]) => ids.map((id) => `dup-${id}`))
+    const onAnnounce = vi.fn()
+    const bar = (ids: string[]) => (
+      <SelectionActionBar
+        variant="docked"
+        selectedBlocks={sampleBlocks.filter((b) => ids.includes(b.id))}
+        labels={[]}
+        canMerge={false}
+        onCopy={onCopy}
+        onDuplicate={onDuplicate}
+        onDeselect={vi.fn()}
+        onAnnounce={onAnnounce}
+      />
+    )
+
+    const { rerender } = render(bar(['b1']))
+    for (const [ids, counted] of [
+      [['b1'], '1 block'],
+      [['b1', 'b2'], '2 blocks'],
+    ] as const) {
+      rerender(bar([...ids]))
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+      expect(onCopy).toHaveBeenLastCalledWith(ids)
+      expect(onAnnounce).toHaveBeenLastCalledWith(`Copied ${counted}`)
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+      expect(onDuplicate).toHaveBeenLastCalledWith(ids)
+      expect(onAnnounce).toHaveBeenLastCalledWith(`Duplicated ${counted}`)
+    }
   })
 })

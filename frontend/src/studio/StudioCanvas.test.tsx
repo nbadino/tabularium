@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import type { DisplayBlock } from './types'
@@ -40,7 +40,7 @@ vi.mock('react-konva', () => ({
   Transformer: () => null,
 }))
 
-import StudioCanvas from './StudioCanvas'
+import StudioCanvas, { type StudioCanvasActions } from './StudioCanvas'
 
 afterEach(cleanup)
 
@@ -122,10 +122,16 @@ describe('StudioCanvas accessibility', () => {
     expect(lighttable.contains(panLeft)).toBe(true)
   })
 
-  it('inserts a default rectangle via the New block button and announces it politely', () => {
-    const { onAddBlock } = renderCanvas({ selectedId: null })
-    const newBlockBtn = screen.getByRole('button', { name: /New block|Nuovo blocco|Nouveau bloc/i })
-    fireEvent.click(newBlockBtn)
+  it('inserts a default rectangle via actionsRef.addDefaultBlock without a floating New block overlay', () => {
+    const actionsRef: { current: StudioCanvasActions | null } = { current: null }
+    const { onAddBlock } = renderCanvas({ selectedId: null, actionsRef })
+    expect(
+      screen.queryByRole('button', { name: /New block|Nuovo blocco|Nouveau bloc/i }),
+    ).toBeNull()
+    expect(actionsRef.current).not.toBeNull()
+    act(() => {
+      actionsRef.current?.addDefaultBlock()
+    })
     expect(onAddBlock).toHaveBeenCalledTimes(1)
     const call = onAddBlock.mock.calls[0][0]
     expect(call.kind).toBe('rect')
@@ -156,10 +162,12 @@ describe('StudioCanvas accessibility', () => {
       { x: 170, y: 120 },
     ])
 
-    // Guardrail: keyboard events originating inside numeric inputs must not trigger canvas nudging.
+    // Guardrail: keyboard events originating inside interactive controls must not trigger canvas nudging.
     onUpdateBlock.mockClear()
-    const xInput = screen.getByRole('spinbutton', { name: 'X' })
-    fireEvent.keyDown(xInput, { key: 'ArrowRight' })
+    const zoomIn = screen.getByRole('button', {
+      name: /Zoom in|Aumenta lo zoom|Augmenter le zoom/i,
+    })
+    fireEvent.keyDown(zoomIn, { key: 'ArrowRight' })
     expect(onUpdateBlock).not.toHaveBeenCalled()
   })
 
@@ -197,6 +205,7 @@ describe('StudioCanvas accessibility', () => {
     })
     const lighttable = container.querySelector('.lighttable') as HTMLElement
 
+    const status = screen.getByRole('status')
     // Tab and Shift+Tab must not be prevented when a polygon is selected (WCAG 2.1.2).
     const tabBefore = createEvent.keyDown(lighttable, { key: 'Tab' })
     fireEvent(lighttable, tabBefore)
@@ -205,35 +214,35 @@ describe('StudioCanvas accessibility', () => {
     const shiftTabBefore = createEvent.keyDown(lighttable, { key: 'Tab', shiftKey: true })
     fireEvent(lighttable, shiftTabBefore)
     expect(shiftTabBefore.defaultPrevented).toBe(false)
-    expect(screen.queryByText(/1 \/ 4/)).not.toBeInTheDocument()
+    expect(status.textContent).not.toMatch(/1.*4/)
 
-    // ] focuses vertex 1 of 4 and switches BlockGeometryControls into active-vertex mode.
+    // ] focuses vertex 1 of 4 and announces it (no floating overlay on canvas).
     fireEvent.keyDown(lighttable, { key: ']' })
-    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+    expect(status.textContent).toMatch(/1.*4/)
 
     // ] advances to vertex 2, [ steps back to vertex 1, and [ wraps to vertex 4 (also with shiftKey for international layouts).
     fireEvent.keyDown(lighttable, { key: ']' })
-    expect(screen.getByText(/2 \/ 4/)).toBeInTheDocument()
+    expect(status.textContent).toMatch(/2.*4/)
 
     fireEvent.keyDown(lighttable, { key: '[' })
-    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+    expect(status.textContent).toMatch(/1.*4/)
 
     fireEvent.keyDown(lighttable, { key: '[', shiftKey: true })
-    expect(screen.getByText(/4 \/ 4/)).toBeInTheDocument()
+    expect(status.textContent).toMatch(/4.*4/)
 
     fireEvent.keyDown(lighttable, { key: ']' })
-    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+    expect(status.textContent).toMatch(/1.*4/)
 
     // Italian and French layouts type brackets with Option (macOS) or AltGr (Windows, Linux).
     fireEvent.keyDown(lighttable, { key: ']', altKey: true })
-    expect(screen.getByText(/2 \/ 4/)).toBeInTheDocument()
+    expect(status.textContent).toMatch(/2.*4/)
     fireEvent.keyDown(lighttable, { key: '[', altKey: true, ctrlKey: true })
-    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+    expect(status.textContent).toMatch(/1.*4/)
 
     // Browser shortcuts such as Cmd+[ are left alone.
     fireEvent.keyDown(lighttable, { key: ']', metaKey: true })
     fireEvent.keyDown(lighttable, { key: ']', ctrlKey: true })
-    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+    expect(status.textContent).toMatch(/1.*4/)
 
     // Tab and Shift+Tab must still not be prevented while a vertex is active.
     const tabWhileActive = createEvent.keyDown(lighttable, { key: 'Tab' })
@@ -243,7 +252,8 @@ describe('StudioCanvas accessibility', () => {
     const shiftTabWhileActive = createEvent.keyDown(lighttable, { key: 'Tab', shiftKey: true })
     fireEvent(lighttable, shiftTabWhileActive)
     expect(shiftTabWhileActive.defaultPrevented).toBe(false)
-    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+    expect(status.textContent).toMatch(/1.*4/)
+    expect(screen.queryByRole('group', { name: /vertex|vertice|sommet/i })).toBeNull()
 
     // ArrowRight nudges only vertex 0 by 4px; Shift+ArrowDown nudges by 20px.
     fireEvent.keyDown(lighttable, { key: 'ArrowRight' })
@@ -305,7 +315,6 @@ describe('StudioCanvas accessibility', () => {
     // First Escape clears vertex focus without deselecting the block; second Escape deselects.
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onSelect).not.toHaveBeenCalled()
-    expect(screen.queryByText(/1 \/ 3/)).not.toBeInTheDocument()
 
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onSelect).toHaveBeenCalledWith(null)
