@@ -53,6 +53,8 @@ class Manifest:
     canvases: tuple[Canvas, ...]
     # Canvases without an image (audio, video, 3D, missing pages).
     without_image: int = 0
+    # Ordered (label, value) pairs from the manifest's `metadata` array.
+    metadata: tuple[tuple[str, str], ...] = ()
 
 
 def _list(value: Any) -> list:
@@ -179,6 +181,33 @@ def _painted(canvas: dict) -> list:
     ]
 
 
+def _metadata_value(value: Any) -> str:
+    """Plain text of a metadata value: string, list of values, `{"@value"}`, or language map."""
+    if isinstance(value, dict):
+        if "@value" in value:
+            return text(value["@value"])
+        first = next((v for v in value.values() if v), "")
+        return _metadata_value(first)
+    if isinstance(value, list):
+        if any(isinstance(item, dict) and "@language" in item for item in value):
+            return text(value)
+        parts = [found for item in value if (found := _metadata_value(item))]
+        return "; ".join(dict.fromkeys(parts))
+    return text(value)
+
+
+def _metadata_pairs(raw: Any) -> tuple[tuple[str, str], ...]:
+    """Ordered `(label, value)` pairs from an IIIF v2 or v3 `metadata` array."""
+    pairs: list[tuple[str, str]] = []
+    for entry in _list(raw):
+        item = _dict(entry)
+        label = text(item.get("label"))
+        value = _metadata_value(item.get("value"))
+        if label and value:
+            pairs.append((label, value))
+    return tuple(pairs)
+
+
 def parse(data: Any, url: str) -> Manifest:
     """The pages of a manifest. Raises `NotAManifest`."""
     data = _dict(data)
@@ -209,4 +238,5 @@ def parse(data: Any, url: str) -> Manifest:
         text(statement),
         tuple(canvases),
         without_image=len(raw) - len(canvases),
+        metadata=_metadata_pairs(data.get("metadata")),
     )

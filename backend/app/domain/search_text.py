@@ -314,42 +314,6 @@ def apply_replace_text(
     return _splice(text, spans, replace), spans
 
 
-def apply_replace_grid(
-    grid: dict,
-    find: str,
-    replace: str,
-    *,
-    case_sensitive: bool = False,
-    whole_word: bool = False,
-    pattern: re.Pattern[str] | None = None,
-) -> tuple[dict, int]:
-    """Replace text inside table cells while preserving all grid and cell metadata."""
-    compiled = (
-        pattern
-        if pattern is not None
-        else compile_replace_pattern(find, case_sensitive=case_sensitive, whole_word=whole_word)
-    )
-    if compiled is None:
-        return grid, 0
-    total = 0
-    new_cells = []
-    for cell in grid.get("cells") or []:
-        if not isinstance(cell, dict):
-            new_cells.append(cell)
-            continue
-        raw = cell.get("text")
-        if isinstance(raw, str) and raw:
-            updated, spans = apply_replace_text(raw, find, replace, pattern=compiled)
-            if spans:
-                total += len(spans)
-                new_cells.append({**cell, "text": updated})
-                continue
-        new_cells.append(dict(cell))
-    if total == 0:
-        return grid, 0
-    return {**grid, "cells": new_cells}, total
-
-
 def has_replace_change(
     content: str,
     grid: dict | None,

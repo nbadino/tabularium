@@ -251,6 +251,29 @@ class StudyProtocolOut(StudyProtocolIn):
     updated_at: str
 
 
+class MetadataPair(BaseModel):
+    key: str = Field(default="", max_length=200)
+    value: str = Field(default="", max_length=2000)
+
+
+class ProjectMetadataIn(BaseModel):
+    author: str = Field(default="", max_length=500)
+    date: str = Field(default="", max_length=200)
+    language: str = Field(default="", max_length=200)
+    script: str = Field(default="", max_length=200)
+    read_direction: Literal["", "ltr", "rtl", "ttb"] = ""
+    repository: str = Field(default="", max_length=500)
+    shelfmark: str = Field(default="", max_length=300)
+    rights: str = Field(default="", max_length=500)
+    attribution: str = Field(default="", max_length=500)
+    description: str = Field(default="", max_length=4000)
+    custom: list[MetadataPair] = Field(default_factory=list, max_length=200)
+
+
+class ProjectMetadataOut(ProjectMetadataIn):
+    pass
+
+
 # --- Pages --------------------------------------------------------------------
 class PageOut(BaseModel):
     id: int
@@ -696,16 +719,6 @@ class BlockListOut(BaseModel):
 
 
 # --- Page revisions (persistent history) --------------------------------------
-PageRevisionTrigger = Literal[
-    "autosave",
-    "delete_block",
-    "clear",
-    "submit",
-    "review",
-    "approve",
-    "restore",
-    "bulk_replace",
-]
 
 
 class PageRevisionSummary(BaseModel):
