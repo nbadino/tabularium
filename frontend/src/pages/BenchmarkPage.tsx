@@ -25,6 +25,7 @@ import {
   Module,
   Notice,
   PageHeader,
+  Progress,
   Select,
   SkeletonLines,
 } from '../app/ui'
@@ -38,8 +39,6 @@ import type { BenchmarkEntry, BenchmarkReport, BenchmarkTarget, BenchStatus } fr
 
 const num = (v: number | null | undefined, d = 3) => (v == null ? '—' : v.toFixed(d))
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(1)}%`)
-const isActiveBenchState = (state?: BenchStatus['state']) =>
-  state === 'running' || state === 'cancelling'
 
 interface BenchPage {
   page_id: number
@@ -67,14 +66,12 @@ export default function BenchmarkPage() {
   const [withText, setWithText] = useState(true)
   const [tableOnly, setTableOnly] = useState(false)
   const [running, setRunning] = useState(false)
-  const [cancelPending, setCancelPending] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [report, setReport] = useState<BenchmarkReport | null>(null)
   const [status, setStatus] = useState<BenchStatus | null>(null)
   const [selectedModelKey, setSelectedModelKey] = useState<string | null>(null)
   const [selectedPageId, setSelectedPageId] = useState<number | null>(null)
   const [error, setError] = useState<unknown>(null)
-
-  const isCancelling = cancelPending || status?.state === 'cancelling'
 
   const entryKey = (entry: BenchmarkEntry) => `${entry.adapter_id}::${entry.model}`
 
@@ -198,7 +195,7 @@ export default function BenchmarkPage() {
     setReport(null)
     setStatus(null)
     setRunning(false)
-    setCancelPending(false)
+    setCancelling(false)
   }, [projectId])
 
   const statusQuery = useQuery({
@@ -206,7 +203,10 @@ export default function BenchmarkPage() {
     enabled: projectId !== '',
     queryFn: ({ signal }) =>
       apiGet<BenchStatus>(`/projects/${projectId}/benchmark/status`, { signal }),
-    refetchInterval: (q) => (running || isActiveBenchState(q.state.data?.state) ? 2000 : false),
+    refetchInterval: (q) => {
+      const state = q.state.data?.state
+      return running || cancelling || state === 'running' || state === 'cancelling' ? 2000 : false
+    },
     ...POLLING_QUERY_DEFAULTS,
   })
 
@@ -214,13 +214,18 @@ export default function BenchmarkPage() {
     const s = statusQuery.data
     if (!s || projectId === '') return
     setStatus(s)
-    if (isActiveBenchState(s.state)) {
+    if (s.state === 'running') {
       setRunning(true)
-      if (s.state === 'cancelling') setCancelPending(false)
+      setCancelling(false)
+      return
+    }
+    if (s.state === 'cancelling') {
+      setRunning(true)
+      setCancelling(true)
       return
     }
     setRunning(false)
-    setCancelPending(false)
+    setCancelling(false)
     if (s.state === 'done') {
       let active = true
       apiGet<BenchmarkReport>(`/projects/${projectId}/benchmark/latest`)
@@ -243,7 +248,7 @@ export default function BenchmarkPage() {
     if (!statusQuery.error) return
     setError(statusQuery.error)
     setRunning(false)
-    setCancelPending(false)
+    setCancelling(false)
   }, [statusQuery.error])
 
   const run = async () => {
@@ -252,7 +257,7 @@ export default function BenchmarkPage() {
     if (clean.length === 0) return
     setError(null)
     setReport(null)
-    setCancelPending(false)
+    setCancelling(false)
     try {
       await apiPost<{ started: boolean }>(`/projects/${projectId}/benchmark`, {
         targets: clean,
@@ -261,29 +266,31 @@ export default function BenchmarkPage() {
         with_text: withText,
         table_only: tableOnly,
       })
+      const queryKey = queryKeys.benchmarkStatus(Number(projectId))
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData<BenchStatus>(queryKey, { state: 'running' })
       setRunning(true)
       setStatus({ state: 'running' })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.benchmarkStatus(Number(projectId)) })
+      void queryClient.invalidateQueries({ queryKey })
     } catch (e) {
       setError(e)
     }
   }
 
   const cancel = async () => {
-    if (projectId === '' || isCancelling) return
-    setCancelPending(true)
-    setError(null)
+    if (projectId === '' || cancelling) return
+    setCancelling(true)
     try {
       const next = await apiPost<BenchStatus>(`/projects/${projectId}/benchmark/cancel`, {})
-      setStatus(next)
-      if (!isActiveBenchState(next.state)) {
-        setRunning(false)
-        setCancelPending(false)
-      }
-      void queryClient.invalidateQueries({ queryKey: queryKeys.benchmarkStatus(Number(projectId)) })
+      const queryKey = queryKeys.benchmarkStatus(Number(projectId))
+      await queryClient.cancelQueries({ queryKey })
+      const merged: BenchStatus = next ?? { ...(status ?? {}), state: 'cancelling' }
+      queryClient.setQueryData<BenchStatus>(queryKey, merged)
+      setStatus(merged)
+      void queryClient.invalidateQueries({ queryKey })
     } catch (e) {
-      setCancelPending(false)
       setError(e)
+      setCancelling(false)
     }
   }
 
@@ -605,23 +612,31 @@ export default function BenchmarkPage() {
                     {t('benchmark.tableOnly')}
                   </label>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm mb-0.5 ml-auto"
-                  onClick={() => void run()}
-                  disabled={
-                    running ||
-                    pagesLoading ||
-                    readyPages.length === 0 ||
-                    !effectiveTargets.some((target) => target.adapter_id)
-                  }
-                >
-                  {isCancelling
-                    ? t('benchmark.cancelling')
-                    : running
-                      ? t('benchmark.running')
-                      : t('benchmark.run')}
-                </button>
+                <div className="mb-0.5 ml-auto flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => void run()}
+                    disabled={
+                      running ||
+                      pagesLoading ||
+                      readyPages.length === 0 ||
+                      !effectiveTargets.some((target) => target.adapter_id)
+                    }
+                  >
+                    {running ? t('benchmark.running') : t('benchmark.run')}
+                  </button>
+                  {running && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => void cancel()}
+                      disabled={cancelling}
+                    >
+                      {cancelling ? t('benchmark.cancelling') : t('benchmark.cancel')}
+                    </button>
+                  )}
+                </div>
               </div>
               <p className="mt-2 max-w-[80ch] text-[11px] text-[color:var(--color-ink-3)]">
                 {picked.size > 0
@@ -629,40 +644,29 @@ export default function BenchmarkPage() {
                   : t('benchmark.limitUsedHint', { n: limit })}
               </p>
               {running && (
-                <div className="mt-2">
+                <div className="mt-2 space-y-2">
+                  <Progress indeterminate label={t('benchmark.running')} />
                   <Notice>
-                    <span className="flex flex-wrap items-center justify-between gap-2">
-                      <span>
-                        {isCancelling ? (
-                          t('benchmark.cancellingNow')
-                        ) : (
-                          <>
-                            {t('benchmark.runningNow', {
-                              model: status?.current_adapter ?? '…',
-                              i: (status?.index ?? 0) + 1,
-                              n: status?.total ?? '?',
-                            })}
-                            {status?.page_total
-                              ? ` · ${t('benchmark.pageProgress', { i: status.page_index ?? 0, n: status.page_total })}`
-                              : ''}
-                          </>
-                        )}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => void cancel()}
-                        disabled={isCancelling}
-                      >
-                        {isCancelling ? t('benchmark.cancelling') : t('benchmark.cancel')}
-                      </button>
-                    </span>
+                    {cancelling ? (
+                      t('benchmark.cancellingNote')
+                    ) : (
+                      <>
+                        {t('benchmark.runningNow', {
+                          model: status?.current_adapter ?? '…',
+                          i: (status?.index ?? 0) + 1,
+                          n: status?.total ?? '?',
+                        })}
+                        {status?.page_total
+                          ? ` · ${t('benchmark.pageProgress', { i: status.page_index ?? 0, n: status.page_total })}`
+                          : ''}
+                      </>
+                    )}
                   </Notice>
                 </div>
               )}
-              {status?.state === 'cancelled' && (
+              {status?.state === 'cancelled' && !running && (
                 <div className="mt-2">
-                  <Notice>{t('benchmark.cancelled')}</Notice>
+                  <Notice>{t('benchmark.cancelledNote')}</Notice>
                 </div>
               )}
               {status?.state === 'error' && status.error && (

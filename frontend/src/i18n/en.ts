@@ -3401,8 +3401,9 @@ export const en: Dict = {
     running: 'Running…',
     cancel: 'Cancel',
     cancelling: 'Cancelling…',
-    cancellingNow: 'Cancelling benchmark…',
-    cancelled: 'Benchmark cancelled. Any completed model results remain below.',
+    cancellingNote:
+      'Cancelling: the benchmark will stop after the current page and shut down any local server.',
+    cancelledNote: 'Benchmark cancelled. Any completed models remain visible below.',
     endpointUrl: 'Endpoint URL',
     servedModel: 'Served model name',
     order: 'Order (↓)',
@@ -3528,6 +3529,10 @@ export const en: Dict = {
     withText: 'Also recognize text and tables',
     running: 'Evaluation in progress…',
     runBtn: 'Run evaluation',
+    cancel: 'Cancel',
+    cancelling: 'Cancelling…',
+    cancellingNote: 'Cancelling: the evaluation will stop after the current page.',
+    cancelledNote: 'Evaluation cancelled.',
     runningNote:
       'Every approved page (after a training run, only the validation pages) is sent to the server and compared with your annotations. With text recognition enabled this can take several minutes.',
     pagesEvaluated: 'Pages evaluated',
