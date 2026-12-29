@@ -13,7 +13,15 @@ import { useConfirm } from '../app/confirm'
 import { IconWarn } from '../app/icons'
 import { projectAccess } from '../app/projectAccess'
 import { projectPath } from '../app/projectPaths'
-import { Badge, ErrorNotice, Field, PageHeader, ScrollRegion, SkeletonLines } from '../app/ui'
+import {
+  Badge,
+  ErrorNotice,
+  Field,
+  PageHeader,
+  ScrollRegion,
+  Select,
+  SkeletonLines,
+} from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { apiGet, apiPost } from '../lib/api'
@@ -580,68 +588,74 @@ export default function SearchPage() {
             <div className="mt-3 flex flex-wrap items-end justify-between gap-3 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2">
               <div className="flex flex-wrap items-end gap-3">
                 <Field label={t('search.collectionFilter')}>
-                  <select
-                    className="fld bg-[color:var(--color-sheet)]"
+                  <Select
+                    ariaLabel={t('search.collectionFilter')}
+                    className="fld !w-auto"
                     value={collection}
-                    onChange={(e) => go(text, fuzzy, { collection: e.target.value })}
-                  >
-                    <option value="all">{t('search.allCollections')}</option>
-                    {collections?.collections.map((c) => (
-                      <option key={c.id} value={String(c.id)}>
-                        {c.name}
-                      </option>
-                    ))}
-                    {(collections?.unassigned?.pages ?? 0) > 0 && (
-                      <option value={UNASSIGNED}>{t('collections.none')}</option>
-                    )}
-                  </select>
+                    onChange={(v) => go(text, fuzzy, { collection: v })}
+                    options={[
+                      { value: 'all', label: t('search.allCollections') },
+                      ...(collections?.collections ?? []).map((c) => ({
+                        value: String(c.id),
+                        label: c.name,
+                      })),
+                      ...((collections?.unassigned?.pages ?? 0) > 0
+                        ? [{ value: UNASSIGNED, label: t('collections.none') }]
+                        : []),
+                    ]}
+                  />
                 </Field>
                 <Field label={t('search.statusFilter')}>
-                  <select
-                    className="fld bg-[color:var(--color-sheet)]"
+                  <Select
+                    ariaLabel={t('search.statusFilter')}
+                    className="fld !w-auto"
                     value={status}
-                    onChange={(e) =>
+                    onChange={(v) =>
                       go(text, fuzzy, {
-                        status: e.target.value as 'all' | 'draft' | 'confirmed',
+                        status: v as 'all' | 'draft' | 'confirmed',
                       })
                     }
-                  >
-                    <option value="all">{t('search.statusAll')}</option>
-                    <option value="draft">{t('search.statusDraft')}</option>
-                    <option value="confirmed">{t('search.statusConfirmed')}</option>
-                  </select>
+                    options={[
+                      { value: 'all', label: t('search.statusAll') },
+                      { value: 'draft', label: t('search.statusDraft') },
+                      { value: 'confirmed', label: t('search.statusConfirmed') },
+                    ]}
+                  />
                 </Field>
                 <Field label={t('search.labelFilter')}>
-                  <select
-                    className="fld bg-[color:var(--color-sheet)]"
+                  <Select
+                    ariaLabel={t('search.labelFilter')}
+                    className="fld !w-auto"
                     value={label}
-                    onChange={(e) => go(text, fuzzy, { label: e.target.value })}
-                  >
-                    <option value="">{t('search.allLabels')}</option>
-                    {labels.map((l) => (
-                      <option key={l.name} value={l.name}>
-                        {labelName(l.name)}
-                      </option>
-                    ))}
-                    {label && !labels.some((l) => l.name === label) && (
-                      <option value={label}>{labelName(label)}</option>
-                    )}
-                  </select>
+                    onChange={(v) => go(text, fuzzy, { label: v })}
+                    options={[
+                      { value: '', label: t('search.allLabels') },
+                      ...labels.map((l) => ({
+                        value: l.name,
+                        label: labelName(l.name),
+                      })),
+                      ...(label && !labels.some((l) => l.name === label)
+                        ? [{ value: label, label: labelName(label) }]
+                        : []),
+                    ]}
+                  />
                 </Field>
                 <Field label={t('search.contentFilter')}>
-                  <select
-                    className="fld bg-[color:var(--color-sheet)]"
+                  <Select
+                    ariaLabel={t('search.contentFilter')}
+                    className="fld !w-auto"
                     value={contentType}
-                    onChange={(e) =>
+                    onChange={(v) =>
                       go(text, fuzzy, {
-                        contentType: e.target.value as 'all' | 'text' | 'table',
+                        contentType: v as 'all' | 'text' | 'table',
                       })
                     }
-                  >
-                    <option value="all">{t('search.contentAll')}</option>
-                    <option value="text">{t('search.contentText')}</option>
-                    <option value="table">{t('search.contentTable')}</option>
-                  </select>
+                    options={[
+                      { value: 'all', label: t('search.contentAll') },
+                      { value: 'text', label: t('search.contentText') },
+                      { value: 'table', label: t('search.contentTable') },
+                    ]}
+                  />
                 </Field>
               </div>
               {hasActiveFilters && (
@@ -840,34 +854,35 @@ export default function SearchPage() {
               </div>
               <div className="flex flex-wrap items-end gap-2">
                 <Field label={t('search.collectionFilter')}>
-                  <select
-                    className="fld bg-[color:var(--color-sheet)]"
+                  <Select
+                    ariaLabel={t('search.collectionFilter')}
+                    className="fld !w-auto"
                     value={collectionFilter}
-                    onChange={(e) => setCollectionFilter(e.target.value)}
-                  >
-                    <option value="all">{t('search.allCollections')}</option>
-                    {collections?.collections.map((c) => (
-                      <option key={c.id} value={String(c.id)}>
-                        {c.name}
-                      </option>
-                    ))}
-                    {(collections?.unassigned.pages ?? 0) > 0 && (
-                      <option value={UNASSIGNED}>{t('collections.none')}</option>
-                    )}
-                  </select>
+                    onChange={setCollectionFilter}
+                    options={[
+                      { value: 'all', label: t('search.allCollections') },
+                      ...(collections?.collections ?? []).map((c) => ({
+                        value: String(c.id),
+                        label: c.name,
+                      })),
+                      ...((collections?.unassigned.pages ?? 0) > 0
+                        ? [{ value: UNASSIGNED, label: t('collections.none') }]
+                        : []),
+                    ]}
+                  />
                 </Field>
                 <Field label={t('search.statusFilter')}>
-                  <select
-                    className="fld bg-[color:var(--color-sheet)]"
+                  <Select
+                    ariaLabel={t('search.statusFilter')}
+                    className="fld !w-auto"
                     value={statusFilter}
-                    onChange={(e) =>
-                      setStatusFilter(e.target.value as 'all' | 'draft' | 'confirmed')
-                    }
-                  >
-                    <option value="all">{t('search.statusAll')}</option>
-                    <option value="draft">{t('search.statusDraft')}</option>
-                    <option value="confirmed">{t('search.statusConfirmed')}</option>
-                  </select>
+                    onChange={(v) => setStatusFilter(v as 'all' | 'draft' | 'confirmed')}
+                    options={[
+                      { value: 'all', label: t('search.statusAll') },
+                      { value: 'draft', label: t('search.statusDraft') },
+                      { value: 'confirmed', label: t('search.statusConfirmed') },
+                    ]}
+                  />
                 </Field>
               </div>
               <button type="submit" className="btn" disabled={replaceBusy !== null}>

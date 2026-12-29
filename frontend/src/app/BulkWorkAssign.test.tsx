@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { setLocale } from '../i18n'
@@ -226,7 +226,7 @@ describe('useBulkWorkAssign', () => {
 })
 
 describe('BulkAssignControls', () => {
-  it('renders selects with explicit aria-labels, disables selected annotator in reviewer select, and disables submit on same user', () => {
+  it('renders selects with explicit aria-labels, disables selected annotator in reviewer select, and disables submit on same user', async () => {
     const onAssigneeChange = vi.fn()
     const onReviewerChange = vi.fn()
     const onApply = vi.fn()
@@ -245,16 +245,17 @@ describe('BulkAssignControls', () => {
       />,
     )
 
-    const annotatorSelect = screen.getByLabelText('Batch actions — Annotator')
-    const reviewerSelect = screen.getByLabelText('Batch actions — Reviewer')
+    const annotatorSelect = screen.getByRole('combobox', { name: 'Batch actions — Annotator' })
+    const reviewerSelect = screen.getByRole('combobox', { name: 'Batch actions — Reviewer' })
     const button = screen.getByRole('button', { name: 'Save assignment' })
 
-    expect(annotatorSelect).toHaveValue('2')
-    expect(reviewerSelect).toHaveValue('3')
+    expect(annotatorSelect).toHaveTextContent('l.bianchi')
+    expect(reviewerSelect).toHaveTextContent('m.rossi')
     expect(button).toBeEnabled()
 
-    const reviewerOptions = Array.from(reviewerSelect.querySelectorAll('option'))
-    const bianchiOption = reviewerOptions.find((opt) => opt.value === '2')
+    fireEvent.click(reviewerSelect)
+    const reviewerListbox = await screen.findByRole('listbox', { name: 'Batch actions — Reviewer' })
+    const bianchiOption = within(reviewerListbox).getByRole('option', { name: 'l.bianchi' })
     expect(bianchiOption).toBeDisabled()
 
     fireEvent.click(button)

@@ -587,6 +587,7 @@ export function Select({
   options,
   onChange,
   disabled = false,
+  size = 'default',
   className = '',
   id,
   ariaLabel,
@@ -598,6 +599,8 @@ export function Select({
   options: SelectOption[]
   onChange: (value: string) => void
   disabled?: boolean
+  /** Visual density of the trigger: `default` matches `.fld`, `compact` fits dense 24px toolbars. */
+  size?: 'default' | 'compact'
   /** Classes of the button (e.g. `fld`, `fld !w-auto text-xs`). */
   className?: string
   id?: string
@@ -753,6 +756,11 @@ export function Select({
     </div>
   )
 
+  const sizeClass =
+    size === 'compact'
+      ? 'h-6 !rounded-[var(--radius-sm)] !px-1.5 !py-0 !text-[11px] gap-1.5'
+      : 'gap-2'
+
   return (
     <details
       ref={ref}
@@ -771,10 +779,11 @@ export function Select({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         aria-disabled={disabled || undefined}
+        data-size={size}
         title={title}
         tabIndex={disabled ? -1 : 0}
         onFocus={onFocus}
-        className={`${className} flex min-h-6 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}
+        className={`${className} ${sizeClass} flex min-h-6 cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden`}
         onClick={(e) => {
           e.preventDefault()
           if (disabled || !ref.current) return
@@ -793,6 +802,10 @@ export function Select({
             }
             return
           }
+          if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.stopPropagation()
+            return
+          }
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault()
             ref.current!.open = true
@@ -801,7 +814,7 @@ export function Select({
         }}
       >
         <span className="truncate">{current?.label ?? ''}</span>
-        <IconChevron size={11} />
+        <IconChevron size={size === 'compact' ? 10 : 11} />
       </summary>
       {expanded ? createPortal(listbox, document.body) : listbox}
     </details>

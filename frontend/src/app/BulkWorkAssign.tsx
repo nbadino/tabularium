@@ -11,6 +11,7 @@ import {
 import type { BulkWorkReport, WorkMember } from '../lib/types'
 import type { Confirmer } from './confirm'
 import { useConfirm } from './confirm'
+import { Select } from './ui'
 
 export interface UseBulkWorkAssignOptions {
   projectId: number
@@ -172,40 +173,43 @@ export function BulkAssignControls({
   const { t } = useI18n()
   const controls = (
     <>
-      <label className={labelClassName}>
+      <div className={labelClassName}>
         <span>{t('work.annotator')}</span>
-        <select
-          aria-label={annotatorAriaLabel}
-          className="fld !w-auto !py-0.5 !text-[12px]"
+        <Select
+          size="compact"
+          ariaLabel={annotatorAriaLabel}
+          className="fld !w-auto"
           value={assignee}
           disabled={busy}
-          onChange={(e) => onAssigneeChange(e.target.value)}
-        >
-          <option value="">{t('work.unassigned')}</option>
-          {members.map((m) => (
-            <option key={m.id} value={String(m.id)}>
-              {m.username}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className={labelClassName}>
+          onChange={onAssigneeChange}
+          options={[
+            { value: '', label: t('work.unassigned') },
+            ...members.map((m) => ({
+              value: String(m.id),
+              label: m.username,
+            })),
+          ]}
+        />
+      </div>
+      <div className={labelClassName}>
         <span>{t('work.reviewer')}</span>
-        <select
-          aria-label={reviewerAriaLabel}
-          className="fld !w-auto !py-0.5 !text-[12px]"
+        <Select
+          size="compact"
+          ariaLabel={reviewerAriaLabel}
+          className="fld !w-auto"
           value={reviewer}
           disabled={busy}
-          onChange={(e) => onReviewerChange(e.target.value)}
-        >
-          <option value="">{t('work.unassigned')}</option>
-          {members.map((m) => (
-            <option key={m.id} value={String(m.id)} disabled={String(m.id) === assignee}>
-              {m.username}
-            </option>
-          ))}
-        </select>
-      </label>
+          onChange={onReviewerChange}
+          options={[
+            { value: '', label: t('work.unassigned') },
+            ...members.map((m) => ({
+              value: String(m.id),
+              label: m.username,
+              disabled: String(m.id) === assignee,
+            })),
+          ]}
+        />
+      </div>
       <button
         type="button"
         className="btn btn-sm"
