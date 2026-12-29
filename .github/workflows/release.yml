@@ -62,18 +62,68 @@ jobs:
     timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+      is_latest: ${{ steps.version.outputs.is_latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-tags: true
 
       - name: Resolve version
         id: version
         run: |
-          VERSION="$(tr -d '[:space:]' < VERSION)"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match VERSION ${VERSION}" >&2
-            exit 1
-          fi
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          STABLE_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+          PRERELEASE_RE = re.compile(
+              r"(?:-[0-9A-Za-z.-]+|(?:^|\d|[._-])(?:a|alpha|b|beta|c|rc|pre|preview|dev)\d*(?:$|[._+-]))",
+              re.IGNORECASE,
+          )
+
+          version = Path("VERSION").read_text(encoding="utf-8").strip()
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+
+          is_prerelease = False
+          is_latest = False
+
+          if ref_type == "tag":
+              if ref_name != f"v{version}":
+                  print(
+                      f"Tag {ref_name} does not match VERSION {version}",
+                      file=sys.stderr,
+                  )
+                  sys.exit(1)
+
+              is_prerelease = bool(PRERELEASE_RE.search(version))
+              stable_match = STABLE_RE.fullmatch(version)
+              if not is_prerelease and stable_match:
+                  current = tuple(int(part) for part in stable_match.groups())
+                  tags_out = subprocess.check_output(
+                      ["git", "tag", "-l", "v*"],
+                      text=True,
+                  )
+                  stable_versions = []
+                  for tag in tags_out.splitlines():
+                      tag = tag.strip()
+                      if not tag.startswith("v"):
+                          continue
+                      match = STABLE_RE.fullmatch(tag[1:])
+                      if match:
+                          stable_versions.append(tuple(int(part) for part in match.groups()))
+                  highest = max(stable_versions, default=current)
+                  is_latest = current >= highest
+
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as fh:
+              fh.write(f"version={version}\n")
+              fh.write(f"is_prerelease={'true' if is_prerelease else 'false'}\n")
+              fh.write(f"is_latest={'true' if is_latest else 'false'}\n")
+          PY
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -224,12 +274,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
+          IS_PRERELEASE: ${{ needs.build.outputs.is_prerelease }}
+          IS_LATEST: ${{ needs.build.outputs.is_latest }}
         run: |
+          RELEASE_FLAGS=()
+          if [ "${IS_PRERELEASE}" = "true" ]; then
+            RELEASE_FLAGS+=(--prerelease --latest=false)
+          elif [ "${IS_LATEST}" = "true" ]; then
+            RELEASE_FLAGS+=(--latest)
+          else
+            RELEASE_FLAGS+=(--latest=false)
+          fi
           gh release create "${GITHUB_REF_NAME}" out/* \
             -R "${GITHUB_REPOSITORY}" \
             --title "Tabularium ${VERSION}" \
             --notes-file notes.md \
-            --verify-tag
+            --verify-tag \
+            "${RELEASE_FLAGS[@]}"
 
   pypi:
     needs: release
@@ -252,7 +313,7 @@ jobs:
   # The container image, so a container upgrade is a pull, not a rebuild from a checkout.
   # A new GHCR package is private: make it public once in the package settings.
   image:
-    needs: release
+    needs: [build, release]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -265,11 +326,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Resolve image metadata
         id: meta
+        env:
+          IS_LATEST: ${{ needs.build.outputs.is_latest }}
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           VERSION="$(tr -d '[:space:]' < VERSION)"
           echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "${IMAGE}:${VERSION}"
+            echo "${IMAGE}:sha-${GITHUB_SHA}"
+            if [ "${IS_LATEST}" = "true" ]; then
+              echo "${IMAGE}:latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -283,9 +355,7 @@ jobs:
           context: .
           file: docker/app/Dockerfile
           push: true
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
-            ${{ steps.meta.outputs.image }}:latest
+          tags: ${{ steps.meta.outputs.tags }}
           provenance: mode=max
       - name: Attest image build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
