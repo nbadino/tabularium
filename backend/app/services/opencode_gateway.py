@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # Path of the `gemini-4-argon` variant on the Go gateway. The model lives in the adapter's
 # `served_model_name` field; here we only declare where it is, so the UI can prefill the
@@ -24,11 +25,25 @@ DEFAULT_MODEL = "gemini-4-argon"
 # Ids that left OpenCode's Go catalog, mapped to the current one. A configuration saved
 # with the old id keeps working instead of failing at the gateway.
 LEGACY_MODELS = {"gemini-4-argon-contributor": DEFAULT_MODEL}
+# Google retired Argon on 2026-12-15 in favour of Carbon, with the same request schema and
+# rates (aistudio.google.com/docs/whats-new-gemini-4-carbon). `DEFAULT_MODEL` stays Argon:
+# on 2026-12-29 OpenCode Go still answers it and refuses Carbon with HTTP 400 ("isn't
+# included in OpenCode Go"), while pay-as-you-go OpenCode serves both.
+CARBON_MODEL = "gemini-4-carbon"
+_GOOGLE_API_HOST = "generativelanguage.googleapis.com"
 
 _AUTH_PATH = Path.home() / ".local" / "share" / "opencode" / "auth.json"
 # Providers in order of preference: the Go subscription and pay-as-you-go Zen (argon). Both
 # expose the key as `key`.
 _PROVIDER_ORDER = ("opencode-go", "opencode")
+
+
+def current_model(model: str, url: str) -> str:
+    """The id to ask this endpoint for: a renamed or retired one becomes its successor."""
+    model = LEGACY_MODELS.get(model, model)
+    if model == DEFAULT_MODEL and urlsplit(url).hostname == _GOOGLE_API_HOST:
+        return CARBON_MODEL
+    return model
 
 
 def read_api_key() -> str:

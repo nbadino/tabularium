@@ -143,6 +143,10 @@ Notable changes to Tabularium. The format follows
   (`POST /api/projects/{id}/import-upload/check`). A folder import does the same check first.
 
 ### Changed
+- **Gemini 4 Carbon** works under the Gemini adapter: give its id (`gemini-4-carbon`) with a
+  pay-as-you-go OpenCode or Google endpoint. On Google's own API a saved `gemini-4-argon`, retired
+  on 15 December 2026, becomes Carbon. OpenCode Go does not include Carbon and keeps Argon, which
+  stays the default.
 - **Dependencies**: Univer 1.5, Recharts 3 and `huggingface-hub` 2.4, with the minor updates of
   the Python and npm groups. NumPy keeps its `>=2` floor: 2.5 has no build for Python 3.11.
 - **PaddleOCR-VL moves from 1.6 to 1.8**: new weights, PP-DocLayoutV4 and the `v1.8` pipeline, on

@@ -43,6 +43,21 @@ def test_table_prompt_pins_the_canonical_otsl_tokens():
     assert adapter.prompt_for("text") == infmod.TEXT_PROMPT
 
 
+def test_carbon_is_recognized_and_replaces_argon_only_on_googles_api():
+    go = "https://opencode.ai/inference/go/google/v1beta"
+    google = "https://generativelanguage.googleapis.com/v1beta"
+    adapter = model_adapters.get_adapter("gemini-argon")
+    assert infmod._adapter_for_endpoint("gemini-4-carbon", google) == "gemini-argon"
+
+    def asked(model, url):
+        return infmod.VllmClient(url=url, model=model, api_key="k", adapter=adapter).model
+
+    # Google refuses Argon to new projects; OpenCode Go does not include Carbon.
+    assert asked("gemini-4-argon", google) == "gemini-4-carbon"
+    assert asked("gemini-4-argon", go) == "gemini-4-argon"
+    assert asked("gemini-4-carbon", go) == "gemini-4-carbon"
+
+
 def test_endpoint_guessing_recognizes_argon_and_opencode_provider():
     assert (
         infmod._adapter_for_endpoint(
