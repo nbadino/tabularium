@@ -28,6 +28,19 @@ os.environ["TABULARIUM_AUTH"] = "off"
 os.environ["TABULARIUM_CONTENT_HASH_BACKFILL"] = "0"
 
 
+def pytest_unconfigure():
+    """Remove this process's root (every xdist worker has its own)."""
+    shutil.rmtree(_TMP_ROOT, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _no_background_runtime_install(monkeypatch):
+    """`list_models` installs the Paddle runtime (over 1 GB) in a background thread."""
+    monkeypatch.setattr(
+        "app.services.model_registry.ensure_runtime_async", lambda _adapter_id: None
+    )
+
+
 @pytest.fixture(autouse=True)
 def _no_leftover_project_folders():
     """Remove the folders of projects the shared database does not know.
