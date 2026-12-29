@@ -62,10 +62,14 @@ describe('BlockGeometryControls', () => {
         name: /Move block right|Sposta blocco a destra|Déplacer le bloc à droite/i,
       }),
     )
-    expect(onUpdateBlock).toHaveBeenLastCalledWith('b1', [
-      { x: 30, y: 30 },
-      { x: 130, y: 90 },
-    ])
+    expect(onUpdateBlock).toHaveBeenLastCalledWith(
+      'b1',
+      [
+        { x: 30, y: 30 },
+        { x: 130, y: 90 },
+      ],
+      { coalesceKey: 'geom:b1:move' },
+    )
     expect(onAnnounce).toHaveBeenCalled()
 
     fireEvent.click(
@@ -73,10 +77,14 @@ describe('BlockGeometryControls', () => {
         name: /Increase block width|Aumenta larghezza blocco|Augmenter la largeur du bloc/i,
       }),
     )
-    expect(onUpdateBlock).toHaveBeenLastCalledWith('b1', [
-      { x: 20, y: 30 },
-      { x: 130, y: 90 },
-    ])
+    expect(onUpdateBlock).toHaveBeenLastCalledWith(
+      'b1',
+      [
+        { x: 20, y: 30 },
+        { x: 130, y: 90 },
+      ],
+      { coalesceKey: 'geom:b1:resize' },
+    )
   })
 
   it('clamps numeric x, y, width, and height inputs for both rectangles and polygons', () => {
@@ -91,7 +99,10 @@ describe('BlockGeometryControls', () => {
     )
 
     const widthInput = screen.getByRole('spinbutton', { name: /Width|Larghezza|Largeur/i })
+    fireEvent.focus(widthInput)
     fireEvent.change(widthInput, { target: { value: '500' } })
+    expect(onUpdateBlock).not.toHaveBeenCalled()
+    fireEvent.keyDown(widthInput, { key: 'Enter' })
     expect(onUpdateBlock).toHaveBeenLastCalledWith('b1', [
       { x: 20, y: 30 },
       { x: 200, y: 90 },
@@ -109,7 +120,10 @@ describe('BlockGeometryControls', () => {
     )
 
     const heightInput = screen.getByRole('spinbutton', { name: /Height|Altezza|Hauteur/i })
+    fireEvent.focus(heightInput)
     fireEvent.change(heightInput, { target: { value: '50' } })
+    expect(onUpdateBlock).not.toHaveBeenCalled()
+    fireEvent.blur(heightInput)
     expect(onUpdateBlock).toHaveBeenLastCalledWith('b2', [
       { x: 10, y: 10 },
       { x: 110, y: 10 },
@@ -156,7 +170,9 @@ describe('BlockGeometryControls', () => {
     )
 
     const pctInput = screen.getByRole('spinbutton', { name: 'Split (%)' })
+    fireEvent.focus(pctInput)
     fireEvent.change(pctInput, { target: { value: '1' } })
+    fireEvent.blur(pctInput)
     fireEvent.click(screen.getByRole('button', { name: 'Split' }))
     expect(onSplitBlock).toHaveBeenLastCalledWith('b1', 'vertical', 23)
   })
@@ -219,16 +235,25 @@ describe('BlockGeometryControls', () => {
         name: /Nudge vertex right|Sposta vertice a destra|Déplacer le sommet à droite/i,
       }),
     )
-    expect(onUpdateBlock).toHaveBeenLastCalledWith('b2', [
-      { x: 10, y: 10 },
-      { x: 115, y: 10 },
-      { x: 110, y: 110 },
-      { x: 10, y: 110 },
-    ])
+    expect(onUpdateBlock).toHaveBeenLastCalledWith(
+      'b2',
+      [
+        { x: 10, y: 10 },
+        { x: 115, y: 10 },
+        { x: 110, y: 110 },
+        { x: 10, y: 110 },
+      ],
+      { coalesceKey: 'geom:b2:vertex:1' },
+    )
 
-    // Numeric X input clamps to image bounds.
+    // Numeric X input buffers draft and clamps to image bounds on Enter.
     const vxInput = screen.getByRole('spinbutton', { name: /Vertex X|X vertice|X du sommet/i })
+    fireEvent.focus(vxInput)
+    fireEvent.change(vxInput, { target: { value: '' } })
+    expect(onUpdateBlock).toHaveBeenCalledTimes(1)
     fireEvent.change(vxInput, { target: { value: '999' } })
+    expect(onUpdateBlock).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(vxInput, { key: 'Enter' })
     expect(onUpdateBlock).toHaveBeenLastCalledWith('b2', [
       { x: 10, y: 10 },
       { x: 200, y: 10 },
@@ -274,5 +299,56 @@ describe('BlockGeometryControls', () => {
     expect(
       screen.getByRole('button', { name: /Delete point|Elimina punto|Supprimer le point/i }),
     ).toBeDisabled()
+  })
+
+  it('preserves exact relative polygon vertex ratios when clearing and retyping W or H, and reverts on Escape', () => {
+    const onUpdateBlock = vi.fn()
+    // Asymmetric triangle: width 120 (10..130), apex at 25% of width (x = 40).
+    const asymPoly: DisplayBlock = {
+      ...polyBlock,
+      id: 'p-asym',
+      points: [
+        { x: 10, y: 20 },
+        { x: 130, y: 20 },
+        { x: 40, y: 120 },
+      ],
+    }
+
+    render(
+      <BlockGeometryControls
+        block={asymPoly}
+        imageNatural={{ w: 400, h: 400 }}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    )
+
+    const widthInput = screen.getByRole('spinbutton', { name: 'Width' })
+    expect(widthInput).toHaveValue(120)
+
+    // Clearing W must not collapse the polygon to 3px or call onUpdateBlock.
+    fireEvent.focus(widthInput)
+    fireEvent.change(widthInput, { target: { value: '' } })
+    expect(widthInput).toHaveValue(null)
+    expect(onUpdateBlock).not.toHaveBeenCalled()
+
+    // Retyping 240 and pressing Enter doubles width cleanly while preserving the 25% apex ratio.
+    fireEvent.change(widthInput, { target: { value: '240' } })
+    expect(onUpdateBlock).not.toHaveBeenCalled()
+    fireEvent.keyDown(widthInput, { key: 'Enter' })
+    expect(onUpdateBlock).toHaveBeenCalledTimes(1)
+    expect(onUpdateBlock).toHaveBeenLastCalledWith('p-asym', [
+      { x: 10, y: 20 },
+      { x: 250, y: 20 },
+      { x: 70, y: 120 },
+    ])
+
+    // Escape on Y reverts to committed value without calling onUpdateBlock again.
+    onUpdateBlock.mockClear()
+    const yInput = screen.getByRole('spinbutton', { name: 'Y' })
+    yInput.focus()
+    fireEvent.change(yInput, { target: { value: '180' } })
+    fireEvent.keyDown(yInput, { key: 'Escape' })
+    expect(yInput).toHaveValue(20)
+    expect(onUpdateBlock).not.toHaveBeenCalled()
   })
 })

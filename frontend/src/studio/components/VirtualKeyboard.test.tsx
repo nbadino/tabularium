@@ -602,4 +602,268 @@ describe('VirtualKeyboardDialog', () => {
     expect(initialGroupBtn).toHaveAttribute('aria-pressed', 'true')
     expect(newGroupBtn).toHaveAttribute('aria-pressed', 'false')
   })
+
+  it('closes immediately when clean and confirms before discarding dirty changes on Cancel, Escape, and backdrop', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+
+    // Clean close via Cancel skips confirmation
+    const { unmount } = render(
+      <ConfirmProvider>
+        <VirtualKeyboardDialog
+          projectId={3}
+          layout={DEFAULT_PROJECT_KEYBOARD}
+          onSave={vi.fn().mockResolvedValue(undefined)}
+          onClose={onClose}
+        />
+      </ConfirmProvider>,
+    )
+
+    await user.click(screen.getByRole('button', { name: /annulla|cancel|annuler/i }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    unmount()
+    onClose.mockClear()
+
+    // Dirty close guards Cancel, Escape, and backdrop click
+    render(
+      <ConfirmProvider>
+        <VirtualKeyboardDialog
+          projectId={3}
+          layout={DEFAULT_PROJECT_KEYBOARD}
+          onSave={vi.fn().mockResolvedValue(undefined)}
+          onClose={onClose}
+        />
+      </ConfirmProvider>,
+    )
+
+    // Make draft dirty by renaming the group
+    const renameInput = screen.getByLabelText(/nome del gruppo|group name|nom du groupe/i)
+    await user.type(renameInput, ' v2')
+    expect(
+      screen.getByText(/modifiche non salvate|unsaved changes|modifications non enregistrées/i),
+    ).toBeInTheDocument()
+
+    // 1. Cancel opens confirmation; pressing Escape closes only the confirmation modal
+    await user.click(screen.getByRole('button', { name: /^annulla$|^cancel$|^annuler$/i }))
+    expect(
+      screen.getByText(
+        /scartare le modifiche|discard keyboard changes|abandonner les modifications/i,
+      ),
+    ).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          /scartare le modifiche|discard keyboard changes|abandonner les modifications/i,
+        ),
+      ).not.toBeInTheDocument(),
+    )
+    expect(onClose).not.toHaveBeenCalled()
+    expect(renameInput).toHaveValue('Project set v2')
+
+    // 2. Escape on dirty keyboard dialog opens confirmation; clicking Keep editing keeps draft
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          /scartare le modifiche|discard keyboard changes|abandonner les modifications/i,
+        ),
+      ).toBeInTheDocument(),
+    )
+    await user.click(
+      screen.getByRole('button', {
+        name: /continua a modificare|keep editing|continuer l’édition/i,
+      }),
+    )
+    expect(onClose).not.toHaveBeenCalled()
+
+    // 3. Clicking backdrop opens confirmation; confirming calls onClose
+    const backdrop = document.querySelector('.modal-backdrop') as HTMLElement
+    fireEvent.pointerDown(backdrop, { target: backdrop })
+    fireEvent.click(backdrop)
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          /scartare le modifiche|discard keyboard changes|abandonner les modifications/i,
+        ),
+      ).toBeInTheDocument(),
+    )
+    await user.click(
+      screen.getByRole('button', { name: /scarta modifiche|discard changes|abandonner$/i }),
+    )
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('sets dir=rtl when appending an RTL preset to an empty group or new group, toggles direction, and shows read-only RTL badge', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+
+    const { unmount } = render(
+      <ConfirmProvider>
+        <VirtualKeyboardDialog
+          projectId={3}
+          layout={{ version: 1, groups: [{ id: 'empty-g', name: 'Arabic Paleography', keys: [] }] }}
+          onSave={onSave}
+          onClose={vi.fn()}
+        />
+      </ConfirmProvider>,
+    )
+
+    // Initially LTR is pressed
+    const dirGroup = screen.getByRole('group', {
+      name: /direzione del gruppo|group direction|direction du groupe/i,
+    })
+    const ltrBtn = dirGroup.querySelector('button:first-child') as HTMLButtonElement
+    const rtlBtn = dirGroup.querySelector('button:last-child') as HTMLButtonElement
+    expect(ltrBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(rtlBtn).toHaveAttribute('aria-pressed', 'false')
+
+    // Append Arabic preset into empty group -> automatically sets dir to 'rtl'
+    const trigger = screen.getByRole('combobox', {
+      name: /aggiungi preset storico|append historical preset|ajouter un jeu historique/i,
+    })
+    await user.click(trigger)
+    await user.click(screen.getByRole('option', { name: /arabo|arabic|arabe/i }))
+    await user.click(
+      screen.getByRole('button', { name: /aggiungi preset$|append preset$|ajouter le jeu$/i }),
+    )
+
+    expect(rtlBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(ltrBtn).toHaveAttribute('aria-pressed', 'false')
+
+    // Toggle back to LTR and then RTL, save and verify persisted dir
+    await user.click(ltrBtn)
+    expect(ltrBtn).toHaveAttribute('aria-pressed', 'true')
+    await user.click(rtlBtn)
+    expect(rtlBtn).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('button', { name: /salva|save|enregistrer/i }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0][0].groups[0].dir).toBe('rtl')
+    unmount()
+
+    // Read-only mode hides direction toggle and renders read-only RTL badge
+    render(
+      <ConfirmProvider>
+        <VirtualKeyboardDialog
+          projectId={3}
+          canEdit={false}
+          layout={{
+            version: 1,
+            groups: [
+              {
+                id: 'ro-ar',
+                name: 'Syriac Diacritics',
+                dir: 'rtl',
+                keys: [{ id: 'k1', value: 'ܐ' }],
+              },
+            ],
+          }}
+          onSave={vi.fn().mockResolvedValue(undefined)}
+          onClose={vi.fn()}
+        />
+      </ConfirmProvider>,
+    )
+    expect(
+      screen.queryByRole('group', {
+        name: /direzione del gruppo|group direction|direction du groupe/i,
+      }),
+    ).not.toBeInTheDocument()
+    // Sidebar card + active group header both display the RTL badge
+    expect(screen.getAllByText('RTL').length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('VirtualKeyboardStrip custom RTL group rendering', () => {
+  it('renders dir="rtl" on glyph grid for custom RTL groups in Studio (ContentPane) and Table Workspace', async () => {
+    const user = userEvent.setup()
+    const rtlLayout = {
+      version: 1,
+      is_default: false,
+      updated_at: '2026-01-01T00:00:00Z',
+      groups: [
+        {
+          id: 'custom-ar',
+          name: 'Arabic Paleography',
+          dir: 'rtl' as const,
+          keys: [
+            { id: 'k-alef', value: 'ا', description: 'Alef' },
+            { id: 'k-beh', value: 'ب', description: 'Beh' },
+          ],
+        },
+      ],
+    }
+
+    // Direct strip check
+    const { unmount } = render(<VirtualKeyboardStrip layout={rtlLayout} onInsert={vi.fn()} />)
+    const directBtn = screen.getByRole('button', { name: /ا/ })
+    expect(directBtn.parentElement).toHaveAttribute('dir', 'rtl')
+    unmount()
+
+    // Studio ContentPane + TableWorkspacePanel via mocked API
+    const grid = emptyGrid(2, 2)
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/virtual-keyboard')) {
+        return new Response(JSON.stringify(rtlLayout), { status: 200 })
+      }
+      if (url.includes('/table/checks')) {
+        return new Response(JSON.stringify({ checks: [], passed: 0, failed: 0, suspects: [] }), {
+          status: 200,
+        })
+      }
+      if (url.includes('/table-headers')) {
+        return new Response(JSON.stringify({ items: [] }), { status: 200 })
+      }
+      if (url.includes('/table')) {
+        return new Response(JSON.stringify({ grid }), { status: 200 })
+      }
+      return new Response(JSON.stringify({}), { status: 200 })
+    })
+
+    // Studio (ContentPane)
+    const studioRender = render(
+      <ConfirmProvider>
+        <ContentPane
+          projectId={99}
+          blocks={[makeBlock({ content: 'كتاب' })]}
+          drafts={[]}
+          labels={[]}
+          selectedId="b1"
+          working={null}
+          {...noop}
+        />
+      </ConfirmProvider>,
+    )
+    await user.click(
+      screen.getByRole('button', {
+        name: /mostra o nascondi la tastiera|toggle virtual keyboard|afficher ou masquer le clavier/i,
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /ا/ }).parentElement).toHaveAttribute('dir', 'rtl'),
+    )
+    studioRender.unmount()
+
+    // Table Workspace (TableWorkspacePanel)
+    render(
+      <ConfirmProvider>
+        <TableWorkspacePanel
+          serverId={42}
+          projectId={99}
+          pageImageUrl={null}
+          pageId={null}
+          pageImageSize={null}
+          onSaveTable={vi.fn().mockResolvedValue('')}
+        />
+      </ConfirmProvider>,
+    )
+    await waitFor(() => expect(screen.getByTestId('mock-univer')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /tastiera|keyboard|clavier/i }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /ا/ }).parentElement).toHaveAttribute('dir', 'rtl'),
+    )
+  })
 })

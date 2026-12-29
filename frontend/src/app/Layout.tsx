@@ -15,6 +15,7 @@ import { LocaleSwitch } from './LocaleSwitch'
 import { LogoMark } from './Logo'
 import { projectIdOf, projectPath, switchProjectPath } from './projectPaths'
 import { ActiveRunsIndicator } from './RunControls'
+import { isCanvasWorkspacePath } from './routes'
 import { useRouteDocumentTitle } from './routeTitles'
 import { Menu, PageSkeleton } from './ui'
 
@@ -251,8 +252,7 @@ export default function Layout() {
   // The content has scrolled under the header: the header says so with a shadow.
   const [scrolled, setScrolled] = useState(false)
   const projectId = projectIdOf(location.pathname)
-  const isCanvasWorkspace =
-    /^\/progetti\/\d+\/studio/.test(location.pathname) || location.pathname.startsWith('/tabella')
+  const isCanvasWorkspace = isCanvasWorkspacePath(location.pathname)
   useRouteDocumentTitle()
   // Every page reads the inference state (GPU chip, banner, prefill engines): the sync on startup
   // avoids showing stale availability/latency from localStorage, which before were updated only
