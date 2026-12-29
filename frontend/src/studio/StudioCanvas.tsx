@@ -930,22 +930,23 @@ const StudioCanvas = memo(function StudioCanvas({
         }
       }
       if (
-        e.key === 'Tab' &&
+        (e.key === '[' || e.key === ']') &&
         isEditingPolygon &&
         selectedBlock &&
         interactionTool === 'select' &&
-        !e.ctrlKey &&
         !e.metaKey &&
-        !e.altKey
+        // Italian and French layouts type brackets with Option (alt) or AltGr (ctrl+alt).
+        (!e.ctrlKey || e.altKey)
       ) {
         e.preventDefault()
+        const isPrev = e.key === '['
         const count = selectedBlock.points.length
         const nextIdx =
           effectiveActiveVertexIndex === null
-            ? e.shiftKey
+            ? isPrev
               ? count - 1
               : 0
-            : (effectiveActiveVertexIndex + (e.shiftKey ? -1 : 1) + count) % count
+            : (effectiveActiveVertexIndex + (isPrev ? -1 : 1) + count) % count
         setActiveVertexIndex(nextIdx)
         const pt = selectedBlock.points[nextIdx]
         announce(

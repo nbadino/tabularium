@@ -2934,7 +2934,7 @@ export const fr: Dict = {
     polygonHint:
       'Clic pour ajouter des sommets · Double-clic ou Entrée pour fermer · Échap pour annuler',
     polygonEditHint:
-      'Faites glisser un sommet pour remodeler · Cliquez un milieu pour ajouter · Suppr retire le point',
+      'Faites glisser un sommet pour remodeler · [ / ] parcourt les sommets · Cliquez un milieu pour ajouter · Suppr retire le point',
     selectHint:
       'Faites glisser ou utilisez les flèches sur un bloc · Alt+flèches redimensionne · Espace déplace la page',
     rectHint:

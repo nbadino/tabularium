@@ -2907,7 +2907,7 @@ export const it = {
     polygonHint:
       'Clic per aggiungere vertici · Doppio clic o Invio per chiudere · Esc per annullare',
     polygonEditHint:
-      'Trascina un vertice per modificare · Clicca un punto medio per aggiungere · Canc rimuove il punto',
+      'Trascina un vertice per modificare · [ / ] scorre i vertici · Clicca un punto medio per aggiungere · Canc rimuove il punto',
     selectHint:
       'Trascina o usa le frecce su un blocco · Alt+frecce ridimensiona · Space sposta la pagina',
     rectHint: 'Trascina o clicca due angoli per creare un rettangolo · Space sposta la pagina',
