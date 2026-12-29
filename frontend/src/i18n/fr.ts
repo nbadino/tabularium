@@ -3711,6 +3711,8 @@ export const fr: Dict = {
     cancellingNote:
       'Annulation en cours : le benchmark s’arrêtera après la page en cours et fermera le serveur local éventuel.',
     cancelledNote: 'Benchmark annulé. Les modèles déjà terminés restent visibles ci-dessous.',
+    endpointUrl: 'URL du point de terminaison',
+    servedModel: 'Nom du modèle servi',
     order: 'Ordre (↓)',
     tables: 'Tableaux ok',
     seconds: 'Secondes',

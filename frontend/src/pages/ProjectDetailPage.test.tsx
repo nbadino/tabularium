@@ -688,4 +688,59 @@ describe('ProjectDetailPage — Pages tab', () => {
       vi.mocked(apiPost).mockImplementation(defaultPost)
     }
   })
+
+  it('keeps Date, Issue, and Page Number columns visible with min-widths in Table view for inline editing', async () => {
+    vi.mocked(apiPatch).mockClear()
+    vi.mocked(apiPatch).mockResolvedValue({})
+    state.pages = [
+      {
+        ...page(1, 'new'),
+        issue_date: '1902-05-14',
+        issue_no: '12',
+        page_no: '3',
+      },
+    ]
+    renderPage()
+    await screen.findByRole('link', { name: /p1\.png/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Tabella' }))
+
+    const dateInput = await screen.findByLabelText(/Data edizione di/)
+    const issueInput = screen.getByLabelText(/Annata o numero di/)
+    const pageNoInput = screen.getByLabelText(/Numero di pagina di/)
+
+    const dateTd = dateInput.closest('td')!
+    const issueTd = issueInput.closest('td')!
+    const pageNoTd = pageNoInput.closest('td')!
+
+    expect(dateTd.className).not.toContain('hidden')
+    expect(dateTd.className).not.toContain('xl:table-cell')
+    expect(dateTd.className).toContain('min-w-32')
+
+    expect(issueTd.className).not.toContain('hidden')
+    expect(issueTd.className).not.toContain('xl:table-cell')
+    expect(issueTd.className).toContain('min-w-28')
+
+    expect(pageNoTd.className).not.toContain('hidden')
+    expect(pageNoTd.className).not.toContain('xl:table-cell')
+    expect(pageNoTd.className).toContain('min-w-16')
+
+    const headers = screen.getAllByRole('columnheader')
+    const dateTh = headers.find((h) => h.className.includes('min-w-32'))
+    const issueTh = headers.find((h) => h.className.includes('min-w-28'))
+    const pageNoTh = headers.find((h) => h.className.includes('min-w-16'))
+    expect(dateTh).toBeDefined()
+    expect(issueTh).toBeDefined()
+    expect(pageNoTh).toBeDefined()
+    for (const th of [dateTh!, issueTh!, pageNoTh!]) {
+      expect(th.className).not.toContain('hidden')
+      expect(th.className).not.toContain('xl:table-cell')
+    }
+
+    fireEvent.change(pageNoInput, { target: { value: '7' } })
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/pages/1', {
+        page_no: '7',
+      }),
+    )
+  })
 })

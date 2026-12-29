@@ -3590,6 +3590,8 @@ export const en: Dict = {
     cancellingNote:
       'Cancelling: the benchmark will stop after the current page and shut down any local server.',
     cancelledNote: 'Benchmark cancelled. Any completed models remain visible below.',
+    endpointUrl: 'Endpoint URL',
+    servedModel: 'Served model name',
     order: 'Order (↓)',
     tables: 'Tables ok',
     seconds: 'Seconds',
