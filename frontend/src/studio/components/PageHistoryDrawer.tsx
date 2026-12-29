@@ -54,6 +54,7 @@ function triggerTone(trigger: string): 'neutral' | 'ok' | 'warn' | 'sig' {
       return 'ok'
     case 'submit':
     case 'restore':
+    case 'bulk_replace':
       return 'warn'
     case 'clear':
     case 'delete_block':
@@ -449,17 +450,11 @@ function DiffCard({ diff }: { diff: BlockRevisionDiff }) {
             part.kind === 'same' ? (
               <span key={idx}>{part.text}</span>
             ) : part.kind === 'del' ? (
-              <del
-                key={idx}
-                className="rounded-sm bg-[color:var(--color-sig-wash)] px-0.5 text-[color:var(--color-sig-text)] line-through"
-              >
+              <del key={idx} className="diff-del">
                 {part.text}
               </del>
             ) : (
-              <ins
-                key={idx}
-                className="rounded-sm bg-[color:var(--color-ok-wash)] px-0.5 text-[color:var(--color-ok)] no-underline"
-              >
+              <ins key={idx} className="diff-ins">
                 {part.text}
               </ins>
             ),
@@ -483,15 +478,11 @@ function DiffCard({ diff }: { diff: BlockRevisionDiff }) {
               <span className="text-[color:var(--color-ink-2)]">
                 {t('history.cellCoord', { r: cell.r + 1, c: cell.c + 1 })}
               </span>
-              <del className="rounded-sm bg-[color:var(--color-sig-wash)] px-1 text-[color:var(--color-sig-text)] line-through">
-                {cell.oldText || t('history.emptyValue')}
-              </del>
+              <del className="diff-del px-1">{cell.oldText || t('history.emptyValue')}</del>
               <span aria-hidden="true" className="text-[color:var(--color-ink-3)]">
                 →
               </span>
-              <ins className="rounded-sm bg-[color:var(--color-ok-wash)] px-1 text-[color:var(--color-ok)] no-underline">
-                {cell.newText || t('history.emptyValue')}
-              </ins>
+              <ins className="diff-ins px-1">{cell.newText || t('history.emptyValue')}</ins>
             </div>
           ))}
         </div>

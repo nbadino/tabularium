@@ -8,6 +8,7 @@ full (start, state, stop-before-start, stop) without depending on downloaded wei
 from __future__ import annotations
 
 import dataclasses
+import shutil
 import sys
 import threading
 import time
@@ -19,12 +20,16 @@ from app.main import app
 from app.services import model_adapters, model_registry, serve_manager
 from fastapi.testclient import TestClient
 
+_FAKE_INSTALLED_DIRS: list[Path] = []
+
 
 @pytest.fixture(autouse=True)
 def _stop_any_active_server():
     init_db()
     yield
     serve_manager.stop()
+    while _FAKE_INSTALLED_DIRS:
+        shutil.rmtree(_FAKE_INSTALLED_DIRS.pop(), ignore_errors=True)
 
 
 def _start_threads() -> list:
@@ -102,6 +107,8 @@ def _fake_installed(adapter_id: str) -> None:
     d.mkdir(parents=True, exist_ok=True)
     (d / "config.json").write_text("{}", encoding="utf-8")
     (d / "model.safetensors").write_bytes(b"\x00")
+    if d not in _FAKE_INSTALLED_DIRS:
+        _FAKE_INSTALLED_DIRS.append(d)
 
 
 def test_start_refuses_uninstalled_model():

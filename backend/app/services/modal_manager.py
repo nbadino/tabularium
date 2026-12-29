@@ -16,7 +16,6 @@ infrastructure, not a queue system.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
@@ -183,24 +182,12 @@ def _watch(task: ModalTask) -> None:
 
 def _persisted_running() -> dict | None:
     """Recover the minimum observable state of a task that survived the restart."""
-    row = jobstore.running("modal")
-    if row is None:
+    recovered = jobstore.recover_running(
+        "modal", "Modal process no longer present after the restart"
+    )
+    if recovered is None:
         return None
-    pid = int(row["pid"] or 0)
-    try:
-        if pid <= 0:
-            raise OSError("Modal PID missing")
-        os.kill(pid, 0)
-    except OSError:
-        try:
-            jobstore.fail(row["id"], "Modal process no longer present after the restart")
-        except sqlite3.OperationalError:
-            pass
-        return None
-    try:
-        command = json.loads(row["command_json"] or "{}")
-    except (TypeError, ValueError):
-        command = {}
+    row, pid, command = recovered
     return {
         "id": row["id"],
         "owner_id": row["owner_id"],

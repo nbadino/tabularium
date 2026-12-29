@@ -6,12 +6,15 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from ..adapters import annotations as annotationstore
+from ..adapters import revisions as revstore
 from ..adapters import search as index
 from ..domain import search_text
 from ..errors import AppError
 from . import audit as auditsvc
 from . import blocks as blockssvc
 from . import live as livesvc
+from . import pages as pagessvc
+from . import revisions as revisionssvc
 
 if TYPE_CHECKING:
     from ..schemas import SearchReplaceIn
@@ -106,6 +109,18 @@ def _replace_item(
         ],
         "passage_count": int(passage_count),
     }
+
+
+def _page_label(row: dict[str, Any]) -> str:
+    """Readable page label matching frontend `pageLabel()`."""
+    clean = pagessvc._clean_rel_path(str(row.get("rel_path") or ""))
+    pdf_page = row.get("pdf_page")
+    if pdf_page is not None:
+        return f"{clean} · p. {int(pdf_page) + 1}"
+    page_no = row.get("page_no")
+    if page_no:
+        return f"{clean} · {page_no}"
+    return clean or f"page {row['page_id']}"
 
 
 def _notify_live(page_id: int, revision: int, actor: dict | None) -> None:
@@ -246,7 +261,7 @@ def replace(
     # --- Transactional apply -------------------------------------------------
     updated_revisions: dict[int, int] = {}
     with annotationstore.writing() as writer:
-        rows = index.candidates_for_replace(
+        candidate_rows = index.candidates_for_replace(
             project_id,
             collection_id=payload.collection_id,
             status=payload.status,
@@ -257,7 +272,7 @@ def replace(
         pending: list[
             tuple[dict[str, Any], dict | None, str | None, dict | None, list[dict], int, int]
         ] = []
-        for row in rows:
+        for row in candidate_rows:
             grid = row["grid"]
             content = str(row["content"] or "")
             if grid is not None:
@@ -306,28 +321,92 @@ def replace(
             }
 
         expected_map = payload.expected_revisions or {}
-        affected_pages = sorted({int(row["page_id"]) for row, *_ in pending})
+        page_rows: dict[int, dict[str, Any]] = {}
+        for row, *_ in pending:
+            pid = int(row["page_id"])
+            if pid not in page_rows:
+                page_rows[pid] = row
+        affected_pages = sorted(page_rows)
+
+        # Check optimistic locks for all affected pages before mutating any state so every
+        # conflicting page is reported at once and no orphan snapshots or writes are created.
+        pre_revisions: dict[int, int] = {}
+        conflicting_pages: list[dict[str, Any]] = []
+        for page_id in affected_pages:
+            current_rev = writer.revision(page_id)
+            pre_revisions[page_id] = current_rev
+            expected = expected_map.get(page_id)
+            if expected is not None and current_rev != expected:
+                conflicting_pages.append(
+                    {
+                        "page_id": page_id,
+                        "label": _page_label(page_rows[page_id]),
+                        "expected_revision": expected,
+                        "current_revision": current_rev,
+                    }
+                )
+        if conflicting_pages:
+            raise AppError(
+                409,
+                "search_replace_conflict",
+                extra={"conflicting_pages": conflicting_pages},
+            )
+
+        # Ensure every affected page has a restorable pre-replace snapshot before mutating blocks.
+        for page_id in affected_pages:
+            pre_rev = pre_revisions[page_id]
+            recent = revstore.latest_revisions(writer.conn, page_id, limit=1)
+            if not recent or int(recent[0]["revision"]) != pre_rev:
+                revisionssvc.record_snapshot(
+                    writer.conn,
+                    page_id,
+                    revision=pre_rev,
+                    actor=actor,
+                    trigger="autosave",
+                )
+
         for page_id in affected_pages:
             expected = expected_map.get(page_id)
             changed = writer.bump_revision(page_id, expected)
             if expected is not None and changed != 1:
-                raise AppError(409, "search_replace_conflict")
+                raise AppError(
+                    409,
+                    "search_replace_conflict",
+                    extra={
+                        "conflicting_pages": [
+                            {
+                                "page_id": page_id,
+                                "label": _page_label(page_rows[page_id]),
+                                "expected_revision": expected,
+                                "current_revision": writer.revision(page_id),
+                            }
+                        ]
+                    },
+                )
 
         total_replacements = 0
-        for row, grid, new_content, new_grid, _, _, rcount in pending:
+        for row, _grid, updated_content, updated_grid, _, _, rcount in pending:
             block_id = int(row["block_id"])
-            if new_grid is not None:
-                writer.upsert_table(block_id, new_grid)
-            elif new_content is not None:
+            if updated_grid is not None:
+                writer.upsert_table(block_id, updated_grid)
+            elif updated_content is not None:
                 blockssvc.rebase_block_tags_if_changed(
-                    writer, block_id, str(row["content"] or ""), new_content
+                    writer, block_id, str(row["content"] or ""), updated_content
                 )
-                writer.update_fields(block_id, {"content": new_content})
+                writer.update_fields(block_id, {"content": updated_content})
             writer.mark_edited(block_id)
             total_replacements += rcount
 
         for page_id in affected_pages:
-            updated_revisions[page_id] = writer.revision(page_id)
+            new_rev = writer.revision(page_id)
+            updated_revisions[page_id] = new_rev
+            revisionssvc.record_snapshot(
+                writer.conn,
+                page_id,
+                revision=new_rev,
+                actor=actor,
+                trigger="bulk_replace",
+            )
 
         auditsvc.record(
             writer.conn,

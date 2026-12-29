@@ -41,7 +41,7 @@ jobs:
         working-directory: backend
         run: |
           python -m pip install -c constraints.txt -r requirements.txt -r requirements-dev.txt
-          python -m pytest tests -q
+          python -m pytest tests -n auto --dist loadfile -q
       - name: Install, test and build the frontend
         working-directory: frontend
         run: |
