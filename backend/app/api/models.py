@@ -9,11 +9,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import tempfile
+from pathlib import Path
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
-from ..errors import raise_mapped_error
+from ..errors import AppError, raise_mapped_error
 from ..services import auth as authsvc
 from ..services import custom_models as custom_models_svc
 from ..services import (
@@ -50,6 +53,124 @@ def add_custom_model(payload: dict, _admin: AdminUser) -> dict:
         return custom_models_svc.create(payload)
     except ValueError as exc:
         raise_mapped_error(400, "model_custom_invalid", exc, logger=logger)
+
+
+def _parse_optional_bool(value: object) -> bool | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        return value
+    raw = str(value).strip().lower()
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    return None
+
+
+def _parse_optional_int(value: object) -> int | None:
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        return int(str(value).strip())
+    except ValueError as exc:
+        raise ValueError("max_model_len must be an integer") from exc
+
+
+def _parse_optional_float(value: object) -> float | None:
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        return float(str(value).strip())
+    except ValueError as exc:
+        raise ValueError("gpu_memory_utilization must be a number") from exc
+
+
+@router.post("/api/models/import")
+async def import_model(request: Request, _admin: AdminUser) -> dict:
+    """Import a model from an uploaded `.zip`/`.tar.gz` archive or a local server directory."""
+    content_type = (request.headers.get("content-type") or "").lower()
+    tmp_path: Path | None = None
+    archive_filename: str | None = None
+    fields: dict[str, object] = {}
+
+    try:
+        if "multipart/form-data" in content_type:
+            form = await request.form()
+            for key, value in form.multi_items():
+                if isinstance(value, StarletteUploadFile):
+                    if key == "file" and (value.filename or value.size):
+                        archive_filename = value.filename or "model-archive"
+                        suffix = "".join(Path(archive_filename).suffixes[-2:])
+                        with tempfile.NamedTemporaryFile(
+                            prefix="tabularium-import-",
+                            suffix=suffix or ".bin",
+                            delete=False,
+                        ) as tmp:
+                            tmp_path = Path(tmp.name)
+                            while True:
+                                chunk = await value.read(256 * 1024)
+                                if not chunk:
+                                    break
+                                tmp.write(chunk)
+                        await value.close()
+                else:
+                    fields[key] = value
+        else:
+            try:
+                body = await request.json()
+            except ValueError as exc:
+                raise ValueError("expected multipart form data or a JSON payload") from exc
+            if not isinstance(body, dict):
+                raise ValueError("expected a JSON object")
+            fields = body
+
+        return await asyncio.to_thread(
+            model_registry.import_model_source,
+            archive_path=tmp_path,
+            archive_filename=archive_filename,
+            source_path=str(fields.get("source_path") or "").strip() or None,
+            adapter_id=str(fields.get("adapter_id") or "").strip() or None,
+            display_name=str(fields.get("display_name") or "").strip() or None,
+            base_adapter_id=str(fields.get("base_adapter_id") or "").strip() or None,
+            served_model_name=str(fields.get("served_model_name") or "").strip() or None,
+            trust_remote_code=_parse_optional_bool(fields.get("trust_remote_code")),
+            max_model_len=_parse_optional_int(fields.get("max_model_len")),
+            gpu_memory_utilization=_parse_optional_float(fields.get("gpu_memory_utilization")),
+            extra_args=(
+                str(fields.get("extra_args")).strip()
+                if fields.get("extra_args") is not None
+                else None
+            ),
+            force=bool(_parse_optional_bool(fields.get("force"))),
+        )
+    except (ValueError, OSError) as exc:
+        raise_mapped_error(
+            400,
+            "model_import_failed",
+            exc,
+            logger=logger,
+            params={"reason": str(exc)},
+        )
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
+@router.get("/api/models/{adapter_id}/export")
+def export_model(adapter_id: str, _admin: AdminUser) -> StreamingResponse:
+    """Stream an installed model checkpoint as a `.tar.gz` archive with `tabularium-model.json`."""
+    try:
+        filename, stream = model_registry.export_model_archive(adapter_id)
+    except FileNotFoundError as exc:
+        raise AppError(404, "model_not_installed") from exc
+    except ValueError as exc:
+        raise_mapped_error(400, "model_export_failed", exc, logger=logger)
+    return StreamingResponse(
+        stream,
+        media_type="application/gzip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.delete("/api/models/custom/{adapter_id}")
