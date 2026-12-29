@@ -7,7 +7,7 @@ local machine, a rented Vast.ai GPU and any server started by hand:
 
     python indra_native_gateway.py --model-dir <snapshot of datalab-to/indra-ocr> \\
         --host 127.0.0.1 --port 8889 [--device auto|cpu|cuda] [--threads 4] \\
-        [--workers 1] [--math] [--api-key SECRET]
+        [--workers 1] [--no-math] [--api-key SECRET]
 
 Routes: `GET /health` ({"status": "ready"|"starting"|"failed"}), `GET /v1/models` (the
 served model name, so the readiness probes written for vLLM work unchanged) and
@@ -324,10 +324,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8889)
     parser.add_argument("--device", choices=DEVICES, default="auto")
-    # `indra_ocr.load` defaults: four threads per converter, math off.
+    # `indra_ocr.load` defaults: four threads per converter, math on.
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--workers", type=int, default=1)
-    parser.add_argument("--math", action=argparse.BooleanOptionalAction, default=False)
+    parser.add_argument("--math", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--served-model-name", default="indra-ocr")
     # A module next to this file or inside --model-dir that reads the page instead of the vendor pipeline.
     parser.add_argument("--line-reader", default="")
@@ -343,6 +343,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--line-reader is the name of a .py file, not a path")
     if args.line_reader and args.math:
         parser.error("--math belongs to the vendor pipeline, not to a line reader")
+    if args.math is None:
+        args.math = not args.line_reader
     return args
 
 

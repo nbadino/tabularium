@@ -143,6 +143,12 @@ Notable changes to Tabularium. The format follows
   (`POST /api/projects/{id}/import-upload/check`). A folder import does the same check first.
 
 ### Changed
+- **Indra OCR moves to `indra-ocr` 1.3.1 and the `v1.2.0` models**: on 16 approved Lloyd's pages
+  the table cells read entirely right go from 7% to 25%. Math as LaTeX is on by default, as in the
+  vendor's package; a saved setting keeps its value. The models must be downloaded again (a folder
+  holding `v1.1.0` is reported as not installed) and the runtime updates itself on the next start.
+  The licence of the new weights limits free commercial use to $5M of revenue or funding (it was
+  $20M).
 - **Dependencies**: Univer 1.5, Recharts 3 and `huggingface-hub` 2.4, with the minor updates of
   the Python and npm groups. NumPy keeps its `>=2` floor: 2.5 has no build for Python 3.11.
 - **PaddleOCR-VL moves from 1.6 to 1.8**: new weights, PP-DocLayoutV4 and the `v1.8` pipeline, on
