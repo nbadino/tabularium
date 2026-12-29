@@ -12,6 +12,8 @@ import StudioCanvas from './StudioCanvas'
 const fit = vi.fn()
 const zoomBy = vi.fn()
 const zoomTo100 = vi.fn()
+const centerOnBox = vi.fn()
+const fitBox = vi.fn()
 const endPan = vi.fn()
 
 vi.mock('./useViewport', () => ({
@@ -23,6 +25,8 @@ vi.mock('./useViewport', () => ({
     fit,
     zoomBy,
     zoomTo100,
+    centerOnBox,
+    fitBox,
     endPan,
     startPan: vi.fn(),
     movePan: vi.fn(),
@@ -100,6 +104,8 @@ beforeEach(() => {
   fit.mockReset()
   zoomBy.mockReset()
   zoomTo100.mockReset()
+  centerOnBox.mockReset()
+  fitBox.mockReset()
   endPan.mockReset()
 })
 
@@ -250,5 +256,38 @@ describe('StudioCanvas keyboard zoom', () => {
       />,
     )
     expect(queryByTestId('konva-rect-draft-preview')).toBeNull()
+  })
+
+  it('triggers fitBox on Alt+Shift+F when a block is selected', () => {
+    renderCanvas({
+      blocks: [
+        {
+          id: 'srv-1',
+          serverId: 1,
+          label: 'Text',
+          kind: 'rect',
+          points: [
+            { x: 10, y: 20 },
+            { x: 110, y: 60 },
+          ],
+          content: 'Row 1',
+          orderIdx: 1,
+          confirmed: true,
+        },
+      ],
+      selectedId: 'srv-1',
+      selectionOrigin: 'canvas',
+    })
+
+    const event = new KeyboardEvent('keydown', {
+      key: 'F',
+      code: 'KeyF',
+      altKey: true,
+      shiftKey: true,
+      cancelable: true,
+    })
+    window.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    expect(fitBox).toHaveBeenCalledWith({ x: 10, y: 20, w: 100, h: 40 })
   })
 })

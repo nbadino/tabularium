@@ -70,6 +70,12 @@ interface StudioCanvasProps {
   overlayOpacity?: number
   /** Toggle block overlay visibility (shortcut M when merge is inactive). */
   onToggleOverlays?: () => void
+  /** Automatically pan the stage to center a block selected outside the canvas. */
+  autoCenterSelection?: boolean
+  /** Origin of the latest selection; `'canvas'` clicks skip auto-centering. */
+  selectionOrigin?: 'canvas' | 'external'
+  /** Monotonic counter bumped on external row selections so re-clicking the same row re-centers. */
+  selectionSeq?: number
   /** Temporary preview outline for a selected pending prefill draft (display coordinates). */
   draftPreview?: { points: Pt[]; label?: string } | null
 }
@@ -108,6 +114,9 @@ const StudioCanvas = memo(function StudioCanvas({
   showOverlays = true,
   overlayOpacity = 100,
   onToggleOverlays,
+  autoCenterSelection = true,
+  selectionOrigin = 'external',
+  selectionSeq = 0,
   draftPreview = null,
 }: StudioCanvasProps) {
   const { t, tn } = useI18n()
@@ -183,6 +192,59 @@ const StudioCanvas = memo(function StudioCanvas({
   useEffect(() => {
     setActiveVertexIndex(null)
   }, [selectedId, tool, effectiveSelectedIds.length])
+
+  const activeSelectionBox = useMemo(() => {
+    if (selectedBlocks.length >= 2) return unionBbox(selectedBlocks)
+    if (selectedBlock && selectedBlock.points.length >= 2) return bboxPoints(selectedBlock.points)
+    if (draftPreview && draftPreview.points.length >= 2) return bboxPoints(draftPreview.points)
+    return null
+  }, [selectedBlocks, selectedBlock, draftPreview])
+
+  const activeSelectionBoxRef = useRef(activeSelectionBox)
+  activeSelectionBoxRef.current = activeSelectionBox
+  const centerOnBoxRef = useRef(vp.centerOnBox)
+  centerOnBoxRef.current = vp.centerOnBox
+  const lastCenteredKeyRef = useRef('')
+
+  const selectionIdentity =
+    effectiveSelectedIds.length > 0
+      ? effectiveSelectedIds.join(',')
+      : draftPreview
+        ? `draft:${selectedId ?? ''}`
+        : ''
+  const selectionKey = selectionIdentity ? `${selectionSeq}:${selectionIdentity}` : ''
+
+  useEffect(() => {
+    if (!selectionKey) {
+      lastCenteredKeyRef.current = ''
+      return
+    }
+    if (!autoCenterSelection || selectionOrigin === 'canvas') {
+      lastCenteredKeyRef.current = selectionKey
+      return
+    }
+    if (lastCenteredKeyRef.current === selectionKey) return
+    if (
+      containerSize.w <= 0 ||
+      containerSize.h <= 0 ||
+      imageNatural.w <= 0 ||
+      imageNatural.h <= 0
+    ) {
+      return
+    }
+    const box = activeSelectionBoxRef.current
+    if (!box) return
+    lastCenteredKeyRef.current = selectionKey
+    centerOnBoxRef.current(box)
+  }, [
+    autoCenterSelection,
+    containerSize.h,
+    containerSize.w,
+    imageNatural.h,
+    imageNatural.w,
+    selectionKey,
+    selectionOrigin,
+  ])
 
   const handleMoveVertex = useCallback(
     (id: string, index: number, pt: Pt) => {
@@ -524,6 +586,29 @@ const StudioCanvas = memo(function StudioCanvas({
     announce(t('canvas.announceZoom', { pct: 100 }))
   }, [announce, t, vp.zoomTo100])
 
+  const handleFocusSelected = useCallback(() => {
+    if (!activeSelectionBox) return
+    if (
+      imageNatural.w <= 0 ||
+      imageNatural.h <= 0 ||
+      containerSize.w <= 0 ||
+      containerSize.h <= 0
+    ) {
+      return
+    }
+    vp.fitBox(activeSelectionBox)
+    announce(t('canvas.announceFocusBlock'))
+  }, [
+    activeSelectionBox,
+    announce,
+    containerSize.h,
+    containerSize.w,
+    imageNatural.h,
+    imageNatural.w,
+    t,
+    vp.fitBox,
+  ])
+
   const onViewportKeyDown = useKeyboardPan({
     onPan: handlePan,
     onFit: handleFit,
@@ -597,7 +682,7 @@ const StudioCanvas = memo(function StudioCanvas({
           setPeekingRaw(true)
         }
       }
-      // Canvas keyboard zoom uses Alt+Shift with +, =, -, or 0 so native Ctrl/Cmd browser page
+      // Canvas keyboard zoom uses Alt+Shift with +, =, -, 0, or F so native Ctrl/Cmd browser page
       // zoom remains unobstructed (WCAG 2.2 SC 1.4.4 / Technique G142).
       if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
         const isFit = e.key === '0' || e.key === ')' || e.code === 'Digit0' || e.code === 'Numpad0'
@@ -605,9 +690,11 @@ const StudioCanvas = memo(function StudioCanvas({
           e.key === '-' || e.key === '_' || e.code === 'Minus' || e.code === 'NumpadSubtract'
         const isZoomIn =
           e.key === '+' || e.key === '=' || e.code === 'Equal' || e.code === 'NumpadAdd'
-        if (isFit || isZoomOut || isZoomIn) {
+        const isFocusBlock = e.key.toLowerCase() === 'f' || e.code === 'KeyF'
+        if (isFit || isZoomOut || isZoomIn || isFocusBlock) {
           e.preventDefault()
           if (isFit) handleFit()
+          else if (isFocusBlock) handleFocusSelected()
           else handleZoomBy(isZoomOut ? 1 / 1.25 : 1.25)
         }
       }
@@ -642,6 +729,7 @@ const StudioCanvas = memo(function StudioCanvas({
     finishPolygon,
     handleDeleteVertex,
     handleFit,
+    handleFocusSelected,
     handleZoomBy,
     interactive,
     isMultiSelect,
@@ -1382,8 +1470,8 @@ const StudioCanvas = memo(function StudioCanvas({
         />
       )}
 
-      {containerSize.w >= 540 && !isMultiSelect && (
-        <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-360px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
+      {containerSize.w >= 720 && !isMultiSelect && (
+        <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-520px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
           {overlay ? t('consensus.canvasHint') : interactionHint}
           {tool === 'polygon' &&
             polyVerts.length >= 3 &&
@@ -1399,6 +1487,8 @@ const StudioCanvas = memo(function StudioCanvas({
         onZoomIn={() => handleZoomBy(1.25)}
         onFit={handleFit}
         onZoomTo100={handleZoomTo100}
+        onFocusSelected={handleFocusSelected}
+        canFocusSelected={activeSelectionBox !== null}
         onPan={handlePan}
         className="absolute bottom-2 right-2"
       />
