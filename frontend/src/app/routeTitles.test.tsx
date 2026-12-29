@@ -7,11 +7,12 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LOCALES, setLocale, t } from '../i18n'
 import {
+  CANONICAL_ROUTES,
   isAdminProtectedPath,
   isCanvasWorkspacePath,
-  ROUTE_METADATA,
-  ROUTE_PATHS,
-} from './routeMetadata'
+  ROUTES,
+  samplePathForPattern,
+} from './routes'
 import {
   formatDocumentTitle,
   ROUTE_TITLES,
@@ -20,28 +21,7 @@ import {
   useRouteDocumentTitle,
 } from './routeTitles'
 
-const ALL_APP_ROUTES = [
-  '/projects',
-  '/projects/1',
-  '/projects/1/recognitions',
-  '/projects/1/recognitions/42',
-  '/projects/1/studio',
-  '/projects/1/review',
-  '/projects/1/search',
-  '/projects/1/tables',
-  '/projects/1/advanced',
-  '/projects/1/fine-tuning',
-  '/projects/1/fine-tuning/data',
-  '/projects/1/fine-tuning/train',
-  '/projects/1/fine-tuning/evaluate',
-  '/projects/1/fine-tuning/compare',
-  '/models',
-  '/playground',
-  '/settings',
-  '/about',
-  '/users',
-  '/table/9',
-]
+const ALL_APP_ROUTES = CANONICAL_ROUTES.map((route) => samplePathForPattern(route.pattern))
 
 function extractCanonicalAppRoutes(appSource: string): string[] {
   const routes: string[] = []
@@ -51,11 +31,11 @@ function extractCanonicalAppRoutes(appSource: string): string[] {
     if (tag.includes('LegacyRedirect') || tag.includes('LEGACY_PATHS')) continue
     if (/\bpath=["']\*["']/.test(tag)) continue
 
-    const exprPath = /\bpath=\{ROUTE_PATHS\.([A-Za-z0-9_]+)\}/.exec(tag)
+    const exprPath = /\bpath=\{ROUTES\.([A-Za-z0-9_]+)\.routePath\}/.exec(tag)
     if (exprPath) {
-      const key = exprPath[1] as keyof typeof ROUTE_PATHS
-      expect(ROUTE_PATHS[key], `Unknown ROUTE_PATHS.${key} in App.tsx`).toBeDefined()
-      routes.push(ROUTE_PATHS[key])
+      const key = exprPath[1] as keyof typeof ROUTES
+      expect(ROUTES[key], `Unknown ROUTES.${key} in App.tsx`).toBeDefined()
+      routes.push(ROUTES[key].pattern)
       continue
     }
 
@@ -90,8 +70,8 @@ afterEach(() => {
   document.title = ''
 })
 
-describe('routeTitles, routeMetadata & useDocumentTitle', () => {
-  it('resolves a distinct localized title for every canonical English route and / in it, en, and fr', () => {
+describe('routeTitles, routes & useDocumentTitle', () => {
+  it('resolves a distinct localized title for every canonical route in it, en, and fr without falling back to notFound', () => {
     for (const locale of LOCALES) {
       setLocale(locale)
       const notFoundTitle = t('notFound.title')
@@ -105,7 +85,6 @@ describe('routeTitles, routeMetadata & useDocumentTitle', () => {
         expect(title).toContain(t('app.title'))
         expect(title).not.toBe(t('app.title'))
       }
-
       const rootTitle = resolveRouteTitle('/', t)
       expect(rootTitle).toBe(t('projects.title'))
       expect(rootTitle).not.toBe(notFoundTitle)
@@ -204,15 +183,13 @@ describe('routeTitles, routeMetadata & useDocumentTitle', () => {
     }
   })
 
-  it('keeps App.tsx canonical routes in exact parity with ROUTE_METADATA and ROUTE_TITLES', () => {
+  it('keeps App.tsx canonical routes in exact parity with CANONICAL_ROUTES and ROUTE_TITLES', () => {
     const appSource = readFileSync(resolve(__dirname, '../App.tsx'), 'utf8')
     const appRoutes = extractCanonicalAppRoutes(appSource)
-    const metadataPatterns = ROUTE_METADATA.map((entry) => entry.pattern).filter((p) => p !== '/')
+    const canonicalPatterns = CANONICAL_ROUTES.map((entry) => entry.pattern)
 
     expect(appRoutes.length).toBe(ALL_APP_ROUTES.length)
-    expect(new Set(appRoutes)).toEqual(new Set(metadataPatterns))
-    expect(ROUTE_TITLES.map((entry) => entry.pattern)).toEqual(
-      ROUTE_METADATA.map((entry) => entry.pattern),
-    )
+    expect(new Set(appRoutes)).toEqual(new Set(canonicalPatterns))
+    expect(ROUTE_TITLES.map((entry) => entry.pattern)).toEqual([...canonicalPatterns, '/'])
   })
 })

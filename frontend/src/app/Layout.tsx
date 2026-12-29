@@ -15,7 +15,7 @@ import { LocaleSwitch } from './LocaleSwitch'
 import { LogoMark } from './Logo'
 import { projectIdOf, projectPath, switchProjectPath } from './projectPaths'
 import { ActiveRunsIndicator } from './RunControls'
-import { isCanvasWorkspacePath } from './routeMetadata'
+import { isCanvasWorkspacePath } from './routes'
 import { useRouteDocumentTitle } from './routeTitles'
 import { Menu, PageSkeleton } from './ui'
 

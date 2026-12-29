@@ -7,9 +7,9 @@
  * overrides take precedence while mounted and restore the route title on unmount.
  */
 import { useEffect } from 'react'
-import { useLocation } from 'react-router'
+import { matchPath, useLocation } from 'react-router'
 import { useI18n } from '../i18n'
-import { matchRouteMetadata, ROUTE_METADATA } from './routeMetadata'
+import { CANONICAL_ROUTES, normalizePathname, ROUTES } from './routes'
 
 export interface RouteTitleEntry {
   readonly pattern: string
@@ -17,9 +17,10 @@ export interface RouteTitleEntry {
 }
 
 /** Ordered from most specific to least specific so `matchPath` picks the right section. */
-export const ROUTE_TITLES: readonly RouteTitleEntry[] = ROUTE_METADATA.map(
-  ({ pattern, titleKey }) => ({ pattern, titleKey }),
-)
+export const ROUTE_TITLES: readonly RouteTitleEntry[] = [
+  ...CANONICAL_ROUTES.map(({ pattern, titleKey }) => ({ pattern, titleKey })),
+  { pattern: '/', titleKey: ROUTES.projects.titleKey },
+]
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
@@ -41,8 +42,13 @@ export function formatDocumentTitle(
 
 /** Resolves the localized section title for a pathname (without the app name suffix). */
 export function resolveRouteTitle(pathname: string, translate: Translate): string {
-  const entry = matchRouteMetadata(pathname)
-  return translate(entry ? entry.titleKey : 'notFound.title')
+  const normalized = normalizePathname(pathname)
+  for (const entry of ROUTE_TITLES) {
+    if (matchPath({ path: entry.pattern, end: true }, normalized)) {
+      return translate(entry.titleKey)
+    }
+  }
+  return translate('notFound.title')
 }
 
 const activeOverrides = new Set<symbol>()
