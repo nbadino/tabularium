@@ -3,8 +3,13 @@ also when the VLM is remote (a rented GPU behind a tunnel)."""
 
 from __future__ import annotations
 
+import subprocess
+import sys
+
 import pytest
 from app.services import paddle_official
+from app.services.inference import VllmClient
+from app.services.model_adapters import get_adapter
 from app.services.paddle_runtime import cpu_unsupported_reason
 from PIL import Image
 
@@ -106,3 +111,39 @@ def test_illegal_instruction_is_explained():
     assert "illegal instruction" in str(paddle_official._runner_failure(crashed, "PaddleOCRVL"))
     failed = subprocess.CompletedProcess([], 1, stdout="", stderr="ValueError: bad page\n")
     assert str(paddle_official._runner_failure(failed, "X")) == "X: ValueError: bad page"
+
+
+def test_the_server_key_reaches_the_official_pipeline_outside_the_arguments(monkeypatch, tmp_path):
+    """A server started with an API key answered 401: the pipeline never received the key."""
+    (tmp_path / "paddleocr.py").write_text(
+        "import json, pathlib\n"
+        "class PaddleOCRVL:\n"
+        "    def __init__(self, **options):\n"
+        "        self.options = options\n"
+        "    def predict(self, image, **_options):\n"
+        "        return [self]\n"
+        "    def save_to_json(self, save_path):\n"
+        "        path = pathlib.Path(save_path) / 'page.json'\n"
+        "        text = json.dumps(self.options.get('vl_rec_api_key'))\n"
+        "        path.write_text(json.dumps({'res': {'markdown': text}}))\n"
+        "        return path\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setattr(paddle_official, "_endpoint_alive", lambda _e: True)
+    monkeypatch.setattr(paddle_official, "_require_runtime", lambda: None)
+    monkeypatch.setattr(paddle_official.paddle_runtime, "python_bin", lambda: sys.executable)
+    commands = []
+    run = subprocess.run
+    monkeypatch.setattr(
+        paddle_official.subprocess, "run", lambda cmd, **k: commands.append(cmd) or run(cmd, **k)
+    )
+
+    def key_seen(api_key):
+        client = VllmClient(
+            url="http://127.0.0.1:1/v1", api_key=api_key, adapter=get_adapter("paddleocr-vl")
+        )
+        return client.paddle_native_page(Image.new("RGB", (10, 10)))[0]["content"]
+
+    assert key_seen("s3cret") == '"s3cret"'
+    assert key_seen("") == "null"  # no key: the vendor's own default
+    assert "s3cret" not in str(commands)

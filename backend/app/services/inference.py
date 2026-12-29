@@ -1176,6 +1176,7 @@ class VllmClient:
             image.width,
             image.height,
             vl_rec_backend=backend,
+            api_key=self.api_key,
         )
         for item in items:
             bbox = item.get("bbox") or []

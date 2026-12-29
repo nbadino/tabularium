@@ -156,7 +156,9 @@ def _parse_with_model_image(
         if use_official:
             # `parse_page` returns bboxes in image pixels: here they are normalised as prefill
             # does, so the rest of the code always sees the same 0–1000 scale.
-            pred = paddle_official.parse_page(image, client.url, client.model, w, h)
+            pred = paddle_official.parse_page(
+                image, client.url, client.model, w, h, api_key=client.api_key
+            )
             for it in pred:
                 bbox = it.get("bbox") or []
                 if len(bbox) == 4:

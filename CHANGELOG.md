@@ -20,6 +20,8 @@ Notable changes to Tabularium. The format follows
   it says that it is no longer available.
 
 ### Fixed
+- PaddleOCR-VL reads pages from a model server protected by an API key (Modal or your own vLLM):
+  the key was not passed on and the server answered 401.
 - Unlimited-OCR-2: blocks without content (images excepted) and the model's placeholders
   (`[unreadable]`, `[non-text]`…) no longer become empty boxes in the Studio: a page where the
   model looped used to fill it with hundreds of them. Bare coordinate lines are dropped, and the

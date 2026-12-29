@@ -10,6 +10,7 @@ import atexit
 import hashlib
 import json
 import numbers
+import os
 import subprocess
 import tempfile
 import threading
@@ -29,7 +30,7 @@ _LAYOUT_PREFIX = "__TABULARIUM_LAYOUT__ "
 
 
 _RUNNER = r"""
-import json, sys, warnings
+import json, os, sys, warnings
 warnings.filterwarnings("ignore")
 from paddleocr import PaddleOCRVL
 
@@ -39,6 +40,9 @@ vl_rec_max_concurrency = predict_options.pop("vl_rec_max_concurrency", None)
 constructor_options = {}
 if vl_rec_max_concurrency is not None:
     constructor_options["vl_rec_max_concurrency"] = vl_rec_max_concurrency
+api_key = os.environ.get("TABULARIUM_PADDLE_API_KEY")
+if api_key:
+    constructor_options["vl_rec_api_key"] = api_key
 pipeline = PaddleOCRVL(
     vl_rec_backend=backend,
     vl_rec_server_url=url,
@@ -676,6 +680,7 @@ def parse_page(
     height: int,
     *,
     vl_rec_backend: str = "vllm-server",
+    api_key: str = "",
 ) -> list[dict]:
     # The model server is checked first: installing the runtime for a server
     # that does not answer would only delay the error.
@@ -710,6 +715,8 @@ def parse_page(
             capture_output=True,
             text=True,
             timeout=int(config.VLLM_TIMEOUT) + 300,
+            # In the environment, not in the arguments: `ps` shows those.
+            env={**os.environ, "TABULARIUM_PADDLE_API_KEY": api_key or ""},
         )
         if result.returncode:
             raise _runner_failure(result, "PaddleOCRVL did not complete the page")
