@@ -4817,6 +4817,7 @@ export const en: Dict = {
       transform_candidate_size_mismatch: 'transform candidate dimensions do not match',
       transform_has_blocks:
         'the page has {n} blocks: accepting the transform changes the coordinates. Pass ?confirm=true.',
+      transform_job_not_found: 'batch transform job not found',
       transform_preview_kind_invalid: 'invalid transform preview kind',
       transform_preview_missing: 'transform preview not available',
       trash_project_not_found: 'project not found in Trash',
@@ -5022,5 +5023,47 @@ export const en: Dict = {
     confirmPurgeProjectBody:
       'This permanently removes project “{name}”, all of its pages, annotations, and thumbnails. Original files in an external archive folder are never touched.',
     purging: 'Deleting…',
+  },
+
+  batchTransform: {
+    menu: 'Transform',
+    rotate90Ccw: 'Rotate 90° CCW',
+    rotate90Cw: 'Rotate 90° CW',
+    rotate180: 'Rotate 180°',
+    autoDeskew: 'Auto-deskew',
+    reset: 'Reset transform',
+    annotatedSkipHint: {
+      one: '1 annotated page will be skipped by default',
+      other: '{count} annotated pages will be skipped by default',
+    },
+    confirmTitle: 'Annotated pages in selection',
+    confirmSummary: {
+      one: '1 selected page already has annotation blocks.',
+      other: '{count} selected pages already have annotation blocks.',
+    },
+    policySkip: 'Skip annotated pages (default)',
+    policySkipHint:
+      'Transform only the {unannotated} unannotated pages and keep existing annotations intact.',
+    policySkipAllAnnotated:
+      'All selected pages are annotated: choose overwrite to transform them, or cancel.',
+    policyOverwrite: 'Overwrite and delete existing annotations',
+    policyOverwriteWarn: {
+      one: 'Annotation blocks on 1 page will be permanently deleted.',
+      other: 'Annotation blocks on {count} pages will be permanently deleted.',
+    },
+    confirmSkipAction: 'Skip annotated & transform',
+    confirmOverwriteAction: 'Delete annotations & transform',
+    running: '{action} · {current} / {total} pages',
+    progressLabel: 'Batch transform progress',
+    cancelling: 'Cancelling…',
+    doneHeadline: '{action} completed',
+    cancelledHeadline: '{action} cancelled',
+    failedHeadline: '{action} failed',
+    summaryTransformed: { one: '1 transformed', other: '{count} transformed' },
+    summarySkipped: { one: '1 skipped', other: '{count} skipped' },
+    summaryNoop: { one: '1 unchanged', other: '{count} unchanged' },
+    summaryRemaining: { one: '1 remaining', other: '{count} remaining' },
+    summaryFailed: { one: '1 failed', other: '{count} failed' },
+    dismiss: 'Dismiss',
   },
 }

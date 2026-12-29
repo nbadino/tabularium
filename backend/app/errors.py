@@ -260,6 +260,7 @@ ERROR_CODES: frozenset[str] = frozenset(
         "transform_candidate_missing",
         "transform_candidate_size_mismatch",
         "transform_has_blocks",
+        "transform_job_not_found",
         "transform_preview_kind_invalid",
         "transform_preview_missing",
         "update_mode_invalid",

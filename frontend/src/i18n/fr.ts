@@ -4982,6 +4982,7 @@ export const fr: Dict = {
       transform_candidate_size_mismatch: 'dimensions du candidat de transformation incompatibles',
       transform_has_blocks:
         'la page contient {n} blocs : accepter la transformation change les coordonnées. Passez ?confirm=true.',
+      transform_job_not_found: 'transformation par lot introuvable',
       transform_preview_kind_invalid: 'type d’aperçu de transformation invalide',
       transform_preview_missing: 'aperçu de transformation indisponible',
       trash_project_not_found: 'projet introuvable dans la corbeille',
@@ -5191,5 +5192,47 @@ export const fr: Dict = {
     confirmPurgeProjectBody:
       'Cette action supprime définitivement le projet « {name} », toutes ses pages, annotations et miniatures. Les fichiers originaux d’un dossier d’archive externe ne sont jamais modifiés.',
     purging: 'Suppression…',
+  },
+
+  batchTransform: {
+    menu: 'Transformer',
+    rotate90Ccw: 'Pivoter 90° antihoraire',
+    rotate90Cw: 'Pivoter 90° horaire',
+    rotate180: 'Pivoter 180°',
+    autoDeskew: 'Redresser automatiquement',
+    reset: 'Réinitialiser la transformation',
+    annotatedSkipHint: {
+      one: '1 page annotée sera ignorée par défaut',
+      other: '{count} pages annotées seront ignorées par défaut',
+    },
+    confirmTitle: 'Pages déjà annotées dans la sélection',
+    confirmSummary: {
+      one: '1 page sélectionnée contient déjà des blocs annotés.',
+      other: '{count} pages sélectionnées contiennent déjà des blocs annotés.',
+    },
+    policySkip: 'Ignorer les pages annotées (par défaut)',
+    policySkipHint:
+      'Transformer uniquement les {unannotated} pages non annotées et conserver les annotations existantes.',
+    policySkipAllAnnotated:
+      'Toutes les pages sélectionnées sont annotées : choisissez l’écrasement pour les transformer, ou annulez.',
+    policyOverwrite: 'Écraser et supprimer les annotations existantes',
+    policyOverwriteWarn: {
+      one: 'Les blocs annotés sur 1 page seront définitivement supprimés.',
+      other: 'Les blocs annotés sur {count} pages seront définitivement supprimés.',
+    },
+    confirmSkipAction: 'Ignorer annotées et transformer',
+    confirmOverwriteAction: 'Supprimer annotations et transformer',
+    running: '{action} · {current} / {total} pages',
+    progressLabel: 'Progression de la transformation par lot',
+    cancelling: 'Annulation…',
+    doneHeadline: '{action} terminée',
+    cancelledHeadline: '{action} annulée',
+    failedHeadline: '{action} échouée',
+    summaryTransformed: { one: '1 transformée', other: '{count} transformées' },
+    summarySkipped: { one: '1 ignorée', other: '{count} ignorées' },
+    summaryNoop: { one: '1 inchangée', other: '{count} inchangées' },
+    summaryRemaining: { one: '1 restante', other: '{count} restantes' },
+    summaryFailed: { one: '1 échec', other: '{count} échecs' },
+    dismiss: 'Fermer',
   },
 }

@@ -4925,6 +4925,7 @@ export const it = {
         'dimensioni del candidato di trasformazione non compatibili',
       transform_has_blocks:
         'la pagina ha {n} blocchi: accettare la trasformazione cambia le coordinate. Passa ?confirm=true.',
+      transform_job_not_found: 'trasformazione batch non trovata',
       transform_preview_kind_invalid: 'tipo di anteprima trasformazione non valido',
       transform_preview_missing: 'anteprima della trasformazione non disponibile',
       trash_project_not_found: 'progetto non trovato nel cestino',
@@ -5134,6 +5135,48 @@ export const it = {
     confirmPurgeProjectBody:
       'Questa azione rimuove definitivamente il progetto «{name}», tutte le sue pagine, annotazioni e miniature. I file originali nella cartella archivio esterna non vengono toccati.',
     purging: 'Eliminazione…',
+  },
+
+  batchTransform: {
+    menu: 'Trasforma',
+    rotate90Ccw: 'Ruota 90° antiorario',
+    rotate90Cw: 'Ruota 90° orario',
+    rotate180: 'Ruota 180°',
+    autoDeskew: 'Raddrizza automaticamente',
+    reset: 'Ripristina trasformazione',
+    annotatedSkipHint: {
+      one: '1 pagina annotata verrà saltata per impostazione predefinita',
+      other: '{count} pagine annotate verranno saltate per impostazione predefinita',
+    },
+    confirmTitle: 'Pagine già annotate nella selezione',
+    confirmSummary: {
+      one: '1 pagina selezionata contiene già blocchi annotati.',
+      other: '{count} pagine selezionate contengono già blocchi annotati.',
+    },
+    policySkip: 'Salta le pagine annotate (predefinito)',
+    policySkipHint:
+      'Trasforma solo le {unannotated} pagine non annotate e lascia intatte le annotazioni esistenti.',
+    policySkipAllAnnotated:
+      'Tutte le pagine selezionate sono annotate: scegli la sovrascrittura per trasformarle o annulla.',
+    policyOverwrite: 'Sovrascrivi ed elimina le annotazioni esistenti',
+    policyOverwriteWarn: {
+      one: 'I blocchi annotati su 1 pagina verranno eliminati definitivamente.',
+      other: 'I blocchi annotati su {count} pagine verranno eliminati definitivamente.',
+    },
+    confirmSkipAction: 'Salta annotate e trasforma',
+    confirmOverwriteAction: 'Elimina annotazioni e trasforma',
+    running: '{action} · {current} / {total} pagine',
+    progressLabel: 'Avanzamento trasformazione batch',
+    cancelling: 'Annullamento…',
+    doneHeadline: '{action} completata',
+    cancelledHeadline: '{action} annullata',
+    failedHeadline: '{action} non riuscita',
+    summaryTransformed: { one: '1 trasformata', other: '{count} trasformate' },
+    summarySkipped: { one: '1 saltata', other: '{count} saltate' },
+    summaryNoop: { one: '1 invariata', other: '{count} invariate' },
+    summaryRemaining: { one: '1 rimanente', other: '{count} rimanenti' },
+    summaryFailed: { one: '1 errore', other: '{count} errori' },
+    dismiss: 'Chiudi',
   },
 }
 

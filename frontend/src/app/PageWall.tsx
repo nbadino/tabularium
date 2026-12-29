@@ -59,6 +59,7 @@ function PageCell({
   dropEdge,
   onDropTargetChange,
   onReorder,
+  thumbVersion,
 }: {
   page: PageItem
   position: number
@@ -69,6 +70,7 @@ function PageCell({
   dropEdge: 'before' | 'after' | null
   onDropTargetChange: (target: DropTarget | null) => void
   onReorder?: (req: PageReorderRequest) => void
+  thumbVersion?: number
 }) {
   const { t } = useI18n()
   const checked = selection?.selected.has(page.id) ?? false
@@ -189,7 +191,7 @@ function PageCell({
           <div className="lighttable aspect-[3/4] overflow-hidden">
             <img
               data-fade
-              src={`${API_BASE}/pages/${page.id}/thumbnail`}
+              src={`${API_BASE}/pages/${page.id}/thumbnail${thumbVersion ? `?v=${thumbVersion}` : ''}`}
               alt={t('home.thumbnailAlt', { path: page.rel_path })}
               loading="lazy"
               className="h-full w-full bg-white object-cover object-top"
@@ -246,6 +248,7 @@ export function PageWall({
   positionById,
   filtered = false,
   onReorder,
+  thumbVersions,
 }: {
   pages: PageItem[]
   loading: boolean
@@ -257,6 +260,8 @@ export function PageWall({
   filtered?: boolean
   /** Called when pages are dragged onto the left or right edge of a card. */
   onReorder?: (req: PageReorderRequest) => void
+  /** Per-page cache-busting version stamps for refreshed thumbnails. */
+  thumbVersions?: Record<number, number>
 }) {
   const { t } = useI18n()
   const [filter, setFilter] = useState('')
@@ -383,6 +388,7 @@ export function PageWall({
               dropEdge={dropTarget?.pageId === p.id ? dropTarget.edge : null}
               onDropTargetChange={setDropTarget}
               onReorder={onReorder}
+              thumbVersion={thumbVersions?.[p.id]}
             />
           ))}
         </ul>
