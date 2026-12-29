@@ -898,9 +898,22 @@ export interface DatasetReport {
   project_id: number
   built_at: string
   collection_scope?: CollectionScope
-  split: { ratio: number; seed: number; strategy?: string }
+  split: {
+    mode?: 'auto' | 'manual'
+    ratio: number
+    seed: number
+    strategy?: string
+    validation_scope?: CollectionScope | null
+  }
   adapter_id?: string
-  pages: { total: number; with_blocks: number; train: number; val: number }
+  pages: {
+    total: number
+    with_blocks: number
+    train: number
+    val: number
+    train_ids?: number[]
+    val_ids?: number[]
+  }
   counts: Record<string, { train: number; val: number }>
   crops_generated: number
   warnings: string[]

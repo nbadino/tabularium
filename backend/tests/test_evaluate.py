@@ -894,3 +894,88 @@ def test_an_evaluation_is_on_disk_before_it_is_announced_as_ended(monkeypatch):
         assert seen == [("running", "running"), ("done", "running")]
     finally:
         evmod._JOBS.pop(990001, None)
+
+
+def test_evaluate_replays_persisted_manual_val_ids_and_falls_back(tmp_path: Path, monkeypatch):
+    from app.db import connect
+    from app.services import dataset_builder as builder
+
+    archive = tmp_path / "archive"
+    archive.mkdir(parents=True)
+    for i in range(4):
+        Image.new("RGB", (600, 400), (240, 240, 240 - i)).save(archive / f"p{i:02}.png")
+
+    with TestClient(app) as client:
+        pid = client.post(
+            "/api/projects", json={"name": "EvalManual", "archive_dir": str(archive)}
+        ).json()["id"]
+        client.post(f"/api/projects/{pid}/scan")
+        pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
+        page_ids = [p["id"] for p in pages]
+        for idx, page_id in enumerate(page_ids):
+            client.put(
+                f"/api/pages/{page_id}/annotations",
+                json={
+                    "items": [
+                        {
+                            "label": "Text",
+                            "kind": "rect",
+                            "points": [[10, 10], [300, 150]],
+                            "content": f"eval-page-{idx}",
+                            "order_idx": 1,
+                        }
+                    ]
+                },
+            )
+        with connect() as conn:
+            conn.execute(
+                f"UPDATE pages SET status='approved' WHERE id IN ({','.join('?' for _ in page_ids)})",
+                page_ids,
+            )
+
+        # Build manual dataset holding out pages[1] and pages[3]
+        manual_val = sorted([page_ids[1], page_ids[3]])
+        res = client.post(
+            f"/api/projects/{pid}/datasets/build",
+            json={
+                "split_mode": "manual",
+                "approved_only": True,
+                "validation_page_ids": manual_val,
+            },
+        )
+        assert res.status_code == 200, res.text
+
+    # Fake finished training so evaluate_project evaluates on scope="val"
+    monkeypatch.setattr(evmod, "has_finished_training", lambda _pid: True)
+
+    class _FakeClient:
+        url = "http://127.0.0.1:9999/v1"
+        model = "fake-model"
+
+        def ping(self) -> bool:
+            return True
+
+        def layout(self, _img):
+            return [{"bbox": [16, 25, 500, 375], "label": "Text"}]
+
+        def recognize(self, _img, _label):
+            return "eval-page-ok"
+
+    monkeypatch.setattr(infmod, "get_vllm_client", lambda **_kw: _FakeClient())
+
+    eval_report = evmod.evaluate_project(pid, with_text=False)
+    evaluated_ids = sorted(p["page_id"] for p in eval_report["pages"])
+    assert evaluated_ids == manual_val
+
+    # Legacy report without train_ids/val_ids falls back to compute_split
+    report_path = builder._project_dir(pid) / "dataset" / "report.json"
+    legacy = json.loads(report_path.read_text(encoding="utf-8"))
+    legacy["pages"].pop("train_ids", None)
+    legacy["pages"].pop("val_ids", None)
+    legacy["split"] = {"ratio": 0.5, "seed": 42, "strategy": "page"}
+    report_path.write_text(json.dumps(legacy), encoding="utf-8")
+
+    expected_train, expected_val = builder.compute_split(pid, 0.5, 42, "page", approved_only=True)
+    assert expected_train and expected_val
+    fallback_report = evmod.evaluate_project(pid, with_text=False)
+    assert sorted(p["page_id"] for p in fallback_report["pages"]) == sorted(expected_val)
