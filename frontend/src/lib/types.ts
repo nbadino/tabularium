@@ -883,9 +883,12 @@ export interface VirtualKeyboardKey {
   shortcut?: string | null
 }
 
+export type VirtualKeyboardDirection = 'ltr' | 'rtl'
+
 export interface VirtualKeyboardGroup {
   id: string
   name: string
+  dir?: VirtualKeyboardDirection | null
   keys: VirtualKeyboardKey[]
 }
 
