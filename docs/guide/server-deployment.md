@@ -239,7 +239,7 @@ and domain allowlist.
   whether PKCE `S256` and requested scopes are advertised, and flags issuer mismatches.
   The client secret is neither sent nor returned.
 - **Group → role mapping**: reads group names from the configured claim (default
-  `groups`, accepting a JSON list or a space/comma-separated string) and matches them
+  `groups`, accepting a JSON list or a comma-separated string) and matches them
   case-insensitively to `admin`, `editor`, or `viewer`. When multiple rules match, the
   highest-privilege role wins (`admin > editor > viewer`); if none match, the instance's
   default role is used.

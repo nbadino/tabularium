@@ -38,20 +38,14 @@ function InlineDiffView({ segments, emptyLabel }: { segments: DiffSegment[]; emp
       {segments.map((seg, idx) => {
         if (seg.kind === 'del') {
           return (
-            <del
-              key={idx}
-              className="rounded-[2px] bg-[color:var(--color-sig-wash)] px-0.5 text-[color:var(--color-sig-text)] line-through decoration-[1.5px]"
-            >
+            <del key={idx} className="diff-del">
               {seg.text}
             </del>
           )
         }
         if (seg.kind === 'ins') {
           return (
-            <ins
-              key={idx}
-              className="rounded-[2px] bg-[color:var(--color-ok-wash)] px-0.5 text-[color:var(--color-ok)] no-underline"
-            >
+            <ins key={idx} className="diff-ins">
               {seg.text}
             </ins>
           )
@@ -88,10 +82,7 @@ function SideBySideView({
           ) : (
             gtParts.map((seg, idx) =>
               seg.kind === 'ins' ? (
-                <ins
-                  key={idx}
-                  className="rounded-[2px] bg-[color:var(--color-ok-wash)] px-0.5 text-[color:var(--color-ok)] no-underline"
-                >
+                <ins key={idx} className="diff-ins">
                   {seg.text}
                 </ins>
               ) : (
@@ -111,10 +102,7 @@ function SideBySideView({
           ) : (
             hypParts.map((seg, idx) =>
               seg.kind === 'del' ? (
-                <del
-                  key={idx}
-                  className="rounded-[2px] bg-[color:var(--color-sig-wash)] px-0.5 text-[color:var(--color-sig-text)] line-through decoration-[1.5px]"
-                >
+                <del key={idx} className="diff-del">
                   {seg.text}
                 </del>
               ) : (
@@ -185,7 +173,11 @@ export function TextDiffPanel({
 
   const controls = (
     <div className="flex flex-wrap items-center gap-2 text-[12px]">
-      <span className="mono rounded-[var(--radius-sm)] bg-[color:var(--color-fill)] px-2 py-0.5 text-[11px] text-[color:var(--color-ink-2)]">
+      <span
+        role="status"
+        aria-atomic="true"
+        className="mono rounded-[var(--radius-sm)] bg-[color:var(--color-fill)] px-2 py-0.5 text-[11px] text-[color:var(--color-ink-2)]"
+      >
         {countLabel}
       </span>
 
@@ -291,15 +283,11 @@ export function TextDiffPanel({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-1.5 text-[11px] text-[color:var(--color-ink-2)]">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
-            <del className="rounded-[2px] bg-[color:var(--color-sig-wash)] px-1 text-[color:var(--color-sig-text)] line-through">
-              abc
-            </del>
+            <del className="diff-del px-1">abc</del>
             <span>{t('diff.legendError')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <ins className="rounded-[2px] bg-[color:var(--color-ok-wash)] px-1 text-[color:var(--color-ok)] no-underline">
-              abc
-            </ins>
+            <ins className="diff-ins px-1">abc</ins>
             <span>{t('diff.legendGroundTruth')}</span>
           </span>
         </div>
@@ -307,7 +295,7 @@ export function TextDiffPanel({
       </div>
 
       {computedRows.length === 0 ? (
-        <p className="px-3 py-4 text-[12px] text-[color:var(--color-ink-2)]">
+        <p role="status" className="px-3 py-4 text-[12px] text-[color:var(--color-ink-2)]">
           {t('diff.noMatches')}
         </p>
       ) : (

@@ -306,7 +306,9 @@ describe('ContentPane multi-select and keyboard merge parity', () => {
     expect(onSplitAxisChange).toHaveBeenCalledWith('vertical')
 
     const splitPctInput = screen.getByRole('spinbutton', { name: 'Split (%)' })
+    fireEvent.focus(splitPctInput)
     fireEvent.change(splitPctInput, { target: { value: '40' } })
+    fireEvent.blur(splitPctInput)
     fireEvent.click(screen.getByRole('button', { name: 'Split' }))
     // b1 has y in [30, 50], span=20, 40% -> 30 + 8 = 38
     expect(onSplitBlock).toHaveBeenCalledWith('b1', 'horizontal', 38)

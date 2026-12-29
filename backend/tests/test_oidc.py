@@ -553,10 +553,10 @@ def test_extract_groups_and_resolve_role_precedence_and_fallback() -> None:
         "Admins",
         "Viewers",
     ]
-    assert oidc.extract_groups({"roles": "editors, viewers  admins"}, "roles") == [
+    assert oidc.extract_groups({"roles": "editors, Print Admins ,viewers"}, "roles") == [
         "editors",
+        "Print Admins",
         "viewers",
-        "admins",
     ]
     assert oidc.extract_groups({"groups": {"nested": True}}, "groups") == []
 

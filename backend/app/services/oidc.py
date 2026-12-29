@@ -119,14 +119,17 @@ def setup_from_settings(settings: dict) -> OidcSetup:
 
 
 def extract_groups(claims: dict, claim_name: str) -> list[str]:
-    """Read group names from a list claim or a space/comma-separated string claim."""
+    """Read group names from a list claim or a comma-separated string claim.
+
+    A space never separates: "Print Admins" is one group, not a member of "Admins".
+    """
     if not isinstance(claims, dict) or not claim_name:
         return []
     raw = claims.get(claim_name)
     if isinstance(raw, list):
         return [item.strip() for item in raw if isinstance(item, str) and item.strip()]
     if isinstance(raw, str):
-        return [item.strip() for item in raw.replace(",", " ").split() if item.strip()]
+        return [item.strip() for item in raw.split(",") if item.strip()]
     return []
 
 

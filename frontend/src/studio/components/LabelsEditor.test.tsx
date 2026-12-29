@@ -105,4 +105,20 @@ describe('LabelsEditor', () => {
     expect(screen.getByRole('group', { name: 'Colore' }).tagName).toBe('FIELDSET')
     expect(screen.getByRole('textbox', { name: 'Codice colore esadecimale' })).toBeInTheDocument()
   })
+
+  it('registers beforeunload while a draft or custom list edit is unsaved', async () => {
+    const user = userEvent.setup()
+    render(<LabelsEditor projectId={7} labels={LABELS} onSaved={() => {}} />)
+
+    const cleanEvent = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(cleanEvent)
+    expect(cleanEvent.defaultPrevented).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: 'Aggiungi classe' }))
+    await user.type(screen.getByPlaceholderText('Es. Nome-nave'), 'Port-of-call')
+
+    const dirtyEvent = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(dirtyEvent)
+    expect(dirtyEvent.defaultPrevented).toBe(true)
+  })
 })

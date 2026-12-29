@@ -10,6 +10,7 @@ import TaggedTextEditor from '../studio/components/TaggedTextEditor'
 import { DISPLAY_DEFAULTS } from '../studio/useDisplaySettings'
 import { CommandPalette } from './CommandPalette'
 import {
+  Drawer,
   InfoTip,
   Menu,
   Modal,
@@ -231,6 +232,78 @@ describe('Overlay and popover pointer cancellation (WCAG 2.2 SC 2.5.2)', () => {
     expect(onClose).not.toHaveBeenCalled()
 
     // Normal primary click on backdrop closes
+    primaryClick(backdrop)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('Drawer stays open on backdrop down, drag-in, drag-out, pointercancel, right-click, or closeDisabled, and closes on backdrop release', () => {
+    const onClose = vi.fn()
+    const { rerender } = render(
+      <Drawer title="Trash" onClose={onClose} closeOnBackdrop showBackdrop>
+        <button type="button">Action</button>
+      </Drawer>,
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Trash' })
+    const portal = dialog.parentElement!
+    const backdrop = dialog.previousElementSibling!
+
+    // Down-event does not dismiss
+    fireEvent.pointerDown(backdrop, { button: 0 })
+    fireEvent.mouseDown(backdrop, { button: 0 })
+    expect(onClose).not.toHaveBeenCalled()
+
+    // Abort by dragging from backdrop into the drawer panel
+    fireEvent.pointerUp(dialog, { button: 0 })
+    fireEvent.mouseUp(dialog, { button: 0 })
+    fireEvent.click(portal, { button: 0 })
+    expect(onClose).not.toHaveBeenCalled()
+
+    // Drag out from inside the drawer onto the backdrop
+    dragPointer(screen.getByRole('button', { name: 'Action' }), backdrop, portal)
+    expect(onClose).not.toHaveBeenCalled()
+
+    // pointercancel cancels pending dismissal
+    fireEvent.pointerDown(backdrop, { button: 0 })
+    fireEvent.pointerCancel(backdrop)
+    fireEvent.click(backdrop, { button: 0 })
+    expect(onClose).not.toHaveBeenCalled()
+
+    // Non-primary button (right-click) does not dismiss
+    fireEvent.pointerDown(backdrop, { button: 2 })
+    fireEvent.pointerUp(backdrop, { button: 2 })
+    fireEvent.click(backdrop, { button: 2 })
+    expect(onClose).not.toHaveBeenCalled()
+
+    // closeDisabled becoming true before release blocks dismissal
+    fireEvent.pointerDown(backdrop, { button: 0 })
+    rerender(
+      <Drawer title="Trash" onClose={onClose} closeOnBackdrop showBackdrop closeDisabled>
+        <button type="button">Action</button>
+      </Drawer>,
+    )
+    fireEvent.pointerUp(backdrop, { button: 0 })
+    fireEvent.click(backdrop, { button: 0 })
+    expect(onClose).not.toHaveBeenCalled()
+
+    // closeDisabled stays guarded on full primary click
+    primaryClick(backdrop)
+    expect(onClose).not.toHaveBeenCalled()
+
+    // closeOnBackdrop=false with visible backdrop blocks dismissal
+    rerender(
+      <Drawer title="Trash" onClose={onClose} closeOnBackdrop={false} showBackdrop>
+        <button type="button">Action</button>
+      </Drawer>,
+    )
+    primaryClick(backdrop)
+    expect(onClose).not.toHaveBeenCalled()
+
+    // Re-enable and verify normal primary click on backdrop closes
+    rerender(
+      <Drawer title="Trash" onClose={onClose} closeOnBackdrop showBackdrop>
+        <button type="button">Action</button>
+      </Drawer>,
+    )
     primaryClick(backdrop)
     expect(onClose).toHaveBeenCalledTimes(1)
   })

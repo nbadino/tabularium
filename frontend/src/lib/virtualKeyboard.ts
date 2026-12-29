@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiGet, apiPut } from './api'
 import type {
+  VirtualKeyboardDirection,
   VirtualKeyboardGroup,
   VirtualKeyboardKey,
   VirtualKeyboardLayout,
@@ -373,15 +374,57 @@ export function createKeyId(prefix = 'k'): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+export function normalizeGroupDirection(
+  raw: string | null | undefined,
+): VirtualKeyboardDirection | undefined {
+  if (raw === 'ltr' || raw === 'rtl') return raw
+  return undefined
+}
+
 export function cloneKeyboardLayout(layout: VirtualKeyboardLayout): VirtualKeyboardLayout {
   return {
     version: layout.version ?? 1,
-    groups: layout.groups.map((g) => ({
-      id: g.id,
-      name: g.name,
-      keys: g.keys.map((item) => ({ ...item })),
-    })),
+    groups: layout.groups.map((g) => {
+      const dir = normalizeGroupDirection(g.dir)
+      return {
+        id: g.id,
+        name: g.name,
+        ...(dir ? { dir } : {}),
+        keys: g.keys.map((item) => ({ ...item })),
+      }
+    }),
   }
+}
+
+export function areKeyboardLayoutsEqual(
+  a: VirtualKeyboardLayout,
+  b: VirtualKeyboardLayout,
+): boolean {
+  if ((a.version ?? 1) !== (b.version ?? 1)) return false
+  if (a.groups.length !== b.groups.length) return false
+  for (let i = 0; i < a.groups.length; i += 1) {
+    const ga = a.groups[i]
+    const gb = b.groups[i]
+    if (ga.id !== gb.id || ga.name !== gb.name) return false
+    if ((normalizeGroupDirection(ga.dir) ?? 'ltr') !== (normalizeGroupDirection(gb.dir) ?? 'ltr')) {
+      return false
+    }
+    if (ga.keys.length !== gb.keys.length) return false
+    for (let j = 0; j < ga.keys.length; j += 1) {
+      const ka = ga.keys[j]
+      const kb = gb.keys[j]
+      if (
+        ka.id !== kb.id ||
+        ka.value !== kb.value ||
+        (ka.label ?? '') !== (kb.label ?? '') ||
+        (ka.description ?? '') !== (kb.description ?? '') ||
+        (ka.shortcut ?? '') !== (kb.shortcut ?? '')
+      ) {
+        return false
+      }
+    }
+  }
+  return true
 }
 
 export type UnicodeRangeResult =
@@ -494,6 +537,25 @@ export function parseVirtualKeyboardJson(raw: string): ParseKeyboardJsonResult {
     }
     const id =
       typeof gObj.id === 'string' && gObj.id.trim() ? gObj.id.trim().slice(0, 64) : createKeyId('g')
+    let dir: VirtualKeyboardDirection | undefined
+    if (gObj.dir != null && gObj.dir !== '') {
+      if (typeof gObj.dir !== 'string') {
+        return {
+          ok: false,
+          code: 'structure',
+          detail: `Group "${name}" has a non-string "dir" value.`,
+        }
+      }
+      const cleanedDir = gObj.dir.trim().toLowerCase()
+      if (cleanedDir !== 'ltr' && cleanedDir !== 'rtl') {
+        return {
+          ok: false,
+          code: 'structure',
+          detail: `Group "${name}" has invalid "dir" value "${gObj.dir}". Expected "ltr" or "rtl".`,
+        }
+      }
+      dir = cleanedDir
+    }
     const keys: VirtualKeyboardKey[] = []
 
     for (let ki = 0; ki < gObj.keys.length; ki += 1) {
@@ -562,7 +624,7 @@ export function parseVirtualKeyboardJson(raw: string): ParseKeyboardJsonResult {
         }
       }
     }
-    groups.push({ id, name: name.slice(0, 80), keys })
+    groups.push({ id, name: name.slice(0, 80), ...(dir ? { dir } : {}), keys })
   }
 
   return { ok: true, layout: { version, groups } }
@@ -571,17 +633,21 @@ export function parseVirtualKeyboardJson(raw: string): ParseKeyboardJsonResult {
 export function serializeVirtualKeyboardJson(layout: VirtualKeyboardLayout): string {
   const clean: VirtualKeyboardLayout = {
     version: layout.version ?? 1,
-    groups: layout.groups.map((g) => ({
-      id: g.id,
-      name: g.name,
-      keys: g.keys.map((item) => ({
-        id: item.id,
-        value: item.value,
-        ...(item.label ? { label: item.label } : {}),
-        ...(item.description ? { description: item.description } : {}),
-        ...(item.shortcut ? { shortcut: item.shortcut } : {}),
-      })),
-    })),
+    groups: layout.groups.map((g) => {
+      const dir = normalizeGroupDirection(g.dir)
+      return {
+        id: g.id,
+        name: g.name,
+        ...(dir ? { dir } : {}),
+        keys: g.keys.map((item) => ({
+          id: item.id,
+          value: item.value,
+          ...(item.label ? { label: item.label } : {}),
+          ...(item.description ? { description: item.description } : {}),
+          ...(item.shortcut ? { shortcut: item.shortcut } : {}),
+        })),
+      }
+    }),
   }
   return `${JSON.stringify(clean, null, 2)}\n`
 }
