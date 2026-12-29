@@ -308,8 +308,8 @@ python3 scripts/cloud/test_cloud_connection.py --url http://127.0.0.1:8888/v1 --
 
 | GPU | Vast.ai on-demand | Serverless |
 |---|---|---|
-| RTX 3090 (24 GB) | from $0.07/h · median $0.15/h | — |
-| RTX 4090 (24 GB) | from $0.13/h · median $0.36/h | — |
+| RTX 3090 (24 GB) | from $0.07/h, median $0.15/h | — |
+| RTX 4090 (24 GB) | from $0.13/h, median $0.36/h | — |
 | L4 (24 GB) | — | ≈ $0.80/h active (Modal), $0 idle |
 | A10 (24 GB) | — | ≈ $1.10/h active (Modal), $0 idle |
 | T4 (16 GB) | — | ❌ **not usable**: vLLM refuses bfloat16 below compute capability 8.0 |

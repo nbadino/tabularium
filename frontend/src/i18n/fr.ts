@@ -1429,8 +1429,8 @@ export const fr: Dict = {
     p4: 'Recettes officielles',
     p4Body:
       'Les prompts, les coordonnées et les scripts d’entraînement suivent le dépôt d’origine de chaque modèle.',
-    license: 'Tabularium {version}, licence MIT',
-    licenseOnly: 'Tabularium, licence MIT',
+    license: 'Tabularium {version}',
+    licenseOnly: 'Tabularium',
     docs: 'Documentation',
     source: 'Code source',
     cite: 'Citer',

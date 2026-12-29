@@ -426,3 +426,10 @@ export const IconMerge = (p: IconProps) => (
     <path d="M8 6.5v3" />
   </Icon>
 )
+
+/** Comment bubble: hairline speech balloon for block annotations. */
+export const IconComment = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" />
+  </Icon>
+)

@@ -894,7 +894,7 @@ export default function SearchPage() {
           {isPreviewStale && (
             <div
               role="status"
-              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] px-3 py-2 text-[13px] text-[color:var(--color-warn)]"
+              className="mb-3 flex flex-wrap items-center justify-between gap-2 border-l-2 border-[color:var(--color-warn)] bg-[color:var(--color-sheet)] py-1.5 pl-3 text-sm text-[color:var(--color-warn)]"
             >
               <span className="inline-flex items-center gap-2 font-medium">
                 <IconWarn size={14} className="shrink-0" />
@@ -945,7 +945,7 @@ export default function SearchPage() {
           {appliedSummary && (
             <p
               role="status"
-              className="mb-3 rounded-[var(--radius-md)] border border-[color:var(--color-ok-rule)] bg-[color:var(--color-ok-wash)] px-3 py-2 text-sm font-medium text-[color:var(--color-ok)]"
+              className="mb-3 border-l-2 border-[color:var(--color-ok)] bg-[color:var(--color-sheet)] py-1.5 pl-3 text-sm font-medium text-[color:var(--color-ok)]"
             >
               {tn('search.appliedSummary', appliedSummary.blocks, {
                 replacements: appliedSummary.replacements,
@@ -971,9 +971,9 @@ export default function SearchPage() {
                     <span className="font-semibold text-[color:var(--color-ink)]">
                       {tn('search.previewSummaryBlocks', preview.blocks)}
                     </span>
-                    {' · '}
+                    {' — '}
                     {tn('search.previewSummaryPages', preview.pages)}
-                    {' · '}
+                    {' — '}
                     <span className="font-semibold text-[color:var(--color-ink)]">
                       {tn('search.previewSummaryReplacements', selectedStats.replacements)}
                     </span>
@@ -1013,7 +1013,7 @@ export default function SearchPage() {
                 </p>
               )}
 
-              <div className="grid grid-cols-1 overflow-hidden rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] lg:grid-cols-12">
+              <div className="grid grid-cols-1 overflow-hidden rounded-none border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] lg:grid-cols-12">
                 <div className="min-w-0 divide-y divide-[color:var(--color-rule)] border-b border-[color:var(--color-rule)] lg:col-span-7 lg:border-b-0 lg:border-r">
                   {preview.items.map((item) => {
                     const isChecked = checkedIds.has(item.block_id)

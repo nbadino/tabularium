@@ -489,10 +489,10 @@ export default function ProjectsPage() {
                           {/* Team details only where there is a team (docs/UX_SIMPLIFICATION.md, principle 7). */}
                           {shared(p) && (
                             <>
-                              {' '}
-                              · {t('team.ownerLine', { name: p.owner_name ?? t('team.noOwner') })}
+                              {' — '}
+                              {t('team.ownerLine', { name: p.owner_name ?? t('team.noOwner') })}
                               {p.members_count != null && (
-                                <> · {tn('team.peopleCount', p.members_count)}</>
+                                <>, {tn('team.peopleCount', p.members_count)}</>
                               )}
                             </>
                           )}

@@ -2565,7 +2565,7 @@ class IndraLloydsAdapter(IndraOcrAdapter):
     adapter_id = indra_lloyds_spec.ADAPTER_ID
     capabilities = ModelCapabilities(
         adapter_id=adapter_id,
-        display_name="Indra · Lloyd's registers",
+        display_name="Indra — Lloyd's registers",
         tasks=("layout", "text", "table"),
         coordinate_system="normalized-0-1000",
         table_format="otsl",

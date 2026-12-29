@@ -33,7 +33,7 @@ afterEach(() => {
 // installed (pinned on the backend by `tests/test_indra_lloyds.py`): no repository.
 const reader: ModelItem = {
   adapter_id: 'indra-lloyds',
-  display_name: "Indra · Lloyd's registers",
+  display_name: "Indra — Lloyd's registers",
   tasks: ['table'],
   table_format: 'otsl',
   hf_repo: '',

@@ -39,7 +39,7 @@ describe('AboutPage', () => {
 
   it('names the running version', async () => {
     render(<AboutPage />)
-    expect(await screen.findByText('Tabularium 9.9.9, licenza MIT')).toBeInTheDocument()
+    expect(await screen.findByText('Tabularium 9.9.9')).toBeInTheDocument()
   })
 
   it('the transcribed example adds up, and an edited digit is reported by the sums that use it', () => {
@@ -78,6 +78,6 @@ describe('AboutPage', () => {
     api.apiGet.mockRejectedValue(new Error('down'))
     render(<AboutPage />)
     expect(await screen.findByRole('alert')).toBeInTheDocument()
-    expect(screen.getByText('Tabularium, licenza MIT')).toBeInTheDocument()
+    expect(within(screen.getByRole('contentinfo')).getByText('Tabularium')).toBeInTheDocument()
   })
 })

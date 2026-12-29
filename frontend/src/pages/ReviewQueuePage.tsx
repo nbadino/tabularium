@@ -306,7 +306,7 @@ export default function ReviewQueuePage() {
       item.text > 0 && tn('reviewQueue.text', item.text),
       item.missing > 0 && tn('reviewQueue.missing', item.missing),
     ].filter(Boolean)
-    return parts.join(' · ') || t(item.checked ? 'reviewQueue.clean' : 'reviewQueue.unchecked')
+    return parts.join(', ') || t(item.checked ? 'reviewQueue.clean' : 'reviewQueue.unchecked')
   }
 
   const studio = (item: ReviewQueueItem) =>
@@ -454,7 +454,8 @@ export default function ReviewQueuePage() {
 
         {queue && (
           <div className="mono self-end pb-1 text-2xs text-[color:var(--color-ink-2)]">
-            {t('reviewQueue.showingCount', { shown: queue.items.length })} ·{' '}
+            {t('reviewQueue.showingCount', { shown: queue.items.length })}
+            {' — '}
             {t('reviewQueue.counts', { unread: queue.unread, done: queue.done })}
           </div>
         )}
@@ -550,7 +551,7 @@ export default function ReviewQueuePage() {
               {t(hasActiveFilters ? 'reviewQueue.emptyFiltered' : 'reviewQueue.empty')}
             </p>
           ) : (
-            <section className="overflow-hidden rounded-[var(--radius-lg)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
+            <section className="overflow-hidden rounded-none border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
               <DataTable
                 caption={t('reviewQueue.title')}
                 className="w-full border-collapse text-left text-sm"

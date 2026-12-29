@@ -1363,7 +1363,7 @@
   /* Empty cell: a low dash instead of nothing, so the row does not look as if it had slipped by a
      column. */
   .dtable td:empty::after {
-    content: "·";
+    content: "–";
     color: var(--color-ink-3);
   }
 }

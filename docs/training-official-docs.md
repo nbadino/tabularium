@@ -9,8 +9,8 @@ Research notes: what each vendor *actually* documents for SFT, with verbatim com
 Every row below was read from the vendor repository / official docs on 2026-10-18 (`main` branches).
 Nothing here is reconstructed: where the vendor ships no recipe, the entry says `absent`.
 
-Status legend: **vendor** = documented by the model owner · **integration** = documented by the
-training framework that the model owner points to · **absent** = no official recipe exists.
+Status legend: **vendor** = documented by the model owner, **integration** = documented by the
+training framework that the model owner points to, **absent** = no official recipe exists.
 
 ---
 
@@ -20,7 +20,7 @@ training framework that the model owner points to · **absent** = no official re
 bundling a MonkeyOCRv2-compatible ms-swift fork (`pip install -e ./ms-swift`).
 
 - Source: <https://github.com/Yuliang-Liu/MonkeyOCRv2/blob/main/parsing/train/README.md>
-- Scripts: <https://github.com/Yuliang-Liu/MonkeyOCRv2/blob/main/parsing/train/scripts/lora.sh> · <https://github.com/Yuliang-Liu/MonkeyOCRv2/blob/main/parsing/train/scripts/full.sh>
+- Scripts: <https://github.com/Yuliang-Liu/MonkeyOCRv2/blob/main/parsing/train/scripts/lora.sh>, <https://github.com/Yuliang-Liu/MonkeyOCRv2/blob/main/parsing/train/scripts/full.sh>
 
 ### Canonical identifiers
 
@@ -87,9 +87,9 @@ swift sft \
 
 ### Hyperparameters
 
-max_length 16384 · max_pixels 1003520 · epochs 1 · lr 1e-5 · cosine · warmup 0.05 ·
-batch 4 · grad-accum 1 · bf16 · grad-checkpointing True · deepspeed zero1 ·
-LoRA rank 8 / alpha 32 / `all-linear` · save_steps 500, save_total_limit 2 ·
+max_length 16384, max_pixels 1003520, epochs 1, lr 1e-5, cosine, warmup 0.05,
+batch 4, grad-accum 1, bf16, grad-checkpointing True, deepspeed zero1,
+LoRA rank 8 / alpha 32 / `all-linear`, save_steps 500, save_total_limit 2,
 `eval_steps 400000` (i.e. effectively no eval).
 
 ### Dataset
@@ -349,7 +349,7 @@ example data in the repo.
 
 ### Canonical values
 
-`template: glm_ocr` (*"Must be set to `glm_ocr` for GLM-OCR"*) · `stage: sft` · `finetuning_type: full|lora`.
+`template: glm_ocr` (*"Must be set to `glm_ocr` for GLM-OCR"*), `stage: sft`, `finetuning_type: full|lora`.
 ms-swift equivalent: `--model_type glm_ocr --template glm_ocr`.
 
 ### Exact LoRA YAML (verbatim, `glm_ocr_lora_sft.yaml`)
@@ -453,7 +453,7 @@ Registration in `data/dataset_info.json` (`formatting: "sharegpt"`, `columns.mes
 `tags.role_tag/content_tag/user_tag/assistant_tag`).
 
 Training prompts (must stay verbatim for continued training on those tasks):
-`Text Recognition:` · `Table Recognition:` · `Formula Recognition:` — *"place the image before the
+`Text Recognition:`, `Table Recognition:`, `Formula Recognition:` — *"place the image before the
 text prompt, e.g., `<image>Text Recognition:`"*.
 
 ### Resume / export
@@ -626,8 +626,8 @@ i.e. `{"messages": [{"role": "<|User|>", "content": "<image>\nFree OCR. ", "imag
 top-level `images`) and from LLaMA-Factory (ShareGPT).
 
 Vendor inference prompts (the four official tasks):
-`<image>\n<|grounding|>Convert the document to markdown.` · `<image>\n<|grounding|>OCR this image.` ·
-`<image>\nFree OCR.` · `<image>\nParse the figure.`
+`<image>\n<|grounding|>Convert the document to markdown.`, `<image>\n<|grounding|>OCR this image.`,
+`<image>\nFree OCR.`, `<image>\nParse the figure.`
 Grounding/rec: `<image>\nLocate <|ref|>xxxx<|/ref|> in the image.`
 Output style: **Markdown with grounding tags** (not OTSL, not HTML-only).
 

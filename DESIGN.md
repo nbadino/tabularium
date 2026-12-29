@@ -34,10 +34,10 @@ with yellowed scans.
 | Second fill (disabled, skeletons) | `--color-fill-2` | `#edeae6` |
 | Rule | `--color-rule` | `#e5e3e1` |
 | Strong rule (major divisions) | `--color-rule-strong` | `#d7d4d1` |
-| Field border at rest (3.6:1 on the sheet) | `--color-rule-field` | `#8c8681` |
+| Field border at rest (3.6:1 on the sheet) | `--color-rule-field` | `#857f7a` |
 | Ink | `--color-ink` | `#111111` |
 | Secondary ink | `--color-ink-2` | `#55504c` |
-| Tertiary ink | `--color-ink-3` | `#736d69` |
+| Tertiary ink | `--color-ink-3` | `#68625e` |
 | Light table (ground under a scan) | `--color-table` | `#e4e0da` |
 
 No decorative gradients (one declared exception: the About page, below). Rules are 1px: the page is a printed sheet, not a surface with objects
@@ -156,7 +156,7 @@ states: a live process is not a ready server, and until the endpoint answers the
 A persistent header, not a sidebar (`app/Layout.tsx`):
 
 1. **One row**: the mark and name, the global sections (**Projects**, **Models** and **About**),
-   active runs, search (⌘K / Ctrl+K), the language (IT · EN · FR) and the account menu, which holds
+   active runs, search (⌘K / Ctrl+K), the language (IT / EN / FR) and the account menu, which holds
    users and settings, help and sign-out.
 2. **Project bar**, inside a project: the project selector and **Pages / Recognition /
    To review / Search / Tables / Fine-tuning**.

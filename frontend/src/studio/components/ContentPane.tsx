@@ -15,7 +15,15 @@
 
 import type { RefObject } from 'react'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { IconDown, IconKeyboard, IconMinus, IconPlus, IconTrash, IconUp } from '../../app/icons'
+import {
+  IconComment,
+  IconDown,
+  IconKeyboard,
+  IconMinus,
+  IconPlus,
+  IconTrash,
+  IconUp,
+} from '../../app/icons'
 import { Menu, Modal, Module, Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
@@ -730,11 +738,11 @@ const BlockRow = memo(function BlockRow({
       aria-label={t('comments.toggleAria')}
       className={
         openCommentCount > 0
-          ? 'inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-2xs font-medium text-amber-800 hover:bg-amber-100'
+          ? 'inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] px-1.5 py-0.5 text-2xs font-medium text-[color:var(--color-warn)] hover:bg-[color:var(--color-fill-2)]'
           : 'inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-2xs text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
       }
     >
-      <span aria-hidden="true">💬</span>
+      <IconComment size={12} aria-hidden="true" />
       {openCommentCount > 0
         ? tn('comments.badge', openCommentCount)
         : blockComments.length > 0
