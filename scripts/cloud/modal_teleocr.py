@@ -43,6 +43,7 @@ image = (
         f"vllm=={VLLM_VERSION}",
         "huggingface_hub[hf_transfer]",
         TELEOCR_PACKAGE,
+        "transformers==4.57.1",
     )
     .env(
         {

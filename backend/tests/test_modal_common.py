@@ -461,3 +461,35 @@ def test_modal_scripts_pass_expected_startup_parameters(monkeypatch, tmp_path):
         "process_label": "parsing/serve.py",
         "startup_timeout_s": 300,
     }
+
+
+def test_modal_images_install_the_versions_of_the_vast_recipe():
+    """A template that drifts from its recipe installs libraries nobody tried: GLM-OCR did not start."""
+    from app.services import serve_recipes
+
+    adapters = {
+        "modal_deepseek_ocr.py": "deepseek-ocr",
+        "modal_dots_ocr.py": "dots-ocr",
+        "modal_glm_ocr.py": "glm-ocr",
+        "modal_mineru.py": "mineru2.5",
+        "modal_paddleocr_vl.py": "paddleocr-vl",
+        "modal_qwen3_vl.py": "qwen3-vl-8b",
+        "modal_teleocr.py": "teleocr",
+        "modal_vllm.py": "monkeyocrv2-parsing",
+    }
+    assert set(adapters) == set(MODAL_SCRIPTS)
+    for filename, adapter_id in adapters.items():
+        recipe = serve_recipes.recipe_for(adapter_id)
+        source = (SCRIPTS_CLOUD / filename).read_text(encoding="utf-8")
+        assert f'"TABULARIUM_VLLM_VERSION", "{recipe.vllm_version}"' in source, filename
+        if recipe.transformers_version:
+            assert f"transformers=={recipe.transformers_version}" in source, filename
+
+
+def test_vast_setup_installs_transformers_after_vllm():
+    """vLLM 0.19 refuses Transformers 5 in its metadata: one install of both has no solution."""
+    source = (SCRIPTS_CLOUD / "setup_cloud_vllm.sh").read_text(encoding="utf-8")
+    together = source.index('pip install --quiet "${PYTHON_PACKAGES[@]}"')
+    alone = source.index('pip install --quiet "transformers==${TRANSFORMERS_VERSION}"')
+    assert together < alone
+    assert 'PYTHON_PACKAGES+=("transformers' not in source

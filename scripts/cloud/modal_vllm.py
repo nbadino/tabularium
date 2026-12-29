@@ -81,7 +81,11 @@ image = (
     .pip_install(
         f"vllm=={VLLM_VERSION}",
         "huggingface_hub[hf_transfer]",
+        # vLLM's index holds only vLLM. Its PyTorch packages must be cu129 too: the newest
+        # torchcodec exists for CUDA 13 only, and importing it stops the server at start-up.
+        "torchcodec<0.17",
         extra_index_url="https://wheels.vllm.ai/0.25.1/cu129",
+        extra_options="--extra-index-url https://download.pytorch.org/whl/cu129",
     )
     # Official repo: it is NOT modified and is NOT a pip package (no setup.py/pyproject.toml at
     # the root). serve.py resolves its own imports from its folder: cloning it is enough.
