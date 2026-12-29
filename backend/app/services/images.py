@@ -38,8 +38,8 @@ _EXIF_DATETIME = 0x0132
 
 def image_size(path: str | Path) -> tuple[int, int]:
     with Image.open(path) as im:
-        im = ImageOps.exif_transpose(im)
-        return im.size
+        transposed = ImageOps.exif_transpose(im)
+        return transposed.size
 
 
 def tiff_pages(path: str | Path) -> list[int]:
@@ -86,9 +86,9 @@ def make_thumbnail(src: str | Path, dst: str | Path, max_side: int = 512) -> Non
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(src) as im:
-        im = ImageOps.exif_transpose(im).convert("RGB")
-        im.thumbnail((max_side, max_side), Image.LANCZOS)
-        im.save(dst, "JPEG", quality=82)
+        rgb = ImageOps.exif_transpose(im).convert("RGB")
+        rgb.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+        rgb.save(dst, "JPEG", quality=82)
 
 
 def exif_datetime(path: str | Path) -> str | None:
@@ -169,7 +169,9 @@ def estimate_skew(image: Image.Image) -> float:
     longest = max(img.size)
     if longest > 1200:
         scale = 1200 / longest
-        img = img.resize((int(img.width * scale), int(img.height * scale)), Image.LANCZOS)
+        img = img.resize(
+            (int(img.width * scale), int(img.height * scale)), Image.Resampling.LANCZOS
+        )
     gray = np.asarray(img)
     if gray.size == 0:
         return 0.0
