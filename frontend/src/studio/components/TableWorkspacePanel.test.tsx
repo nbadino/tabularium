@@ -414,26 +414,51 @@ describe('TableWorkspacePanel sum stepper, focus band, and Structure track menu'
     expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-rows', '4')
 
     // Insert row below: rows 4 -> 5
-    await user.click(insertRowBelow)
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /aggiungi una riga|add a row|ajouter une ligne/i,
+      }),
+    )
     expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-rows', '5')
 
     // Insert col left: cols 3 -> 4
-    await user.click(insertColLeft)
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /inserisci una colonna a sinistra|insert column left|insérer une colonne à gauche/i,
+      }),
+    )
     expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-cols', '4')
 
     // Insert col right: cols 4 -> 5
-    await user.click(insertColRight)
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /aggiungi una colonna|add a column|ajouter une colonne/i,
+      }),
+    )
     expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-cols', '5')
 
     // Delete row opens confirmation dialog; accepting removes row (5 -> 4)
-    await user.click(deleteRow)
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /togli una riga|remove a row|retirer une ligne/i,
+      }),
+    )
     const dialog1 = await screen.findByRole('dialog')
     const confirmBtn1 = dialog1.querySelector('button.btn-danger') as HTMLButtonElement
     await user.click(confirmBtn1)
     await waitFor(() => expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-rows', '4'))
 
     // Delete col opens confirmation dialog; accepting removes col (5 -> 4)
-    await user.click(deleteCol)
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /togli una colonna|remove a column|retirer une colonne/i,
+      }),
+    )
     const dialog2 = await screen.findByRole('dialog')
     const confirmBtn2 = dialog2.querySelector('button.btn-danger') as HTMLButtonElement
     await user.click(confirmBtn2)

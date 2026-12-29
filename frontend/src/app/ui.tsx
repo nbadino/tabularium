@@ -398,18 +398,122 @@ export function Menu({
   ariaLabel?: string
 }) {
   const ref = useRef<HTMLDetailsElement>(null)
+  const summaryRef = useRef<HTMLElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const pendingFocusRef = useRef<'first' | 'last' | null>(null)
   const [expanded, setExpanded] = useState(false)
+  const [popoverStyle, setPopoverStyle] = useState<CSSProperties>({})
   const close = () => {
+    pendingFocusRef.current = null
     closeMenu(ref.current)
     setExpanded(false)
   }
-  useDismiss(ref, undefined, () => setExpanded(false))
-  const summary = () => ref.current?.querySelector('summary')
+  useDismiss(ref, panelRef, () => setExpanded(false))
+  const summary = () => summaryRef.current ?? ref.current?.querySelector('summary')
   const menuItems = () => [
-    ...(ref.current?.querySelectorAll<HTMLElement>(
+    ...(panelRef.current?.querySelectorAll<HTMLElement>(
       'a.menu-item[href], button.menu-item:not(:disabled)',
     ) ?? []),
   ]
+
+  useEffect(() => {
+    if (!expanded) return
+    const updatePosition = () => {
+      const anchor = summaryRef.current
+      if (!anchor) return
+      const rect = anchor.getBoundingClientRect()
+      const viewportW = window.innerWidth || 1024
+      const viewportH = window.innerHeight || 768
+      const gap = 4
+      const margin = 8
+      const panelEl = panelRef.current
+      const panelWidth =
+        panelEl && panelEl.offsetWidth > 0 ? panelEl.offsetWidth : Math.max(rect.width, 176)
+      const panelHeight = panelEl && panelEl.offsetHeight > 0 ? panelEl.offsetHeight : 180
+      const spaceBelow = viewportH - rect.bottom - margin
+      const spaceAbove = rect.top - margin
+      const openUp = spaceBelow < panelHeight + gap && spaceAbove > spaceBelow
+      const maxHeight = Math.max(
+        80,
+        Math.min(viewportH - margin * 2, (openUp ? spaceAbove : spaceBelow) - gap),
+      )
+      const desiredLeft = align === 'right' ? rect.right - panelWidth : rect.left
+      const maxLeft = Math.max(margin, viewportW - panelWidth - margin)
+      const left = Math.max(margin, Math.min(desiredLeft, maxLeft))
+      setPopoverStyle({
+        left,
+        maxWidth: Math.max(120, viewportW - margin * 2),
+        maxHeight,
+        ...(openUp
+          ? { bottom: Math.max(margin, viewportH - rect.top + gap) }
+          : { top: Math.max(margin, rect.bottom + gap) }),
+      })
+    }
+    updatePosition()
+    if (pendingFocusRef.current) {
+      const list = menuItems()
+      const target = pendingFocusRef.current === 'first' ? list[0] : list[list.length - 1]
+      pendingFocusRef.current = null
+      target?.focus()
+    }
+    window.addEventListener('scroll', updatePosition, true)
+    window.addEventListener('resize', updatePosition)
+    return () => {
+      window.removeEventListener('scroll', updatePosition, true)
+      window.removeEventListener('resize', updatePosition)
+    }
+  }, [expanded, align])
+
+  const panel = (
+    <div
+      ref={panelRef}
+      style={expanded ? popoverStyle : undefined}
+      className={
+        expanded
+          ? 'float-layer fixed z-[60] flex w-max min-w-44 max-w-[calc(100vw-1.5rem)] flex-col gap-px overflow-y-auto p-1 text-[12px]'
+          : `float-layer absolute top-full z-30 mt-1 flex w-max min-w-44 max-w-[calc(100vw-1.5rem)] flex-col gap-px p-1 text-[12px] ${align === 'right' ? 'right-0' : 'left-0'}`
+      }
+      onClick={(e) => {
+        // A chosen button closes the menu; fields (select, radio) do not.
+        if ((e.target as HTMLElement).closest('button, a')) close()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          close()
+          summary()?.focus()
+          return
+        }
+        const target = e.target as HTMLElement
+        if (target.matches('input, textarea, select')) return
+        if (e.key === ' ' && target.matches('a.menu-item')) {
+          e.preventDefault()
+          target.click()
+          return
+        }
+        const list = menuItems()
+        if (list.length === 0) return
+        const i = list.indexOf(document.activeElement as HTMLElement)
+        if (e.key === 'ArrowDown') {
+          e.preventDefault()
+          list[i < 0 ? 0 : Math.min(list.length - 1, i + 1)]?.focus()
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault()
+          list[i < 0 ? list.length - 1 : Math.max(0, i - 1)]?.focus()
+        } else if (e.key === 'Home') {
+          e.preventDefault()
+          list[0]?.focus()
+        } else if (e.key === 'End') {
+          e.preventDefault()
+          list[list.length - 1]?.focus()
+        }
+      }}
+    >
+      {children}
+    </div>
+  )
+
   return (
     <details
       ref={ref}
@@ -417,6 +521,7 @@ export function Menu({
       onToggle={(e) => setExpanded(e.currentTarget.open)}
     >
       <summary
+        ref={summaryRef}
         aria-expanded={expanded}
         aria-label={ariaLabel}
         className="btn btn-sm cursor-pointer list-none [&::-webkit-details-marker]:hidden"
@@ -424,19 +529,23 @@ export function Menu({
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') {
             e.preventDefault()
-            if (!ref.current?.open) {
+            if (!expanded || !ref.current?.open) {
+              pendingFocusRef.current = 'first'
               ref.current!.open = true
               setExpanded(true)
+            } else {
+              menuItems()[0]?.focus()
             }
-            menuItems()[0]?.focus()
           } else if (e.key === 'ArrowUp') {
             e.preventDefault()
-            if (!ref.current?.open) {
+            if (!expanded || !ref.current?.open) {
+              pendingFocusRef.current = 'last'
               ref.current!.open = true
               setExpanded(true)
+            } else {
+              const list = menuItems()
+              list[list.length - 1]?.focus()
             }
-            const list = menuItems()
-            list[list.length - 1]?.focus()
           } else if (e.key === 'Escape' && ref.current?.open) {
             e.preventDefault()
             e.stopPropagation()
@@ -448,47 +557,7 @@ export function Menu({
         {label}
         <IconChevron size={11} />
       </summary>
-      <div
-        className={`float-layer absolute top-full z-30 mt-1 flex w-max min-w-44 max-w-[calc(100vw-1.5rem)] flex-col gap-px p-1 text-[12px] ${align === 'right' ? 'right-0' : 'left-0'}`}
-        onClick={(e) => {
-          // A chosen button closes the menu; fields (select, radio) do not.
-          if ((e.target as HTMLElement).closest('button, a')) close()
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault()
-            e.stopPropagation()
-            close()
-            summary()?.focus()
-            return
-          }
-          const target = e.target as HTMLElement
-          if (target.matches('input, textarea, select')) return
-          if (e.key === ' ' && target.matches('a.menu-item')) {
-            e.preventDefault()
-            target.click()
-            return
-          }
-          const list = menuItems()
-          if (list.length === 0) return
-          const i = list.indexOf(document.activeElement as HTMLElement)
-          if (e.key === 'ArrowDown') {
-            e.preventDefault()
-            list[i < 0 ? 0 : Math.min(list.length - 1, i + 1)]?.focus()
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault()
-            list[i < 0 ? list.length - 1 : Math.max(0, i - 1)]?.focus()
-          } else if (e.key === 'Home') {
-            e.preventDefault()
-            list[0]?.focus()
-          } else if (e.key === 'End') {
-            e.preventDefault()
-            list[list.length - 1]?.focus()
-          }
-        }}
-      >
-        {children}
-      </div>
+      {expanded ? createPortal(panel, document.body) : panel}
     </details>
   )
 }
