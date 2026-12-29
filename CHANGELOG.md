@@ -26,6 +26,8 @@ Notable changes to Tabularium. The format follows
   (`[unreadable]`, `[non-text]`…) no longer become empty boxes in the Studio: a page where the
   model looped used to fill it with hundreds of them. Bare coordinate lines are dropped, and the
   `picture`/`img` labels are recognised.
+- Changing the model on a rented Vast.ai GPU replaces a server protected by an API key: it was not
+  recognised, and the new model found its port taken after the whole installation.
 - Reading a whole document with Unlimited-OCR-2: a page the model returned empty is read again on
   its own instead of being saved as finished without blocks, and the upload of the pages may stall
   for two minutes instead of 10 seconds.
