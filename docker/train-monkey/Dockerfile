@@ -51,5 +51,6 @@ pathlib.Path('/root/tabularium-train').mkdir(parents=True, exist_ok=True)
 (pathlib.Path('/root/tabularium-train')/'.train_ready').write_text('image\n', encoding='utf-8')
 print('READY', marker)
 PY
+
 WORKDIR /opt/tabularium
 CMD ["sleep","infinity"]

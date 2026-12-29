@@ -5,6 +5,10 @@ updates:
     directory: /
     schedule: { interval: weekly }
     groups: { actions: { patterns: ["*"] } }
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule: { interval: weekly }
+    groups: { pre-commit: { patterns: ["*"] } }
   - package-ecosystem: pip
     directories: ["/", "/backend"]
     schedule: { interval: weekly }

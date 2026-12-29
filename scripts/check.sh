@@ -1,26 +1,58 @@
 #!/usr/bin/env bash
 # One command, one truth. This is the "definition of done" in AGENTS.md.
 #
-#   scripts/check.sh          everything CI runs (backend, frontend, invariants)
-#   scripts/check.sh --fast   invariants + Ruff + Biome + ShellCheck (needs frontend/node_modules; skips full pytest/frontend tests/build)
-#   scripts/check.sh --docs   strict MkDocs build (requires mkdocs + mkdocs-material)
+#   scripts/check.sh            everything CI runs (backend, frontend, hygiene, invariants)
+#   scripts/check.sh --fast     invariants + Ruff + Biome + ShellCheck (needs frontend/node_modules; skips full pytest/frontend tests/build)
+#   scripts/check.sh --hygiene  pre-commit hygiene hooks + actionlint + hadolint
+#   scripts/check.sh --docs     strict MkDocs build (requires mkdocs + mkdocs-material)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST=0
+HYGIENE=0
 DOCS=0
 if [[ "$#" -gt 1 ]]; then
-  echo "usage: $0 [--fast|--docs]" >&2
+  echo "usage: $0 [--fast|--hygiene|--docs]" >&2
   exit 2
 fi
 case "${1:-}" in
   --fast) FAST=1 ;;
+  --hygiene) HYGIENE=1 ;;
   --docs) DOCS=1 ;;
   "") ;;
-  *) echo "usage: $0 [--fast|--docs]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--fast|--hygiene|--docs]" >&2; exit 2 ;;
 esac
 
 step() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
+
+run_hygiene() {
+  local pre_commit
+  if [[ -x "$ROOT/backend/.venv/bin/pre-commit" ]]; then
+    pre_commit="$ROOT/backend/.venv/bin/pre-commit"
+  elif command -v pre-commit >/dev/null 2>&1; then
+    pre_commit="$(command -v pre-commit)"
+  else
+    echo 'pre-commit not found: run "scripts/setup_backend.sh" or "pip install pre-commit"' >&2
+    exit 2
+  fi
+  step "hygiene hooks (pre-commit)"
+  (
+    cd "$ROOT"
+    for hook in check-yaml end-of-file-fixer trailing-whitespace check-merge-conflict; do
+      "$pre_commit" run "$hook" --all-files --show-diff-on-failure
+    done
+  )
+  step "workflow lint (actionlint)"
+  (cd "$ROOT" && "$pre_commit" run actionlint --all-files)
+  step "dockerfile lint (hadolint)"
+  (cd "$ROOT" && "$pre_commit" run hadolint --all-files)
+}
+
+if [[ "$HYGIENE" -eq 1 ]]; then
+  run_hygiene
+  printf '\nhygiene check: OK\n'
+  exit 0
+fi
 
 if [[ "$DOCS" -eq 1 ]]; then
   if command -v mkdocs >/dev/null 2>&1; then
@@ -80,6 +112,8 @@ if [[ "$FAST" -eq 1 ]]; then
   printf '\nfast check: OK\n'
   exit 0
 fi
+
+run_hygiene
 
 step "backend tests"
 (cd "$ROOT/backend" && "$PY" -m pytest -q)

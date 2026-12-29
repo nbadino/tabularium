@@ -30,4 +30,5 @@ root=pathlib.Path('/opt/tabularium')
  'profile':'layout','adapter_id':'pp-doclayoutv3','python':str(root/'venv/bin/python'),
  'repo':str(root/'PaddleX')}, indent=2))
 PY
+
 CMD ["sleep","infinity"]

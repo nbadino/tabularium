@@ -19,4 +19,5 @@ root=pathlib.Path('/opt/tabularium')
  'repo':str(root),'torch':torch.__version__,'transformers':transformers.__version__,
  'ms_swift':getattr(swift,'__version__','unknown')}, indent=2))
 PY
+
 CMD ["sleep","infinity"]
