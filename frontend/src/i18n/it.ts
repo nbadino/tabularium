@@ -5211,6 +5211,7 @@ export const it = {
         'dimensioni del candidato di trasformazione non compatibili',
       transform_has_blocks:
         'la pagina ha {n} blocchi: accettare la trasformazione cambia le coordinate. Passa ?confirm=true.',
+      transform_job_not_found: 'trasformazione batch non trovata',
       transform_preview_kind_invalid: 'tipo di anteprima trasformazione non valido',
       transform_preview_missing: 'anteprima della trasformazione non disponibile',
       trash_project_not_found: 'progetto non trovato nel cestino',
@@ -5433,6 +5434,31 @@ export const it = {
     confirmPurgeProjectBody:
       'Questa azione rimuove definitivamente il progetto «{name}», tutte le sue pagine, annotazioni e miniature. I file originali nella cartella archivio esterna non vengono toccati.',
     purging: 'Eliminazione…',
+  },
+
+  batchTransform: {
+    menu: 'Trasforma',
+    rotate90Ccw: 'Ruota 90° antiorario',
+    rotate90Cw: 'Ruota 90° orario',
+    rotate180: 'Ruota 180°',
+    autoDeskew: 'Raddrizza automaticamente',
+    reset: 'Ripristina trasformazione',
+    annotatedSkipHint: {
+      one: '1 pagina annotata verrà saltata',
+      other: '{count} pagine annotate verranno saltate',
+    },
+    running: '{action} · {current} / {total} pagine',
+    progressLabel: 'Avanzamento trasformazione batch',
+    cancelling: 'Annullamento…',
+    doneHeadline: '{action} completata',
+    cancelledHeadline: '{action} annullata',
+    failedHeadline: '{action} non riuscita',
+    summaryTransformed: { one: '1 trasformata', other: '{count} trasformate' },
+    summarySkipped: { one: '1 saltata', other: '{count} saltate' },
+    summaryNoop: { one: '1 invariata', other: '{count} invariate' },
+    summaryRemaining: { one: '1 rimanente', other: '{count} rimanenti' },
+    summaryFailed: { one: '1 errore', other: '{count} errori' },
+    dismiss: 'Chiudi',
   },
 
   pageTags: {

@@ -227,6 +227,36 @@ export interface PageReorderResponse {
   updated: number
 }
 
+export type BatchTransformOperation = 'rotate' | 'deskew' | 'reset'
+export type BatchTransformAngle = 90 | 180 | 270
+
+export interface BatchTransformFailure {
+  page_id: number
+  error: string
+}
+
+export interface BatchTransformStartResponse {
+  job_id: string
+  status: 'running'
+  total: number
+}
+
+export interface BatchTransformJob {
+  id: string
+  project_id: number
+  status: 'running' | 'done' | 'cancelled' | 'failed'
+  operation: BatchTransformOperation
+  angle: BatchTransformAngle | null
+  current: number
+  total: number
+  transformed_ids: number[]
+  skipped_ids: number[]
+  noop_ids: number[]
+  failed: BatchTransformFailure[]
+  cancelled?: boolean
+  error?: string | null
+}
+
 export interface TrashedPageItem {
   id: number
   project_id: number

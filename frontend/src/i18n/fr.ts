@@ -5267,6 +5267,7 @@ export const fr: Dict = {
       transform_candidate_size_mismatch: 'dimensions du candidat de transformation incompatibles',
       transform_has_blocks:
         'la page contient {n} blocs : accepter la transformation change les coordonnées. Passez ?confirm=true.',
+      transform_job_not_found: 'transformation par lot introuvable',
       transform_preview_kind_invalid: 'type d’aperçu de transformation invalide',
       transform_preview_missing: 'aperçu de transformation indisponible',
       trash_project_not_found: 'projet introuvable dans la corbeille',
@@ -5489,6 +5490,31 @@ export const fr: Dict = {
     confirmPurgeProjectBody:
       'Cette action supprime définitivement le projet « {name} », toutes ses pages, annotations et miniatures. Les fichiers originaux d’un dossier d’archive externe ne sont jamais modifiés.',
     purging: 'Suppression…',
+  },
+
+  batchTransform: {
+    menu: 'Transformer',
+    rotate90Ccw: 'Pivoter 90° antihoraire',
+    rotate90Cw: 'Pivoter 90° horaire',
+    rotate180: 'Pivoter 180°',
+    autoDeskew: 'Redresser automatiquement',
+    reset: 'Réinitialiser la transformation',
+    annotatedSkipHint: {
+      one: '1 page annotée sera ignorée',
+      other: '{count} pages annotées seront ignorées',
+    },
+    running: '{action} · {current} / {total} pages',
+    progressLabel: 'Progression de la transformation par lot',
+    cancelling: 'Annulation…',
+    doneHeadline: '{action} terminée',
+    cancelledHeadline: '{action} annulée',
+    failedHeadline: '{action} échouée',
+    summaryTransformed: { one: '1 transformée', other: '{count} transformées' },
+    summarySkipped: { one: '1 ignorée', other: '{count} ignorées' },
+    summaryNoop: { one: '1 inchangée', other: '{count} inchangées' },
+    summaryRemaining: { one: '1 restante', other: '{count} restantes' },
+    summaryFailed: { one: '1 échec', other: '{count} échecs' },
+    dismiss: 'Fermer',
   },
 
   pageTags: {
