@@ -1,9 +1,25 @@
 import type { Dispatch, SetStateAction, SubmitEvent } from 'react'
 import { BulkAssignControls } from '../../app/BulkWorkAssign'
-import { IconTrash } from '../../app/icons'
+import {
+  IconReset,
+  IconRotate180,
+  IconRotateCcw,
+  IconRotateCw,
+  IconSliders,
+  IconTrash,
+} from '../../app/icons'
+import { BulkTagsMenu } from '../../app/PageTagComponents'
 import { Field, Menu, Select } from '../../app/ui'
 import { tn, useI18n } from '../../i18n'
-import type { CollectionItem, CollectionsOverview, PageItem, WorkMember } from '../../lib/types'
+import type {
+  BatchTransformAngle,
+  BatchTransformOperation,
+  CollectionItem,
+  CollectionsOverview,
+  PageItem,
+  PageTagItem,
+  WorkMember,
+} from '../../lib/types'
 import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../../lib/types'
 import { pageTypeLabel, statusLabel } from '../../lib/vocab'
 
@@ -39,6 +55,14 @@ interface ProjectSelectionBarProps {
   onMovePages: (pageIds: number[], target: number | null) => void
   onCreateCollection: () => void
   onOpenMovePosition: (pageIds: number[]) => void
+  tags: PageTagItem[]
+  selectedPages: PageItem[]
+  tagBusy: boolean
+  onApplyTags: (addTagIds: number[], removeTagIds: number[]) => Promise<void>
+  onManageTags: () => void
+  transformRunning: boolean
+  selectedAnnotatedCount: number
+  onTransform: (operation: BatchTransformOperation, angle?: BatchTransformAngle | null) => void
   onSetCover: (collectionId: number, pageId: number) => void
   onApproveSelected: (pageIds: number[]) => void
   onSetGoldSet: () => void
@@ -72,6 +96,14 @@ export function ProjectSelectionBar({
   onMovePages,
   onCreateCollection,
   onOpenMovePosition,
+  tags,
+  selectedPages,
+  tagBusy,
+  onApplyTags,
+  onManageTags,
+  transformRunning,
+  selectedAnnotatedCount,
+  onTransform,
   onSetCover,
   onApproveSelected,
   onSetGoldSet,
@@ -111,6 +143,13 @@ export function ProjectSelectionBar({
             + {tn('collections.createWithSelection', selected.size)}
           </button>
         </Menu>
+        <BulkTagsMenu
+          tags={tags}
+          selectedPages={selectedPages}
+          busy={tagBusy}
+          onApply={onApplyTags}
+          onManageTags={onManageTags}
+        />
         <button
           type="button"
           className="btn btn-sm border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]"
@@ -119,6 +158,67 @@ export function ProjectSelectionBar({
         >
           {t('reorder.moveToPosition')}
         </button>
+        <Menu
+          align="left"
+          label={
+            <span className="inline-flex items-center gap-1.5">
+              <IconRotate180 size={12} />
+              <span>{t('batchTransform.menu')}</span>
+            </span>
+          }
+        >
+          <button
+            type="button"
+            className="menu-item flex items-center gap-2"
+            disabled={transformRunning}
+            onClick={() => onTransform('rotate', 270)}
+          >
+            <IconRotateCcw size={13} />
+            <span>{t('batchTransform.rotate90Ccw')}</span>
+          </button>
+          <button
+            type="button"
+            className="menu-item flex items-center gap-2"
+            disabled={transformRunning}
+            onClick={() => onTransform('rotate', 90)}
+          >
+            <IconRotateCw size={13} />
+            <span>{t('batchTransform.rotate90Cw')}</span>
+          </button>
+          <button
+            type="button"
+            className="menu-item flex items-center gap-2"
+            disabled={transformRunning}
+            onClick={() => onTransform('rotate', 180)}
+          >
+            <IconRotate180 size={13} />
+            <span>{t('batchTransform.rotate180')}</span>
+          </button>
+          <div className="my-1 border-t border-[color:var(--color-rule)]" role="separator" />
+          <button
+            type="button"
+            className="menu-item flex items-center gap-2"
+            disabled={transformRunning}
+            onClick={() => onTransform('deskew', null)}
+          >
+            <IconSliders size={13} />
+            <span>{t('batchTransform.autoDeskew')}</span>
+          </button>
+          <button
+            type="button"
+            className="menu-item flex items-center gap-2"
+            disabled={transformRunning}
+            onClick={() => onTransform('reset', null)}
+          >
+            <IconReset size={13} />
+            <span>{t('batchTransform.reset')}</span>
+          </button>
+          {selectedAnnotatedCount > 0 && (
+            <div className="mt-1 border-t border-[color:var(--color-rule)] px-2.5 py-1.5 text-2xs text-[color:var(--color-ink-2)]">
+              {tn('batchTransform.annotatedSkipHint', selectedAnnotatedCount)}
+            </div>
+          )}
+        </Menu>
         {coverCandidate &&
           coverCollection &&
           coverCollection.cover_page_id !== coverCandidate.id && (

@@ -809,6 +809,8 @@ def ocr_prelabel_events(
                     consumed_set = set(consumed)
                     kept = [k for i, k in enumerate(kept) if i not in consumed_set]
 
+            kept = ocrmod.merge_line_detections(kept)
+
             outputs: list[dict] = [
                 {
                     "label": "Text",
@@ -828,8 +830,9 @@ def ocr_prelabel_events(
                     }
                 )
             # Reading order: from top to bottom (and from the left), the same convention as
-            # manual annotation.
-            outputs.sort(key=lambda o: (o["bbox"][1], o["bbox"][0]))
+            # manual annotation. Keep paragraph order within multi-column bands.
+            if table_bbox:
+                outputs.sort(key=lambda o: (o["bbox"][1], o["bbox"][0]))
 
             replaced = conn.replace_blocks(pid, opts.mode)
             outputs = _beside_kept_work(conn, pid, opts.mode, outputs)

@@ -7,7 +7,7 @@
  * colored category underlines underneath.
  */
 import { type FocusEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Popover } from '../../app/ui'
+import { ErrorNotice, Popover } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { buildHighlightedSegments, TAG_TYPES } from '../../lib/standoff'
 import type { BlockTag, BlockTagType } from '../../lib/types'
@@ -87,6 +87,7 @@ export default function TaggedTextEditor({
   const [tagType, setTagType] = useState<BlockTagType>('abbreviation')
   const [attrValue, setAttrValue] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
 
   const segments = useMemo(() => buildHighlightedSegments(value, tags), [value, tags])
   const estimatedWrappedLines = value
@@ -103,6 +104,7 @@ export default function TaggedTextEditor({
     setEditingTagId(null)
     setOpenSource(null)
     setAttrValue('')
+    setError(null)
   }
 
   const syncScroll = useCallback(() => {
@@ -133,6 +135,7 @@ export default function TaggedTextEditor({
     const start = textareaRef.current.selectionStart ?? 0
     const end = textareaRef.current.selectionEnd ?? 0
     if (end > start && value.slice(start, end).trim().length > 0) {
+      setError(null)
       setEditingTagId(null)
       setOpenSource('selection')
       setSelection({ start, end })
@@ -152,6 +155,7 @@ export default function TaggedTextEditor({
   }
 
   const openEditTag = (tag: BlockTag) => {
+    setError(null)
     setOpenSource('chip')
     setSelection({ start: tag.start_offset, end: tag.end_offset })
     setEditingTagId(tag.id)
@@ -163,6 +167,7 @@ export default function TaggedTextEditor({
   const handleApply = async () => {
     if (!selection || busy) return
     setBusy(true)
+    setError(null)
     try {
       const attrs: Record<string, string> = {}
       if (attrKey && attrValue.trim()) {
@@ -179,6 +184,8 @@ export default function TaggedTextEditor({
         })
       }
       closePopover()
+    } catch (e) {
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -187,9 +194,12 @@ export default function TaggedTextEditor({
   const handleDelete = async (tagId: number) => {
     if (!onDeleteTag || busy) return
     setBusy(true)
+    setError(null)
     try {
       await onDeleteTag(tagId)
       if (editingTagId === tagId) closePopover()
+    } catch (e) {
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -208,6 +218,11 @@ export default function TaggedTextEditor({
           moveFocusOnOpen={openSource === 'chip'}
           className="absolute bottom-full left-0 z-30 mb-1.5 w-[min(330px,100%)] rounded-lg border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] p-2.5 shadow-md"
         >
+          {error != null && (
+            <div className="mb-2">
+              <ErrorNotice error={error} onDismiss={() => setError(null)} />
+            </div>
+          )}
           <div className="mb-2 flex flex-wrap gap-1">
             {TAG_TYPES.map((kind) => {
               const active = tagType === kind
@@ -384,6 +399,12 @@ export default function TaggedTextEditor({
               </span>
             )
           })}
+        </div>
+      )}
+
+      {!popoverOpen && error != null && (
+        <div className="mt-1.5">
+          <ErrorNotice error={error} onDismiss={() => setError(null)} />
         </div>
       )}
     </div>

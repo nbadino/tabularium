@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
-import { apiDownloadFile } from '../lib/api'
+import { apiDownloadFile, apiGet } from '../lib/api'
 import { saveBlob } from '../lib/saveBlob'
 import { TAG_TYPES } from '../lib/standoff'
-import type { BlockTagType, CollectionsOverview, PageItem } from '../lib/types'
+import type { BlockTagType, CollectionsOverview, LabelDef, PageItem } from '../lib/types'
 import { type CollectionFilter, UNASSIGNED } from './collections'
 import {
   appendExportFilterParams,
@@ -11,6 +11,7 @@ import {
   ExportContentFilters,
   ExportDocxOptions,
   ExportPagePicker,
+  supportsInlineTags,
   type TagMode,
 } from './ExportFilters'
 import { ErrorNotice, Modal, Select } from './ui'
@@ -51,6 +52,10 @@ function initialCollectionValue(filter?: CollectionFilter): string {
   return 'all'
 }
 
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === 'AbortError'
+}
+
 export default function ExportDialog({
   projectId,
   pages,
@@ -75,6 +80,8 @@ export default function ExportDialog({
   const [pageSelectionMode, setPageSelectionMode] = useState<'all' | 'custom'>('all')
   const [selectedPageIds, setSelectedPageIds] = useState<Set<number>>(() => new Set())
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [availableLabels, setAvailableLabels] = useState<readonly string[]>(EXPORT_REGION_LABELS)
+  const availableLabelsRef = useRef<readonly string[]>(EXPORT_REGION_LABELS)
   const [selectedLabels, setSelectedLabels] = useState<Set<string>>(
     () => new Set(EXPORT_REGION_LABELS),
   )
@@ -87,6 +94,44 @@ export default function ExportDialog({
   const [includePageHeaders, setIncludePageHeaders] = useState(true)
   const [received, setReceived] = useState<number | null>(null)
   const [error, setError] = useState<unknown>(null)
+  const downloadAbortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let alive = true
+    apiGet<{ labels: LabelDef[] }>(`/projects/${projectId}/labels`, { signal: controller.signal })
+      .then((res) => {
+        if (!alive) return
+        const names = Array.isArray(res?.labels)
+          ? Array.from(new Set(res.labels.map((item) => item.name).filter(Boolean)))
+          : []
+        const nextLabels: readonly string[] = names.length > 0 ? names : EXPORT_REGION_LABELS
+        const prevLabels = availableLabelsRef.current
+        availableLabelsRef.current = nextLabels
+        setAvailableLabels(nextLabels)
+        setSelectedLabels((prev) => {
+          const prevExcluded = new Set(prevLabels.filter((label) => !prev.has(label)))
+          const nextSelected = new Set(nextLabels.filter((label) => !prevExcluded.has(label)))
+          return nextSelected.size > 0 ? nextSelected : new Set(nextLabels)
+        })
+      })
+      .catch(() => {
+        if (!alive) return
+        availableLabelsRef.current = EXPORT_REGION_LABELS
+        setAvailableLabels(EXPORT_REGION_LABELS)
+      })
+    return () => {
+      alive = false
+      controller.abort()
+    }
+  }, [projectId])
+
+  useEffect(() => {
+    return () => {
+      downloadAbortRef.current?.abort()
+      downloadAbortRef.current = null
+    }
+  }, [])
 
   const collections = collectionsOverview?.collections ?? []
   const unassignedCount = useMemo(
@@ -127,6 +172,7 @@ export default function ExportDialog({
   const isZip = isArchivalZipFormat(format)
   const isDocx = format === 'docx'
   const isTei = format === 'tei_xml'
+  const canFilterTags = supportsInlineTags(format)
   const busy = received !== null
 
   const handlePageModeChange = (next: 'all' | 'custom') => {
@@ -150,7 +196,8 @@ export default function ExportDialog({
     setSelectedLabels((prev) => {
       const next = new Set(prev)
       if (next.has(label)) {
-        if (next.size > 1) next.delete(label)
+        const activeCountInList = availableLabels.filter((l) => next.has(l)).length
+        if (activeCountInList > 1) next.delete(label)
       } else {
         next.add(label)
       }
@@ -167,7 +214,19 @@ export default function ExportDialog({
     })
   }
 
+  const cancelDownload = () => {
+    downloadAbortRef.current?.abort()
+  }
+
+  const handleClose = () => {
+    downloadAbortRef.current?.abort()
+    onClose()
+  }
+
   const download = async () => {
+    if (busy || activeCount === 0) return
+    const controller = new AbortController()
+    downloadAbortRef.current = controller
     setError(null)
     setReceived(0)
     try {
@@ -181,9 +240,10 @@ export default function ExportDialog({
       appendExportFilterParams(query, {
         pageSelectionMode,
         selectedPageIds: matchingSelectedIds,
-        excludedLabels: EXPORT_REGION_LABELS.filter((l) => !selectedLabels.has(l)),
+        excludedLabels: availableLabels.filter((l) => !selectedLabels.has(l)),
         tagMode,
         selectedTagTypes: TAG_TYPES.filter((tt) => selectedTagTypes.has(tt)),
+        supportsInlineTags: canFilterTags,
         isDocx,
         pageBreaks,
         lineBreaks,
@@ -191,13 +251,21 @@ export default function ExportDialog({
       })
       const { blob, filename } = await apiDownloadFile(
         `/projects/${projectId}/export?${query}`,
-        setReceived,
+        (bytes) => {
+          if (!controller.signal.aborted) setReceived(bytes)
+        },
+        controller.signal,
       )
+      if (controller.signal.aborted) return
       saveBlob(blob, filename ?? `tabularium-project-${projectId}.${ext}`)
     } catch (err) {
+      if (controller.signal.aborted || isAbortError(err)) return
       setError(err)
     } finally {
-      setReceived(null)
+      if (downloadAbortRef.current === controller) {
+        downloadAbortRef.current = null
+        setReceived(null)
+      }
     }
   }
 
@@ -217,7 +285,7 @@ export default function ExportDialog({
         : t('project.export.summaryStandard', { ext: ext.toUpperCase(), n: activeCount })
 
   return (
-    <Modal title={t('project.export.title')} onClose={onClose} maxWidth="max-w-[840px]">
+    <Modal title={t('project.export.title')} onClose={handleClose} maxWidth="max-w-[840px]">
       <div className="p-5">
         {error != null && (
           <div className="mb-4">
@@ -378,7 +446,9 @@ export default function ExportDialog({
 
               {/* Content filters: region labels & inline tags */}
               <ExportContentFilters
+                labels={availableLabels}
                 selectedLabels={selectedLabels}
+                supportsInlineTags={canFilterTags}
                 tagMode={tagMode}
                 selectedTagTypes={selectedTagTypes}
                 disabled={busy}
@@ -435,24 +505,62 @@ export default function ExportDialog({
 
             {/* Bottom action area */}
             <div className="space-y-2 border-t border-[color:var(--color-rule)] pt-3">
-              <button
-                type="button"
-                className="btn btn-primary w-full justify-center py-2 text-sm"
-                disabled={busy || (pageSelectionMode === 'custom' && activeCount === 0)}
-                aria-busy={busy}
-                onClick={() => void download()}
-              >
-                {busy
-                  ? received
-                    ? t('recognition.export.preparingSize', { size: formatSize(received, locale) })
-                    : t('recognition.export.preparing')
-                  : t('recognition.export.download', { ext })}
-              </button>
+              {busy ? (
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5">
+                  <button
+                    type="button"
+                    className="btn btn-primary w-full justify-center gap-2 whitespace-nowrap py-2 text-sm tabular-nums"
+                    disabled
+                    aria-busy={true}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 shrink-0 animate-spin"
+                      fill="none"
+                      viewBox="0 0 16 16"
+                    >
+                      <circle
+                        cx="8"
+                        cy="8"
+                        r="6"
+                        stroke="currentColor"
+                        strokeOpacity="0.3"
+                        strokeWidth="2"
+                      />
+                      <path d="M14 8a6 6 0 0 0-6-6" stroke="currentColor" strokeWidth="2" />
+                    </svg>
+                    <span className="truncate">
+                      {received
+                        ? t('recognition.export.preparingSize', {
+                            size: formatSize(received, locale),
+                          })
+                        : t('recognition.export.preparing')}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn justify-center whitespace-nowrap px-3.5 py-2 text-sm"
+                    onClick={cancelDownload}
+                  >
+                    {t('project.export.cancelDownload')}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary w-full justify-center py-2 text-sm"
+                  disabled={activeCount === 0}
+                  aria-busy={false}
+                  onClick={() => void download()}
+                >
+                  {t('recognition.export.download', { ext })}
+                </button>
+              )}
               <p
                 className="text-center text-xs tabular-nums text-[color:var(--color-ink-2)]"
                 aria-live="polite"
               >
-                {summaryText}
+                {activeCount === 0 ? t('project.export.noMatchingPages') : summaryText}
               </p>
             </div>
           </div>

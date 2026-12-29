@@ -1,15 +1,18 @@
 /**
  * Compact modal dialog for moving one or more selected pages to a 1-based target position.
  */
+import type { SubmitEvent } from 'react'
 import { useId, useState } from 'react'
 import { useI18n } from '../i18n'
-import { Field, Modal } from './ui'
+import { ErrorNotice, Field, Modal } from './ui'
 
 export default function MovePositionDialog({
   count,
   totalPages,
   currentPosition,
   busy,
+  error,
+  onDismissError,
   onSubmit,
   onClose,
 }: {
@@ -17,6 +20,8 @@ export default function MovePositionDialog({
   totalPages: number
   currentPosition?: number | null
   busy: boolean
+  error?: unknown
+  onDismissError?: () => void
   onSubmit: (targetPosition: number) => void
   onClose: () => void
 }) {
@@ -28,7 +33,7 @@ export default function MovePositionDialog({
   const valid =
     value.trim() !== '' && Number.isInteger(parsed) && parsed >= 1 && parsed <= totalPages
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!valid || busy) return
     onSubmit(parsed)
@@ -49,6 +54,11 @@ export default function MovePositionDialog({
         </>
       }
     >
+      {error != null && (
+        <div className="px-3 pt-3">
+          <ErrorNotice error={error} onDismiss={onDismissError} />
+        </div>
+      )}
       <form id={formId} onSubmit={handleSubmit} className="p-3">
         {currentPosition != null && (
           <p className="mono mb-2 text-xs tabular-nums text-[color:var(--color-ink-2)]">

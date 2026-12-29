@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useInference } from '../../app/inference'
 import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { ErrorNotice, Field, SkeletonLines } from '../../app/ui'
+import { useUnsavedChanges } from '../../app/unsavedChanges'
 import { useI18n } from '../../i18n'
 import { apiGet, apiPut } from '../../lib/api'
 import type { TableHintOut } from '../../lib/types'
@@ -22,6 +23,8 @@ export default function TableHintEditor({ projectId }: { projectId: number }) {
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<unknown>(null)
   const [saved, setSaved] = useState(false)
+
+  useUnsavedChanges(state !== null && draft !== state.hint)
 
   useEffect(() => {
     setState(null)

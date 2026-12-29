@@ -18,6 +18,7 @@ import {
   Module,
   Notice,
   PageHeader,
+  Progress,
   Select,
   SkeletonLines,
   WarnNotice,
@@ -34,7 +35,7 @@ import type { EvalPage, EvalReport } from '../lib/types'
 import { pages } from '../lib/vocab'
 
 type EvalStatus = {
-  state: 'idle' | 'running' | 'done' | 'error'
+  state: 'idle' | 'running' | 'cancelling' | 'done' | 'cancelled' | 'error'
   report?: EvalReport | null
   error?: string | null
 }
@@ -73,6 +74,8 @@ export default function EvaluationPage() {
   const nameOf = useModelNames()
   const [withText, setWithText] = useState(true)
   const [running, setRunning] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const [cancelled, setCancelled] = useState(false)
   const [report, setReport] = useState<EvalReport | null>(null)
   const [selPage, setSelPage] = useState<EvalPage | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -110,6 +113,9 @@ export default function EvaluationPage() {
   const onProject = (pid: number | '') => {
     setProjectId(pid)
     writeActiveProject(pid === '' ? null : pid)
+    setRunning(false)
+    setCancelling(false)
+    setCancelled(false)
     setReport(null)
     setSelPage(null)
   }
@@ -263,6 +269,8 @@ export default function EvaluationPage() {
       return
     }
     setError(null)
+    setCancelling(false)
+    setCancelled(false)
     setReport(null)
     setSelPage(null)
     try {
@@ -284,6 +292,21 @@ export default function EvaluationPage() {
     }
   }
 
+  const cancel = async () => {
+    if (projectId === '' || cancelling) return
+    setCancelling(true)
+    try {
+      const next = await apiPost<EvalStatus>(`/projects/${projectId}/evaluate/cancel`, {})
+      const queryKey = queryKeys.evaluationStatus(projectId)
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData<EvalStatus>(queryKey, next ?? { state: 'cancelling' })
+      void queryClient.invalidateQueries({ queryKey })
+    } catch (e) {
+      setError(e)
+      setCancelling(false)
+    }
+  }
+
   // The evaluation is a background job (exact TEDS on large tables takes seconds per
   // table): poll its status, and pick up a run or a report that outlived a page refresh.
   const evalStatusQuery = useQuery({
@@ -294,7 +317,8 @@ export default function EvaluationPage() {
       apiGet<EvalStatus>(`/projects/${projectId}/evaluate/status`, { signal }),
     refetchInterval: (query) => {
       if (query.state.status === 'error') return false
-      return running || query.state.data?.state === 'running' ? 2000 : false
+      const state = query.state.data?.state
+      return running || cancelling || state === 'running' || state === 'cancelling' ? 2000 : false
     },
     ...POLLING_QUERY_DEFAULTS,
   })
@@ -305,6 +329,7 @@ export default function EvaluationPage() {
       if (running) {
         setError(evalStatusQuery.error)
         setRunning(false)
+        setCancelling(false)
       }
       return
     }
@@ -312,9 +337,25 @@ export default function EvaluationPage() {
     if (!status || evalStatusQuery.dataUpdatedAt === 0) return
     if (status.state === 'running') {
       if (!running) setRunning(true)
+      if (cancelling) setCancelling(false)
+      if (cancelled) setCancelled(false)
+      return
+    }
+    if (status.state === 'cancelling') {
+      if (!running) setRunning(true)
+      if (!cancelling) setCancelling(true)
+      if (cancelled) setCancelled(false)
+      return
+    }
+    if (status.state === 'cancelled') {
+      setRunning(false)
+      setCancelling(false)
+      setCancelled(true)
       return
     }
     if (status.state === 'done' && status.report) {
+      setCancelled(false)
+      setCancelling(false)
       const next = status.report
       setReport(next)
       // The status is read again on focus: the page being looked at stays open.
@@ -322,12 +363,19 @@ export default function EvaluationPage() {
         (cur) => next.pages.find((p) => p.page_id === cur?.page_id) ?? next.pages[0] ?? null,
       )
     } else if (status.state === 'error' && running) {
+      setCancelled(false)
+      setCancelling(false)
       setError(new Error(status.error ?? ''))
+    } else {
+      setCancelling(false)
+      setCancelled(false)
     }
     setRunning(false)
   }, [
     projectId,
     running,
+    cancelling,
+    cancelled,
     evalStatusQuery.data,
     evalStatusQuery.dataUpdatedAt,
     evalStatusQuery.error,
@@ -500,26 +548,46 @@ export default function EvaluationPage() {
               </div>
             </WarnNotice>
           )}
-          <button
-            type="button"
-            onClick={() => void run()}
-            disabled={
-              running ||
-              checkingModel ||
-              projectId === '' ||
-              !goldReady ||
-              !heldOutReady ||
-              !inferenceReady
-            }
-            className="btn btn-primary mt-3"
-          >
-            <IconPlayground size={13} />
-            {running ? t('evaluate.running') : t('evaluate.runBtn')}
-          </button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void run()}
+              disabled={
+                running ||
+                checkingModel ||
+                projectId === '' ||
+                !goldReady ||
+                !heldOutReady ||
+                !inferenceReady
+              }
+              className="btn btn-primary"
+            >
+              <IconPlayground size={13} />
+              {running ? t('evaluate.running') : t('evaluate.runBtn')}
+            </button>
+            {running && (
+              <button
+                type="button"
+                onClick={() => void cancel()}
+                disabled={cancelling}
+                className="btn"
+              >
+                {cancelling ? t('evaluate.cancelling') : t('evaluate.cancel')}
+              </button>
+            )}
+          </div>
           {running && (
-            <p role="status" className="mt-2 max-w-[80ch] text-xs text-[color:var(--color-ink-2)]">
-              {t('evaluate.runningNote')}
-            </p>
+            <div className="mt-3 max-w-[80ch]">
+              <Progress indeterminate label={t('evaluate.running')} />
+              <p role="status" className="mt-2 text-xs text-[color:var(--color-ink-2)]">
+                {cancelling ? t('evaluate.cancellingNote') : t('evaluate.runningNote')}
+              </p>
+            </div>
+          )}
+          {cancelled && !running && (
+            <div className="mt-2">
+              <Notice>{t('evaluate.cancelledNote')}</Notice>
+            </div>
           )}
         </Module>
       </div>

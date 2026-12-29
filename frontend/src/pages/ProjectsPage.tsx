@@ -254,6 +254,7 @@ export default function ProjectsPage() {
   })
   const trashedProjects = trashedProjectsQuery.data?.items ?? []
   const trashRetentionDays = trashedProjectsQuery.data?.retention_days ?? 14
+  const trashError = trashedProjectsQuery.error ?? null
 
   const shared = (p: Project) =>
     auth.enabled && (p.access?.source === 'member' || (p.members_count ?? 1) > 1)
@@ -380,10 +381,16 @@ export default function ProjectsPage() {
             <button type="button" className="btn btn-lg" onClick={() => openCreate()}>
               {t('projects.emptyProject')}
             </button>
-            {trashedProjects.length > 0 && (
-              <button type="button" className="btn btn-lg" onClick={() => setTrashOpen(true)}>
+            {(trashedProjects.length > 0 || trashError != null) && (
+              <button
+                type="button"
+                className={`btn btn-lg ${trashError != null ? 'border-[color:var(--color-sig)] text-[color:var(--color-sig-text)]' : ''}`}
+                onClick={() => setTrashOpen(true)}
+              >
                 <IconTrash size={13} />
-                {t('trash.buttonCount', { count: trashedProjects.length })}
+                {trashedProjects.length > 0
+                  ? t('trash.buttonCount', { count: trashedProjects.length })
+                  : t('trash.title')}
               </button>
             )}
           </FirstLaunch>
@@ -401,14 +408,16 @@ export default function ProjectsPage() {
           <div className="home-list-head">
             <h1 className="text-[16px] font-semibold tracking-[-0.01em]">{t('projects.title')}</h1>
             <div className="ml-auto flex items-center gap-2">
-              {trashedProjects.length > 0 && (
+              {(trashedProjects.length > 0 || trashError != null) && (
                 <button
                   type="button"
-                  className={`btn ${trashOpen ? 'border-[color:var(--color-sig)] text-[color:var(--color-sig-text)] font-semibold' : ''}`}
+                  className={`btn ${trashOpen || trashError != null ? 'border-[color:var(--color-sig)] text-[color:var(--color-sig-text)] font-semibold' : ''}`}
                   onClick={() => setTrashOpen(true)}
                 >
                   <IconTrash size={13} />
-                  {t('trash.buttonCount', { count: trashedProjects.length })}
+                  {trashedProjects.length > 0
+                    ? t('trash.buttonCount', { count: trashedProjects.length })
+                    : t('trash.title')}
                 </button>
               )}
               {canCreate && (
@@ -542,7 +551,9 @@ export default function ProjectsPage() {
       {trashOpen && (
         <ProjectTrashDrawer
           items={trashedProjects}
-          loading={trashedProjectsQuery.isPending}
+          loading={trashedProjectsQuery.isPending || trashedProjectsQuery.isFetching}
+          loadError={trashError}
+          onRetryLoad={() => void trashedProjectsQuery.refetch()}
           retentionDays={trashRetentionDays}
           onClose={() => setTrashOpen(false)}
           onChanged={async () => {

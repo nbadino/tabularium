@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import type { DisplayBlock } from './types'
@@ -10,8 +10,20 @@ vi.mock('use-image', () => ({
 }))
 
 vi.mock('react-konva', () => ({
-  Stage: ({ children, className }: { children?: React.ReactNode; className?: string }) => (
-    <div data-testid="konva-stage" className={className}>
+  Stage: ({
+    children,
+    className,
+    x,
+    y,
+    scaleX,
+  }: {
+    children?: React.ReactNode
+    className?: string
+    x?: number
+    y?: number
+    scaleX?: number
+  }) => (
+    <div data-testid="konva-stage" className={className} data-x={x} data-y={y} data-scale={scaleX}>
       {children}
     </div>
   ),
@@ -163,7 +175,7 @@ describe('StudioCanvas accessibility', () => {
     expect(status.textContent).toMatch(/fitted|adattata|ajustée/i)
   })
 
-  it('cycles polygon vertices with Tab, nudges active vertex with arrows, deletes with Del, and clears focus on first Escape', () => {
+  it('cycles polygon vertices with [ and ], leaves Tab unhandled, nudges active vertex with arrows, deletes with Del, and clears focus on first Escape', () => {
     const polyBlock: DisplayBlock = {
       id: 'p1',
       serverId: 2,
@@ -185,8 +197,52 @@ describe('StudioCanvas accessibility', () => {
     })
     const lighttable = container.querySelector('.lighttable') as HTMLElement
 
-    // Tab focuses vertex 1 of 4 and switches BlockGeometryControls into active-vertex mode.
-    fireEvent.keyDown(lighttable, { key: 'Tab' })
+    // Tab and Shift+Tab must not be prevented when a polygon is selected (WCAG 2.1.2).
+    const tabBefore = createEvent.keyDown(lighttable, { key: 'Tab' })
+    fireEvent(lighttable, tabBefore)
+    expect(tabBefore.defaultPrevented).toBe(false)
+
+    const shiftTabBefore = createEvent.keyDown(lighttable, { key: 'Tab', shiftKey: true })
+    fireEvent(lighttable, shiftTabBefore)
+    expect(shiftTabBefore.defaultPrevented).toBe(false)
+    expect(screen.queryByText(/1 \/ 4/)).not.toBeInTheDocument()
+
+    // ] focuses vertex 1 of 4 and switches BlockGeometryControls into active-vertex mode.
+    fireEvent.keyDown(lighttable, { key: ']' })
+    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+
+    // ] advances to vertex 2, [ steps back to vertex 1, and [ wraps to vertex 4 (also with shiftKey for international layouts).
+    fireEvent.keyDown(lighttable, { key: ']' })
+    expect(screen.getByText(/2 \/ 4/)).toBeInTheDocument()
+
+    fireEvent.keyDown(lighttable, { key: '[' })
+    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+
+    fireEvent.keyDown(lighttable, { key: '[', shiftKey: true })
+    expect(screen.getByText(/4 \/ 4/)).toBeInTheDocument()
+
+    fireEvent.keyDown(lighttable, { key: ']' })
+    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+
+    // Italian and French layouts type brackets with Option (macOS) or AltGr (Windows, Linux).
+    fireEvent.keyDown(lighttable, { key: ']', altKey: true })
+    expect(screen.getByText(/2 \/ 4/)).toBeInTheDocument()
+    fireEvent.keyDown(lighttable, { key: '[', altKey: true, ctrlKey: true })
+    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+
+    // Browser shortcuts such as Cmd+[ are left alone.
+    fireEvent.keyDown(lighttable, { key: ']', metaKey: true })
+    fireEvent.keyDown(lighttable, { key: ']', ctrlKey: true })
+    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+
+    // Tab and Shift+Tab must still not be prevented while a vertex is active.
+    const tabWhileActive = createEvent.keyDown(lighttable, { key: 'Tab' })
+    fireEvent(lighttable, tabWhileActive)
+    expect(tabWhileActive.defaultPrevented).toBe(false)
+
+    const shiftTabWhileActive = createEvent.keyDown(lighttable, { key: 'Tab', shiftKey: true })
+    fireEvent(lighttable, shiftTabWhileActive)
+    expect(shiftTabWhileActive.defaultPrevented).toBe(false)
     expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
 
     // ArrowRight nudges only vertex 0 by 4px; Shift+ArrowDown nudges by 20px.
@@ -253,5 +309,217 @@ describe('StudioCanvas accessibility', () => {
 
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onSelect).toHaveBeenCalledWith(null)
+  })
+})
+
+describe('StudioCanvas auto-center and focus block', () => {
+  const blockA: DisplayBlock = {
+    id: 'b-top-left',
+    serverId: 10,
+    label: 'Text',
+    kind: 'rect',
+    points: [
+      { x: 40, y: 40 },
+      { x: 160, y: 120 },
+    ],
+    content: 'Top left',
+    orderIdx: 0,
+    confirmed: false,
+  }
+  const blockB: DisplayBlock = {
+    id: 'b-bottom-right',
+    serverId: 11,
+    label: 'Table',
+    kind: 'rect',
+    points: [
+      { x: 700, y: 580 },
+      { x: 940, y: 740 },
+    ],
+    content: 'Bottom right',
+    orderIdx: 1,
+    confirmed: false,
+  }
+
+  function stageTransform() {
+    const stage = screen.getByTestId('konva-stage')
+    return {
+      x: Number(stage.getAttribute('data-x')),
+      y: Number(stage.getAttribute('data-y')),
+      k: Number(stage.getAttribute('data-scale')),
+    }
+  }
+
+  it('auto-centers on external selection, skips auto-center on canvas selection or when disabled', () => {
+    const { rerender, onSelect, onAddBlock, onUpdateBlock, onDeleteBlock } = renderCanvas({
+      blocks: [blockA, blockB],
+      selectedId: null,
+      autoCenterSelection: true,
+      selectionOrigin: 'external',
+    })
+
+    // Zoom to 100% so panning is observable
+    fireEvent.click(screen.getByRole('button', { name: '100%' }))
+    expect(stageTransform().k).toBe(1)
+
+    // External selection of blockB (center 820, 660) -> x = 400 - 820 = -420, y = 300 - 660 = -360
+    rerender(
+      <StudioCanvas
+        imageUrl="/scan.jpg"
+        imageNatural={{ w: 1000, h: 800 }}
+        blocks={[blockA, blockB]}
+        selectedId={blockB.id}
+        tool="select"
+        activeLabel="Text"
+        showFlow={false}
+        colorFor={() => '#a3000e'}
+        onSelect={onSelect}
+        onAddBlock={onAddBlock}
+        onUpdateBlock={onUpdateBlock}
+        onDeleteBlock={onDeleteBlock}
+        autoCenterSelection={true}
+        selectionOrigin="external"
+        selectionSeq={1}
+      />,
+    )
+    expect(stageTransform().k).toBe(1)
+    expect(stageTransform().x).toBeCloseTo(-420, 2)
+    expect(stageTransform().y).toBeCloseTo(-360, 2)
+
+    // Canvas selection of blockA should NOT pan the stage
+    rerender(
+      <StudioCanvas
+        imageUrl="/scan.jpg"
+        imageNatural={{ w: 1000, h: 800 }}
+        blocks={[blockA, blockB]}
+        selectedId={blockA.id}
+        tool="select"
+        activeLabel="Text"
+        showFlow={false}
+        colorFor={() => '#a3000e'}
+        onSelect={onSelect}
+        onAddBlock={onAddBlock}
+        onUpdateBlock={onUpdateBlock}
+        onDeleteBlock={onDeleteBlock}
+        autoCenterSelection={true}
+        selectionOrigin="canvas"
+        selectionSeq={1}
+      />,
+    )
+    expect(stageTransform().x).toBeCloseTo(-420, 2)
+    expect(stageTransform().y).toBeCloseTo(-360, 2)
+
+    // External selection with autoCenterSelection disabled should also NOT pan
+    rerender(
+      <StudioCanvas
+        imageUrl="/scan.jpg"
+        imageNatural={{ w: 1000, h: 800 }}
+        blocks={[blockA, blockB]}
+        selectedId={blockB.id}
+        tool="select"
+        activeLabel="Text"
+        showFlow={false}
+        colorFor={() => '#a3000e'}
+        onSelect={onSelect}
+        onAddBlock={onAddBlock}
+        onUpdateBlock={onUpdateBlock}
+        onDeleteBlock={onDeleteBlock}
+        autoCenterSelection={false}
+        selectionOrigin="external"
+        selectionSeq={2}
+      />,
+    )
+    expect(stageTransform().x).toBeCloseTo(-420, 2)
+    expect(stageTransform().y).toBeCloseTo(-360, 2)
+  })
+
+  it('focuses the selected block, multi-select unionBbox, or draftPreview via Focus block button and announces it', () => {
+    const { rerender, onSelect, onAddBlock, onUpdateBlock, onDeleteBlock } = renderCanvas({
+      blocks: [blockA, blockB],
+      selectedId: null,
+    })
+
+    const focusBtn = screen.getByRole('button', {
+      name: /Focus block|Centra blocco|Centrer le bloc/i,
+    })
+    expect(focusBtn).toBeDisabled()
+
+    // Select blockB and click Focus block -> fits 240x160 inside 800x600 with 48px padding
+    rerender(
+      <StudioCanvas
+        imageUrl="/scan.jpg"
+        imageNatural={{ w: 1000, h: 800 }}
+        blocks={[blockA, blockB]}
+        selectedId={blockB.id}
+        tool="select"
+        activeLabel="Text"
+        showFlow={false}
+        colorFor={() => '#a3000e'}
+        onSelect={onSelect}
+        onAddBlock={onAddBlock}
+        onUpdateBlock={onUpdateBlock}
+        onDeleteBlock={onDeleteBlock}
+        selectionOrigin="canvas"
+      />,
+    )
+    expect(focusBtn).not.toBeDisabled()
+    fireEvent.click(focusBtn)
+    // availW = 704, availH = 504 -> k = min(704/240, 504/160) = 704/240 ≈ 2.9333
+    expect(stageTransform().k).toBeCloseTo(704 / 240, 2)
+    expect(screen.getByRole('status').textContent).toMatch(/Focused|inquadrato|cadré/i)
+
+    // Multi-select focuses unionBbox (40..940 x 40..740 -> 900x700)
+    rerender(
+      <StudioCanvas
+        imageUrl="/scan.jpg"
+        imageNatural={{ w: 1000, h: 800 }}
+        blocks={[blockA, blockB]}
+        selectedId={blockA.id}
+        selectedIds={[blockA.id, blockB.id]}
+        tool="select"
+        activeLabel="Text"
+        showFlow={false}
+        colorFor={() => '#a3000e'}
+        onSelect={onSelect}
+        onAddBlock={onAddBlock}
+        onUpdateBlock={onUpdateBlock}
+        onDeleteBlock={onDeleteBlock}
+        selectionOrigin="canvas"
+      />,
+    )
+    fireEvent.click(focusBtn)
+    // availW = 704, availH = 504 -> k = min(704/900, 504/700) = 504/700 = 0.72
+    expect(stageTransform().k).toBeCloseTo(504 / 700, 2)
+
+    // Draft preview is also focusable and auto-centered on external selection
+    rerender(
+      <StudioCanvas
+        imageUrl="/scan.jpg"
+        imageNatural={{ w: 1000, h: 800 }}
+        blocks={[blockA, blockB]}
+        selectedId="draft-1"
+        tool="select"
+        activeLabel="Text"
+        showFlow={false}
+        colorFor={() => '#a3000e'}
+        onSelect={onSelect}
+        onAddBlock={onAddBlock}
+        onUpdateBlock={onUpdateBlock}
+        onDeleteBlock={onDeleteBlock}
+        autoCenterSelection={true}
+        selectionOrigin="external"
+        selectionSeq={3}
+        draftPreview={{
+          points: [
+            { x: 200, y: 200 },
+            { x: 400, y: 300 },
+          ],
+          label: 'Text',
+        }}
+      />,
+    )
+    expect(focusBtn).not.toBeDisabled()
+    fireEvent.click(focusBtn)
+    // 200x100 -> k = min(704/200, 504/100) = 3.52
+    expect(stageTransform().k).toBeCloseTo(704 / 200, 2)
   })
 })

@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router'
 import { useAuth, useCanAdminister } from '../../app/auth'
 import { PageHeader } from '../../app/ui'
+import { useUnsavedChangesGuard } from '../../app/unsavedChanges'
 import { useI18n } from '../../i18n'
 import { apiGet } from '../../lib/api'
 import type { HealthResponse } from '../../lib/types'
@@ -47,6 +48,7 @@ const SECTION_ALIASES: Record<string, string> = {
 export default function SettingsPage() {
   const { t } = useI18n()
   const [params, setParams] = useSearchParams()
+  const { hasUnsavedChanges, confirmIfDirty } = useUnsavedChangesGuard()
   // The version lives here, not in the user menu: it is needed when reporting a problem, not on
   // every page.
   const [version, setVersion] = useState<string | null>(null)
@@ -79,6 +81,18 @@ export default function SettingsPage() {
     defaultSection
   const Section = current.Section
 
+  const selectSection = (sectionId: string) => {
+    if (sectionId === current.id) return
+    const next: Record<string, string> = sectionId === defaultSection.id ? {} : { s: sectionId }
+    if (!hasUnsavedChanges()) {
+      setParams(next)
+      return
+    }
+    void confirmIfDirty().then((ok) => {
+      if (ok) setParams(next)
+    })
+  }
+
   return (
     <div className="p-3">
       <PageHeader
@@ -102,7 +116,7 @@ export default function SettingsPage() {
           <button
             key={section.id}
             type="button"
-            onClick={() => setParams(section.id === defaultSection.id ? {} : { s: section.id })}
+            onClick={() => selectSection(section.id)}
             aria-current={section.id === current.id ? 'page' : undefined}
             className="shrink-0"
           >

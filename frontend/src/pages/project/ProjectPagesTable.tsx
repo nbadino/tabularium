@@ -2,12 +2,13 @@ import { useRef } from 'react'
 import { Link } from 'react-router'
 import { DataTable, Th } from '../../app/DataTable'
 import { IconCheck, IconScan, IconTrash } from '../../app/icons'
+import { PageTagBadge } from '../../app/PageTagComponents'
 import { projectPath } from '../../app/projectPaths'
 import { Badge, LoadingGrid, Module, Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { API_BASE } from '../../lib/endpoints'
 import { pageLabel } from '../../lib/pageLabel'
-import type { PageItem, Project } from '../../lib/types'
+import type { PageItem, PageTagItem, Project } from '../../lib/types'
 import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../../lib/types'
 import { pages as pagesN, pageTypeLabel, STATUS_TONE, statusLabel } from '../../lib/vocab'
 
@@ -25,6 +26,8 @@ interface ProjectPagesTableProps {
   selected: Set<number>
   allSelected: boolean
   positionById: Map<number, number>
+  tagsById: Map<number, PageTagItem>
+  thumbVersions: Record<number, number>
   onToggleAll: () => void
   onToggleOne: (pageId: number, shiftKey: boolean) => void
   onUpdateField: (pageId: number, field: string, value: string) => void
@@ -51,6 +54,8 @@ export function ProjectPagesTable({
   selected,
   allSelected,
   positionById,
+  tagsById,
+  thumbVersions,
   onToggleAll,
   onToggleOne,
   onUpdateField,
@@ -89,11 +94,12 @@ export function ProjectPagesTable({
                 <Th className={`${th} w-10`}>{t('reorder.colPosition')}</Th>
                 <Th className={`${th} w-12`}>{t('project.colPage')}</Th>
                 <Th className={th}>{t('project.colFile')}</Th>
-                <Th className={`${th} hidden w-32 xl:table-cell`}>{t('project.colDate')}</Th>
-                <Th className={`${th} hidden w-28 xl:table-cell`}>{t('project.colIssue')}</Th>
-                <Th className={`${th} hidden w-16 xl:table-cell`}>{t('project.colNumber')}</Th>
+                <Th className={`${th} w-32 min-w-32`}>{t('project.colDate')}</Th>
+                <Th className={`${th} w-28 min-w-28`}>{t('project.colIssue')}</Th>
+                <Th className={`${th} w-16 min-w-16`}>{t('project.colNumber')}</Th>
                 <Th className={`${th} w-36`}>{t('project.colType')}</Th>
                 <Th className={`${th} w-32`}>{t('project.colStatus')}</Th>
+                <Th className={`${th} w-44`}>{t('pageTags.colTags')}</Th>
                 {showWorkUi && <Th className={`${th} w-44`}>{t('work.colWork')}</Th>}
                 <Th className={`${th} w-32`}>{t('project.colAction')}</Th>
               </tr>
@@ -139,7 +145,7 @@ export function ProjectPagesTable({
                       >
                         <img
                           data-fade
-                          src={`${API_BASE}/pages/${p.id}/thumbnail`}
+                          src={`${API_BASE}/pages/${p.id}/thumbnail${thumbVersions[p.id] ? `?v=${thumbVersions[p.id]}` : ''}`}
                           alt={t('project.thumbnailAlt', { path: label })}
                           loading="lazy"
                           className="h-10 w-8 border border-[color:var(--color-rule)] bg-white object-cover object-top"
@@ -158,7 +164,7 @@ export function ProjectPagesTable({
                         {p.width}×{p.height}
                       </span>
                     </td>
-                    <td className={`${td} hidden xl:table-cell`}>
+                    <td className={`${td} min-w-32`}>
                       <input
                         type="date"
                         value={p.issue_date ?? ''}
@@ -167,7 +173,7 @@ export function ProjectPagesTable({
                         className="fld !py-0.5 !text-xs"
                       />
                     </td>
-                    <td className={`${td} hidden xl:table-cell`}>
+                    <td className={`${td} min-w-28`}>
                       <input
                         value={p.issue_no ?? ''}
                         onChange={(e) => onUpdateField(p.id, 'issue_no', e.target.value)}
@@ -176,7 +182,7 @@ export function ProjectPagesTable({
                         className="fld !py-0.5 !text-xs"
                       />
                     </td>
-                    <td className={`${td} hidden xl:table-cell`}>
+                    <td className={`${td} min-w-16`}>
                       <input
                         value={p.page_no ?? ''}
                         onChange={(e) => onUpdateField(p.id, 'page_no', e.target.value)}
@@ -213,6 +219,18 @@ export function ProjectPagesTable({
                         ariaLabel={t('project.statusOf', { path: label })}
                         className="fld !py-0.5 !text-xs"
                       />
+                    </td>
+                    <td className={td}>
+                      {p.tag_ids && p.tag_ids.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {p.tag_ids.map((tid) => {
+                            const tag = tagsById.get(tid)
+                            return tag ? <PageTagBadge key={tid} tag={tag} /> : null
+                          })}
+                        </div>
+                      ) : (
+                        <span className="text-2xs text-[color:var(--color-ink-3)]">—</span>
+                      )}
                     </td>
                     {showWorkUi && (
                       <td className={td}>

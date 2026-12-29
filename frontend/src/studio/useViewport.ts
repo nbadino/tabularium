@@ -1,6 +1,6 @@
 import type Konva from 'konva'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { clamp, clampViewport, wheelDeltaPixels, wheelZoomFactor } from './canvasGeometry'
+import { type Box, clamp, clampViewport, wheelDeltaPixels, wheelZoomFactor } from './canvasGeometry'
 import type { ViewState } from './types'
 
 type PanEvent = Konva.KonvaEventObject<MouseEvent | PointerEvent | TouchEvent>
@@ -15,6 +15,8 @@ interface UseViewportReturn {
   zoomTo100: () => void
   zoomBy: (factor: number) => void
   panBy: (dx: number, dy: number) => void
+  centerOnBox: (box: Box) => void
+  fitBox: (box: Box, padding?: number) => void
   onWheel: (e: Konva.KonvaEventObject<WheelEvent>) => void
   startPan: (e: PanEvent) => void
   updatePan: () => void
@@ -135,6 +137,68 @@ export function useViewport(
     )
   }, [containerSize, imageNatural, setViewport])
 
+  const centerOnBox = useCallback(
+    (box: Box) => {
+      if (
+        imageNatural.w <= 0 ||
+        imageNatural.h <= 0 ||
+        containerSize.w <= 0 ||
+        containerSize.h <= 0
+      ) {
+        return
+      }
+      const cx = box.x + box.w / 2
+      const cy = box.y + box.h / 2
+      setViewport((current) =>
+        clampViewport(
+          {
+            k: current.k,
+            x: containerSize.w / 2 - cx * current.k,
+            y: containerSize.h / 2 - cy * current.k,
+          },
+          containerSize,
+          imageNatural,
+        ),
+      )
+    },
+    [containerSize, imageNatural, setViewport],
+  )
+
+  const fitBox = useCallback(
+    (box: Box, padding = 48) => {
+      if (
+        imageNatural.w <= 0 ||
+        imageNatural.h <= 0 ||
+        containerSize.w <= 0 ||
+        containerSize.h <= 0
+      ) {
+        return
+      }
+      const pad = Math.max(0, padding)
+      const padX = Math.min(pad, containerSize.w * 0.25)
+      const padY = Math.min(pad, containerSize.h * 0.25)
+      const availW = Math.max(1, containerSize.w - padX * 2)
+      const availH = Math.max(1, containerSize.h - padY * 2)
+      const boxW = Math.max(box.w, 1)
+      const boxH = Math.max(box.h, 1)
+      const k = clamp(Math.min(availW / boxW, availH / boxH), MIN_ZOOM, MAX_ZOOM)
+      const cx = box.x + box.w / 2
+      const cy = box.y + box.h / 2
+      setViewport(
+        clampViewport(
+          {
+            k,
+            x: containerSize.w / 2 - cx * k,
+            y: containerSize.h / 2 - cy * k,
+          },
+          containerSize,
+          imageNatural,
+        ),
+      )
+    },
+    [containerSize, imageNatural, setViewport],
+  )
+
   // Universal convention of document viewers:
   // - wheel / two fingers = PAN (scrolling moves the page);
   // - Ctrl+wheel = ZOOM centred on the pointer. It is the same signal the touchpad pinch sends
@@ -253,6 +317,8 @@ export function useViewport(
     zoomTo100,
     zoomBy,
     panBy,
+    centerOnBox,
+    fitBox,
     onWheel,
     startPan,
     updatePan,

@@ -1,4 +1,13 @@
-import { IconDown, IconFit, IconMinus, IconNext, IconPlus, IconPrev, IconUp } from '../../app/icons'
+import {
+  IconDown,
+  IconFit,
+  IconFocus,
+  IconMinus,
+  IconNext,
+  IconPlus,
+  IconPrev,
+  IconUp,
+} from '../../app/icons'
 import { useI18n } from '../../i18n'
 
 export interface ViewportControlsProps {
@@ -8,6 +17,8 @@ export interface ViewportControlsProps {
   onZoomIn: () => void
   onFit: () => void
   onZoomTo100?: () => void
+  onFocusSelected?: () => void
+  canFocusSelected?: boolean
   /** Pan by screen-pixel deltas (`+dx` moves content right / viewport left). */
   onPan: (dx: number, dy: number) => void
   /** Screen pixels per pan button click (default: 80). */
@@ -30,6 +41,8 @@ export default function ViewportControls({
   onZoomIn,
   onFit,
   onZoomTo100,
+  onFocusSelected,
+  canFocusSelected = true,
   onPan,
   panStep = 80,
   variant = 'floating',
@@ -177,6 +190,18 @@ export default function ViewportControls({
           title={t('canvas.zoom100Title')}
         >
           100%
+        </button>
+      )}
+      {onFocusSelected && (
+        <button
+          type="button"
+          onClick={onFocusSelected}
+          disabled={!canFocusSelected}
+          className="btn btn-sm rounded-none border-y-0 border-l-0 disabled:cursor-not-allowed disabled:opacity-40"
+          title={t('canvas.focusBlockTitle')}
+        >
+          <IconFocus size={11} />
+          <span>{t('canvas.focusBlock')}</span>
         </button>
       )}
       <button

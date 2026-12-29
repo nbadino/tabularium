@@ -13,7 +13,7 @@
  * returns to the previous step and a shared link reopens the same configuration.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { readActiveProject } from '../app/activeProject'
 import { useAuth, useCanAdminister } from '../app/auth'
 import { CloudSetup } from '../app/cloud/CloudSetup'
@@ -38,6 +38,7 @@ import {
 import { SavedModelsSection } from '../app/models/SavedModelsSection'
 import { validateReturnTo } from '../app/projectPaths'
 import { Badge, Collapsible, ErrorNotice, Modal, Module, Notice, PageHeader } from '../app/ui'
+import { GuardedLink, useUnsavedChangesGuard } from '../app/unsavedChanges'
 import { useI18n } from '../i18n'
 import { apiGet, apiPut } from '../lib/api'
 import type { SystemInfo } from '../lib/types'
@@ -59,6 +60,7 @@ export default function ModelsHubPage() {
   const { t } = useI18n()
   const inference = useInference()
   const [params, setParams] = useSearchParams()
+  const { hasUnsavedChanges, confirmIfDirty } = useUnsavedChangesGuard()
   const [models, setModels] = useState<ModelItem[]>(readStoredModelRegistry)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
@@ -120,7 +122,7 @@ export default function ModelsHubPage() {
     [models, modelId],
   )
 
-  const go = (next: { model?: string | null; dest?: Destination | null; step: StepId }) => {
+  const applyGo = (next: { model?: string | null; dest?: Destination | null; step: StepId }) => {
     const p = new URLSearchParams()
     const m = next.model !== undefined ? next.model : modelId
     const d = next.dest !== undefined ? next.dest : dest
@@ -134,6 +136,19 @@ export default function ModelsHubPage() {
     // is brought back into view.
     const top = stepsRef.current?.getBoundingClientRect().top
     if (top != null && top < 0) stepsRef.current?.scrollIntoView({ block: 'start' })
+  }
+
+  const go = (next: { model?: string | null; dest?: Destination | null; step: StepId }) => {
+    const nextModel = next.model !== undefined ? next.model : modelId
+    const nextDest = next.dest !== undefined ? next.dest : dest
+    if (nextModel === modelId && nextDest === dest && next.step === step) return
+    if (!hasUnsavedChanges()) {
+      applyGo(next)
+      return
+    }
+    void confirmIfDirty().then((ok) => {
+      if (ok) applyGo(next)
+    })
   }
 
   const chooseVariant = async (repo: string) => {
@@ -217,18 +232,18 @@ export default function ModelsHubPage() {
         aux={
           <>
             {safeReturnTo && (
-              <Link
+              <GuardedLink
                 to={safeReturnTo}
                 className="btn btn-sm no-underline"
                 data-testid="return-to-project"
               >
                 {t('modelsHub.returnToProject')}
-              </Link>
+              </GuardedLink>
             )}
-            <Link to="/playground" className="btn btn-sm no-underline">
+            <GuardedLink to="/playground" className="btn btn-sm no-underline">
               <IconPlayground size={13} />
               {t('modelsHub.tryPlayground')}
-            </Link>
+            </GuardedLink>
           </>
         }
       />
@@ -293,9 +308,9 @@ export default function ModelsHubPage() {
                   </button>
                 )}
               {inUseReady && (
-                <Link to="/playground" className="btn no-underline">
+                <GuardedLink to="/playground" className="btn no-underline">
                   {t('modelsHub.tryPage')}
-                </Link>
+                </GuardedLink>
               )}
               {!isViewer && inUse && pristine && (
                 <button
@@ -307,9 +322,9 @@ export default function ModelsHubPage() {
                 </button>
               )}
               {!isViewer && inUseReady && (
-                <Link to={returnTarget} className="btn btn-primary no-underline">
+                <GuardedLink to={returnTarget} className="btn btn-primary no-underline">
                   {safeReturnTo ? t('modelsHub.returnToProject') : t('modelsHub.goRecognize')}
-                </Link>
+                </GuardedLink>
               )}
             </div>
           </div>
@@ -422,9 +437,9 @@ export default function ModelsHubPage() {
                   model: model.display_name,
                   provider: t(`recognition.provider.${dest}`),
                 })}{' '}
-                <Link to={returnTarget}>
+                <GuardedLink to={returnTarget}>
                   {safeReturnTo ? t('modelsHub.returnToProject') : t('modelsHub.goRecognize')}
-                </Link>
+                </GuardedLink>
               </Notice>
             )}
             {dest === 'llamaindex' ? (

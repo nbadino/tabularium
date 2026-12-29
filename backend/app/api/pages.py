@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .. import config
 from ..adapters import annotations as annotationstore
@@ -31,11 +31,12 @@ from ..schemas import (
 )
 from ..services import auth as authsvc
 from ..services import collections as collectionsvc
-from ..services import images, review_queue, table_checks
+from ..services import images, live, review_queue, table_checks
 from ..services import page_work as worksvc
 from ..services import pages as pagesvc
 from ..services import trash as trashsvc
 from ..services.i18n import parse_lang
+from ._import_jobs import ImportJobRegistry
 from .deps import ResourceRead, ResourceWrite
 
 router = APIRouter(
@@ -43,6 +44,10 @@ router = APIRouter(
     dependencies=[Depends(authsvc.get_current_user)],
 )
 logger = logging.getLogger(__name__)
+_transform_registry = ImportJobRegistry(
+    not_found_code="transform_job_not_found",
+    cancellable=True,
+)
 
 
 class ReviewIn(BaseModel):
@@ -63,6 +68,26 @@ def _get_page_or_404(page_id: int):
     return row
 
 
+def _parse_tag_filter(raw: list[str] | None) -> list[int]:
+    """Parse repeated or comma-separated positive integer tag IDs."""
+    if not raw:
+        return []
+    out: list[int] = []
+    seen: set[int] = set()
+    for chunk in raw:
+        for part in chunk.split(","):
+            token = part.strip()
+            if not token:
+                continue
+            if not token.isdigit() or int(token) <= 0:
+                raise AppError(400, "page_tag_filter_invalid")
+            tid = int(token)
+            if tid not in seen:
+                seen.add(tid)
+                out.append(tid)
+    return out
+
+
 @router.get("/api/projects/{project_id}/pages", response_model=PageList)
 def list_pages(
     project_id: int,
@@ -72,6 +97,8 @@ def list_pages(
     status: str | None = None,
     # A collection id, or `none` for the pages without a collection.
     collection: str | None = None,
+    # Repeated (`?tag=1&tag=2`) or comma-separated (`?tag=1,2`) tag IDs with AND semantics.
+    tag: Annotated[list[str] | None, Query()] = None,
     # No default cap: a fixed one (200, then 10,000) silently truncated large
     # corpora, and the pages beyond it could not be seen anywhere. Callers
     # that want fewer pages ask for them.
@@ -82,11 +109,13 @@ def list_pages(
 ) -> Response:
     if collection is not None and collection != "none" and not collection.isdigit():
         raise AppError(400, "collection_filter_invalid")
+    tag_ids = _parse_tag_filter(tag)
     rows, total = pagestore.list_for_project(
         project_id,
         page_type=page_type,
         status=status,
         collection=collection,
+        tag_ids=tag_ids,
         limit=limit,
         after_id=after_id,
     )
@@ -102,9 +131,9 @@ def list_pages(
     ).encode()
     # Reopening an unchanged project does not download the list again: the
     # browser revalidates with the ETag and gets an empty 304.
-    tag = hashlib.blake2b(body, digest_size=16).hexdigest()
-    headers = {"ETag": f'"{tag}"', "Cache-Control": "private, no-cache"}
-    if tag in _etag_values(request.headers.get("if-none-match")):
+    etag = hashlib.blake2b(body, digest_size=16).hexdigest()
+    headers = {"ETag": f'"{etag}"', "Cache-Control": "private, no-cache"}
+    if etag in _etag_values(request.headers.get("if-none-match")):
         return Response(status_code=304, headers=headers)
     return Response(content=body, media_type="application/json", headers=headers)
 
@@ -328,27 +357,26 @@ def update_page(
             raise AppError(409, "protected_transition")
     _get_page_or_404(page_id)
     pagestore.update_fields(page_id, updates)
-    if True:
-        row = _get_page_or_404(page_id)
-        return PageOut(
-            id=row["id"],
-            project_id=row["project_id"],
-            rel_path=row["rel_path"],
-            abs_path=row["abs_path"],
-            source_kind=row["source_kind"],
-            pdf_page=row["pdf_page"],
-            width=row["width"],
-            height=row["height"],
-            issue_date=row["issue_date"],
-            issue_no=row["issue_no"],
-            page_no=row["page_no"],
-            page_type=row["page_type"],
-            status=row["status"],
-            created_at=row["created_at"],
-            annotation_revision=row["annotation_revision"],
-            collection_id=row["collection_id"],
-            sort_order=row["sort_order"],
-        )
+    row = _get_page_or_404(page_id)
+    return PageOut(
+        id=row["id"],
+        project_id=row["project_id"],
+        rel_path=row["rel_path"],
+        abs_path=row["abs_path"],
+        source_kind=row["source_kind"],
+        pdf_page=row["pdf_page"],
+        width=row["width"],
+        height=row["height"],
+        issue_date=row["issue_date"],
+        issue_no=row["issue_no"],
+        page_no=row["page_no"],
+        page_type=row["page_type"],
+        status=row["status"],
+        created_at=row["created_at"],
+        annotation_revision=row["annotation_revision"],
+        collection_id=row["collection_id"],
+        sort_order=row["sort_order"],
+    )
 
 
 @router.post("/api/projects/{project_id}/pages/reorder", response_model=PageReorderOut)
@@ -398,9 +426,9 @@ def approve_page(
         if key in readiness
     }
     if accepted:
-        from .blocks import _notify_live
-
-        _notify_live(page_id, accepted.get("annotation_revision"), "approval", user)
+        live.notify_annotations_changed(
+            page_id, accepted.get("annotation_revision"), "approval", user
+        )
     return readiness
 
 
@@ -430,10 +458,8 @@ def approve_pages_bulk(
         actor=user,
     )
     accepted_revisions = report.pop("accepted_revisions")
-    from .blocks import _notify_live
-
     for pid, revision in accepted_revisions.items():
-        _notify_live(pid, revision, "approval", user)
+        live.notify_annotations_changed(pid, revision, "approval", user)
     return report
 
 
@@ -951,6 +977,244 @@ def purge_trashed_pages(
     """Permanently delete soft-deleted pages and unlink their cached/owned files."""
     purged = trashsvc.purge_pages(project_id, payload.page_ids, actor=user)
     return {"purged": len(purged), "purged_ids": [int(r["id"]) for r in purged]}
+
+
+class BatchTransformIn(BaseModel):
+    page_ids: list[int] = Field(..., min_length=1, max_length=10000)
+    operation: Literal["rotate", "deskew", "reset"]
+    angle: Literal[90, 180, 270] | None = None
+
+    @model_validator(mode="after")
+    def _validate_angle(self) -> BatchTransformIn:
+        if self.operation == "rotate" and self.angle is None:
+            raise ValueError("angle is required when operation is 'rotate'")
+        if self.operation != "rotate" and self.angle is not None:
+            raise ValueError("angle is only allowed when operation is 'rotate'")
+        return self
+
+
+def _transform_single_page(
+    page: dict,
+    *,
+    operation: Literal["rotate", "deskew", "reset"],
+    angle: Literal[90, 180, 270] | None,
+) -> Literal["transformed", "skipped", "noop"]:
+    """Apply one batch transform operation to `page`.
+
+    A page with annotation blocks is always skipped: transforming it would misplace them.
+    Original scans on disk are never modified.
+    """
+    from ..services import images as imgmod
+
+    page_id = int(page["id"])
+    with annotationstore.writing() as writer:
+        n_blocks = writer.count_blocks(page_id)
+    if n_blocks > 0:
+        return "skipped"
+
+    if operation == "rotate":
+        assert angle is not None
+        pagesvc.rotate_page_master(page, angle)
+        pagesvc.clear_candidate(page_id)
+        _invalidate_page_cache(page_id)
+        return "transformed"
+
+    if operation == "deskew":
+        img = pagesvc.load_original_source_image(page)
+        if img is None:
+            raise pagesvc.source_missing(page)
+        try:
+            out, detected_angle = imgmod.deskew(img)
+        finally:
+            img.close()
+        noop = abs(detected_angle) < 0.3
+        if noop and pagesvc._active_transform_path(page_id) is None:  # noqa: SLF001
+            return "noop"
+        _invalidate_page_cache(page_id)
+        if noop:
+            active_meta = pagesvc.read_transform_meta(page_id)
+            _drop_transform(page_id)
+            pagesvc.restore_original_dimensions(page, active_meta)
+            pagesvc.clear_candidate(page_id)
+            return "transformed"
+        desk = pagesvc.deskew_path(page_id)
+        desk.parent.mkdir(parents=True, exist_ok=True)
+        out.convert("RGB").save(desk, "PNG", compress_level=4)
+        pagesvc.legacy_deskew_path(page_id).unlink(missing_ok=True)
+        if out.size != (int(page["width"]), int(page["height"])):
+            pagestore.update_fields(page_id, {"width": out.size[0], "height": out.size[1]})
+        pagesvc.mark_transform(
+            page_id,
+            "deskew",
+            out.size,
+            details={
+                "requested_engine": "deskew",
+                "actual_engine": "deskew",
+                "angle": detected_angle,
+            },
+        )
+        pagesvc.clear_candidate(page_id)
+        return "transformed"
+
+    # operation == "reset"
+    has_transform = (
+        pagesvc._active_transform_path(page_id) is not None  # noqa: SLF001
+        or pagesvc.read_transform_meta(page_id) is not None
+        or pagesvc.candidate_path(page_id).exists()
+    )
+    if not has_transform:
+        return "noop"
+    active_meta = pagesvc.read_transform_meta(page_id)
+    _drop_transform(page_id)
+    pagesvc.restore_original_dimensions(page, active_meta)
+    pagesvc.clear_candidate(page_id)
+    _invalidate_page_cache(page_id)
+    return "transformed"
+
+
+def _run_batch_transform(
+    job_id: str,
+    project_id: int,
+    page_ids: list[int],
+    payload: BatchTransformIn,
+) -> None:
+    transformed_ids: list[int] = []
+    skipped_ids: list[int] = []
+    noop_ids: list[int] = []
+    failed: list[dict[str, object]] = []
+    cancel_event = _transform_registry.cancel_event(job_id)
+    processed = 0
+    try:
+        for page_id in page_ids:
+            if cancel_event is not None and cancel_event.is_set():
+                _transform_registry.complete(
+                    project_id,
+                    job_id,
+                    status="cancelled",
+                    current=processed,
+                    transformed_ids=list(transformed_ids),
+                    skipped_ids=list(skipped_ids),
+                    noop_ids=list(noop_ids),
+                    failed=list(failed),
+                    cancelled=True,
+                )
+                return
+            try:
+                page = pagestore.get(page_id)
+                if page is None or int(page["project_id"]) != project_id:
+                    failed.append({"page_id": page_id, "error": "page not found in project"})
+                elif pagestore.in_active_recognition([page_id]):
+                    failed.append(
+                        {"page_id": page_id, "error": "page locked by active recognition"}
+                    )
+                else:
+                    outcome = _transform_single_page(
+                        page,
+                        operation=payload.operation,
+                        angle=payload.angle,
+                    )
+                    if outcome == "transformed":
+                        transformed_ids.append(page_id)
+                    elif outcome == "skipped":
+                        skipped_ids.append(page_id)
+                    else:
+                        noop_ids.append(page_id)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Batch transform failed for page %s: %s", page_id, exc)
+                failed.append({"page_id": page_id, "error": str(exc)})
+            processed += 1
+            _transform_registry.update(
+                job_id,
+                current=processed,
+                transformed_ids=list(transformed_ids),
+                skipped_ids=list(skipped_ids),
+                noop_ids=list(noop_ids),
+                failed=list(failed),
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Batch transform job %s crashed", job_id)
+        _transform_registry.complete(
+            project_id,
+            job_id,
+            status="failed",
+            current=processed,
+            transformed_ids=list(transformed_ids),
+            skipped_ids=list(skipped_ids),
+            noop_ids=list(noop_ids),
+            failed=list(failed),
+            error=str(exc),
+            cancelled=False,
+        )
+        return
+    _transform_registry.complete(
+        project_id,
+        job_id,
+        status="done",
+        current=processed,
+        transformed_ids=list(transformed_ids),
+        skipped_ids=list(skipped_ids),
+        noop_ids=list(noop_ids),
+        failed=list(failed),
+        cancelled=False,
+    )
+
+
+@router.post("/api/projects/{project_id}/pages/transform")
+def start_batch_transform(
+    project_id: int,
+    payload: BatchTransformIn,
+    _auth: ResourceWrite,
+) -> dict:
+    """Start a cancellable background job to rotate, auto-deskew, or reset selected pages."""
+    from .projects import _get_project_or_404  # noqa: PLC0415
+
+    _get_project_or_404(None, project_id)
+    unique_ids = list(dict.fromkeys(int(pid) for pid in payload.page_ids))
+    found = pagestore.get_many(unique_ids)
+    for pid in unique_ids:
+        row = found.get(pid)
+        if row is None or int(row["project_id"]) != project_id:
+            raise AppError(404, "page_not_in_project", params={"id": pid})
+    if pagestore.in_active_recognition(unique_ids):
+        raise AppError(409, "collection_pages_busy")
+    job_id = _transform_registry.create(
+        project_id,
+        operation=payload.operation,
+        angle=payload.angle,
+        total=len(unique_ids),
+        transformed_ids=[],
+        skipped_ids=[],
+        noop_ids=[],
+        failed=[],
+        cancelled=False,
+    )
+    threading.Thread(
+        target=_run_batch_transform,
+        args=(job_id, project_id, unique_ids, payload),
+        daemon=True,
+    ).start()
+    return {"job_id": job_id, "status": "running", "total": len(unique_ids)}
+
+
+@router.get("/api/projects/{project_id}/pages/transform/{job_id}")
+def get_batch_transform_job(
+    project_id: int,
+    job_id: str,
+    _auth: ResourceRead,
+) -> dict:
+    """Poll progress and results of a project-scoped batch transform job."""
+    return _transform_registry.get(project_id, job_id)
+
+
+@router.post("/api/projects/{project_id}/pages/transform/{job_id}/cancel")
+def cancel_batch_transform_job(
+    project_id: int,
+    job_id: str,
+    _auth: ResourceWrite,
+) -> dict:
+    """Request cancellation of a running batch transform job before the next page."""
+    _transform_registry.cancel(project_id, job_id)
+    return {"cancelling": True}
 
 
 @router.get("/api/pages/{page_id}/tile/{level}/{x}/{y}")

@@ -277,6 +277,47 @@ class PageOut(BaseModel):
     blocks: int = 0
     drafts: int = 0
     work: dict | None = None
+    tag_ids: list[int] = Field(default_factory=list)
+
+
+PageTagColor = Literal["slate", "ochre", "stone", "amber", "crimson", "sage", "teal", "plum"]
+PageTagName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+
+
+class PageTagIn(BaseModel):
+    name: PageTagName
+    color: PageTagColor = "slate"
+
+
+class PageTagUpdate(BaseModel):
+    name: PageTagName | None = None
+    color: PageTagColor | None = None
+
+
+class PageTagOut(BaseModel):
+    id: int
+    project_id: int
+    name: str
+    color: PageTagColor
+    pages: int = 0
+    created_at: str
+    updated_at: str
+
+
+class PageTagList(BaseModel):
+    items: list[PageTagOut]
+
+
+class PageTagBulkIn(BaseModel):
+    page_ids: list[int] = Field(min_length=1, max_length=10000)
+    add_tag_ids: list[int] = Field(default_factory=list, max_length=500)
+    remove_tag_ids: list[int] = Field(default_factory=list, max_length=500)
+
+
+class PageTagBulkOut(BaseModel):
+    pages: int
+    added: int
+    removed: int
 
 
 class PageUpdate(BaseModel):
@@ -655,15 +696,6 @@ class BlockListOut(BaseModel):
 
 
 # --- Page revisions (persistent history) --------------------------------------
-PageRevisionTrigger = Literal[
-    "autosave",
-    "delete_block",
-    "clear",
-    "submit",
-    "review",
-    "approve",
-    "restore",
-]
 
 
 class PageRevisionSummary(BaseModel):
@@ -1219,9 +1251,22 @@ class VirtualKeyboardKey(BaseModel):
 class VirtualKeyboardGroup(BaseModel):
     id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    dir: Literal["ltr", "rtl"] | None = None
     keys: list[VirtualKeyboardKey] = Field(
         default_factory=list, max_length=VIRTUAL_KEYBOARD_MAX_KEYS
     )
+
+    @field_validator("dir", mode="before")
+    @classmethod
+    def _normalize_dir(cls, v: object) -> object:
+        if v is None:
+            return None
+        if isinstance(v, str):
+            cleaned = v.strip().lower()
+            if not cleaned:
+                return None
+            return cleaned
+        return v
 
 
 class VirtualKeyboardIn(BaseModel):

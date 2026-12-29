@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { writeActiveProject } from '../app/activeProject'
 import { useAuth, useCanAdminister } from '../app/auth'
+import BatchTransformBanner from '../app/BatchTransformBanner'
 import { BulkWorkResultBanner, useBulkWorkAssign } from '../app/BulkWorkAssign'
 import { CollectionNameDialog, DeleteCollectionDialog } from '../app/CollectionDialogs'
 import CollectionsPanel from '../app/CollectionsPanel'
@@ -13,6 +14,7 @@ import IiifImportDialog from '../app/IiifImportDialog'
 import IngestionActivityBar from '../app/IngestionActivityBar'
 import { useLiveAnnounce } from '../app/LiveAnnouncer'
 import MovePositionDialog from '../app/MovePositionDialog'
+import { ManageTagsDialog, PageTagFilterStrip } from '../app/PageTagComponents'
 import { PageWall } from '../app/PageWall'
 import { projectAccess } from '../app/projectAccess'
 import { useDocumentTitle } from '../app/routeTitles'
@@ -28,7 +30,14 @@ import { pageLabel, sortPagesByOrder } from '../lib/pageLabel'
 import { lastPageId, mergeNewPages } from '../lib/pageList'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { applyRangeSelection } from '../lib/rangeSelect'
-import type { PageItem, PrefillEngines, Project, TrashedPageItem, WorkMember } from '../lib/types'
+import type {
+  PageItem,
+  PageTagListResponse,
+  PrefillEngines,
+  Project,
+  TrashedPageItem,
+  WorkMember,
+} from '../lib/types'
 import { carriesFiles } from './project/helpers'
 import { ProjectDeleteModal } from './project/ProjectDeleteModal'
 import { ProjectHeader } from './project/ProjectHeader'
@@ -37,9 +46,11 @@ import { ProjectPrimaryActionBar } from './project/ProjectPrimaryActionBar'
 import { ProjectReportsSection } from './project/ProjectReportsSection'
 import { ProjectSelectionBar } from './project/ProjectSelectionBar'
 import { ProjectToolbar } from './project/ProjectToolbar'
+import { useBatchTransform } from './project/useBatchTransform'
 import { useProjectCollectionsAndOrder } from './project/useProjectCollectionsAndOrder'
 import { useProjectImportJobs } from './project/useProjectImportJobs'
 import { useProjectPageActions } from './project/useProjectPageActions'
+import { useProjectTags } from './project/useProjectTags'
 import { useProjectUploads } from './project/useProjectUploads'
 
 export default function ProjectDetailPage() {
@@ -75,6 +86,7 @@ export default function ProjectDetailPage() {
   const [trashOpen, setTrashOpen] = useState(false)
   const [trashedPages, setTrashedPages] = useState<TrashedPageItem[]>([])
   const [trashLoading, setTrashLoading] = useState(false)
+  const [trashError, setTrashError] = useState<unknown>(null)
   const [trashRetentionDays, setTrashRetentionDays] = useState(14)
 
   const [params, setParams] = useSearchParams()
@@ -114,9 +126,11 @@ export default function ProjectDetailPage() {
         `/projects/${projectId}/trash/pages`,
       )
       setTrashedPages(r.items)
+      setTrashError(null)
       if (r.retention_days != null) setTrashRetentionDays(r.retention_days)
-    } catch {
+    } catch (e) {
       // Keep the main workspace responsive if trash fails to load.
+      setTrashError(e)
     } finally {
       setTrashLoading(false)
     }
@@ -179,6 +193,15 @@ export default function ProjectDetailPage() {
     const key = `project-scan:${projectId}`
     announce(uploads.busy ? t('project.scanningTitle') : '', { dedupeKey: key })
   }, [uploads.busy, projectId, announce, t])
+
+  const tags = useProjectTags({
+    projectId,
+    setPages,
+    selected,
+    resetPageLimit: () => setPageLimit(50),
+    setError,
+  })
+  const transform = useBatchTransform({ projectId, pages, setPages, selected, setError })
 
   const access = project ? projectAccess(project, auth) : null
   const canManage = access?.can_manage === true
@@ -270,6 +293,8 @@ export default function ProjectDetailPage() {
     setSelected(new Set())
     selectionAnchorRef.current = null
     setAssigneeFilter('')
+    tags.setActiveTagIds(new Set())
+    tags.setTagNotice(null)
     bulkAssign.resetResult()
     apiGet<Project>(`/projects/${projectId}`, { signal: controller.signal })
       .then((p) => {
@@ -292,6 +317,13 @@ export default function ProjectDetailPage() {
       })
       .finally(() => {
         if (alive && !controller.signal.aborted) setPagesLoading(false)
+      })
+    apiGet<PageTagListResponse>(`/projects/${projectId}/tags`, { signal: controller.signal })
+      .then((res) => {
+        if (alive && !controller.signal.aborted) tags.setProjectTags(res?.items ?? [])
+      })
+      .catch((e) => {
+        if (alive && !isAbort(e)) tags.setProjectTags([])
       })
     apiGet<PrefillEngines>('/system/prefill-engines', { signal: controller.signal })
       .then((e) => {
@@ -362,12 +394,32 @@ export default function ProjectDetailPage() {
         ? inCollection.filter((page) => String(page.work?.assignee_id ?? '') === assigneeFilter)
         : inCollection
   }, [orderedPages, collectionFilter, assigneeFilter])
-  const filteredPages = useMemo(() => {
+  const nonTagFilteredPages = useMemo(() => {
     const query = pageQuery.trim().toLocaleLowerCase()
     return query
       ? scopedPages.filter((page) => pageLabel(page).toLocaleLowerCase().includes(query))
       : scopedPages
   }, [scopedPages, pageQuery])
+  const tagCountById = useMemo(() => {
+    const counts = new Map<number, number>()
+    for (const tag of tags.projectTags) counts.set(tag.id, 0)
+    for (const page of nonTagFilteredPages) {
+      for (const tid of page.tag_ids ?? []) {
+        counts.set(tid, (counts.get(tid) ?? 0) + 1)
+      }
+    }
+    return counts
+  }, [tags.projectTags, nonTagFilteredPages])
+  const filteredPages = useMemo(() => {
+    if (tags.activeTagIds.size === 0) return nonTagFilteredPages
+    const required = [...tags.activeTagIds]
+    return nonTagFilteredPages.filter((page) => {
+      const assigned = page.tag_ids
+      if (!assigned || assigned.length === 0) return false
+      return required.every((tid) => assigned.includes(tid))
+    })
+  }, [nonTagFilteredPages, tags.activeTagIds])
+  const selectedPages = useMemo(() => pages.filter((p) => selected.has(p.id)), [pages, selected])
 
   const filteredPageIds = useMemo(() => filteredPages.map((p) => p.id), [filteredPages])
   const allSelected = filteredPages.length > 0 && filteredPages.every((p) => selected.has(p.id))
@@ -520,6 +572,7 @@ export default function ProjectDetailPage() {
         busy={uploads.busy}
         hasRunningIiif={importJobs.hasRunningIiif}
         trashCount={trashedPages.length}
+        trashFailed={trashError != null}
         trashOpen={trashOpen}
         reorderBusy={colOrder.reorderBusy}
         onPickFiles={() => uploads.filesInputRef.current?.click()}
@@ -631,6 +684,15 @@ export default function ProjectDetailPage() {
           onClose={() => colOrder.setDeleteDialog(null)}
         />
       )}
+      {tags.manageTagsOpen && (
+        <ManageTagsDialog
+          tags={tags.projectTags}
+          onCreate={tags.createPageTag}
+          onUpdate={tags.updatePageTag}
+          onDelete={tags.deletePageTag}
+          onClose={() => tags.setManageTagsOpen(false)}
+        />
+      )}
 
       <div
         className={
@@ -680,6 +742,18 @@ export default function ProjectDetailPage() {
             />
           )}
 
+          {pages.length > 0 && (
+            <PageTagFilterStrip
+              tags={tags.projectTags}
+              activeTagIds={tags.activeTagIds}
+              countByTagId={tagCountById}
+              canEdit={canEdit}
+              onToggleTag={tags.toggleTagFilter}
+              onClearTags={tags.clearTagFilters}
+              onManageTags={() => tags.setManageTagsOpen(true)}
+            />
+          )}
+
           {canEdit && pages.length > 0 && selected.size > 0 && (
             <ProjectSelectionBar
               selected={selected}
@@ -705,7 +779,15 @@ export default function ProjectDetailPage() {
               hasBulkDraft={actions.hasBulkDraft}
               onMovePages={(ids, target) => void colOrder.movePages(ids, target)}
               onCreateCollection={() => colOrder.setNameDialog({ collection: null })}
-              onOpenMovePosition={colOrder.setMovePosIds}
+              onOpenMovePosition={colOrder.openMovePosition}
+              tags={tags.projectTags}
+              selectedPages={selectedPages}
+              tagBusy={tags.tagBusy}
+              onApplyTags={tags.bulkAssignTags}
+              onManageTags={() => tags.setManageTagsOpen(true)}
+              transformRunning={transform.transformRunning}
+              selectedAnnotatedCount={transform.selectedAnnotatedCount}
+              onTransform={transform.requestBatchTransform}
               onSetCover={(cid, pid) => void colOrder.setCover(cid, pid)}
               onApproveSelected={(ids) => void actions.bulkApprove(ids)}
               onSetGoldSet={() => void actions.setGoldSet()}
@@ -720,6 +802,11 @@ export default function ProjectDetailPage() {
               {colOrder.moveNotice}
             </p>
           )}
+          {tags.tagNotice && selected.size === 0 && (
+            <p role="status" className="mb-3 text-xs text-[color:var(--color-ok)]">
+              {tags.tagNotice}
+            </p>
+          )}
           <BulkWorkResultBanner
             className="mb-3"
             notice={bulkAssign.notice}
@@ -730,6 +817,19 @@ export default function ProjectDetailPage() {
             }}
           />
 
+          {transform.transformJob && (
+            <BatchTransformBanner
+              job={transform.transformJob}
+              cancelling={transform.transformCancelling}
+              onCancel={() => void transform.cancelBatchTransform()}
+              onDismiss={() => transform.dismissTransform()}
+              resolvePageLabel={(pageId) => {
+                const match = pages.find((p) => p.id === pageId)
+                return match ? pageLabel(match) : `#${pageId}`
+              }}
+            />
+          )}
+
           {view === 'thumbs' &&
             pages.length > 0 &&
             (filteredPages.length > 0 ? (
@@ -738,8 +838,10 @@ export default function ProjectDetailPage() {
                 loading={false}
                 hideSearch
                 positionById={positionById}
-                filtered={Boolean(pageQuery.trim() || assigneeFilter)}
+                filtered={Boolean(pageQuery.trim() || assigneeFilter || tags.activeTagIds.size > 0)}
                 onReorder={canEdit ? (req) => void colOrder.reorderPages(req) : undefined}
+                thumbVersions={transform.thumbVersions}
+                tagsById={tags.tagsById}
                 selection={
                   canEdit
                     ? {
@@ -751,11 +853,22 @@ export default function ProjectDetailPage() {
                 }
               />
             ) : (
-              <p className="py-6 text-sm text-[color:var(--color-ink-2)]">
-                {t(
-                  pageQuery.trim() ? 'recognition.noFilteredPages' : 'collections.emptyCollection',
+              <div className="flex flex-col items-start gap-2 py-6 text-sm text-[color:var(--color-ink-2)]">
+                <p>
+                  {tags.activeTagIds.size > 0
+                    ? t('pageTags.noMatchingPages')
+                    : t(
+                        pageQuery.trim()
+                          ? 'recognition.noFilteredPages'
+                          : 'collections.emptyCollection',
+                      )}
+                </p>
+                {tags.activeTagIds.size > 0 && (
+                  <button type="button" className="btn btn-sm" onClick={tags.clearTagFilters}>
+                    {t('pageTags.clear')}
+                  </button>
                 )}
-              </p>
+              </div>
             ))}
 
           {view === 'table' && pages.length > 0 && (
@@ -773,11 +886,13 @@ export default function ProjectDetailPage() {
               selected={selected}
               allSelected={allSelected}
               positionById={positionById}
+              tagsById={tags.tagsById}
+              thumbVersions={transform.thumbVersions}
               onToggleAll={toggleAll}
               onToggleOne={(pid, shift) => toggleOne(pid, shift)}
               onUpdateField={(pid, field, value) => void actions.updateField(pid, field, value)}
               onApprovePage={(pid) => void actions.approvePage(pid)}
-              onOpenMovePosition={colOrder.setMovePosIds}
+              onOpenMovePosition={colOrder.openMovePosition}
               onDeletePage={(pid) => void actions.removePages([pid])}
             />
           )}
@@ -789,6 +904,8 @@ export default function ProjectDetailPage() {
           projectId={projectId}
           items={trashedPages}
           loading={trashLoading}
+          loadError={trashError}
+          onRetryLoad={() => void refreshTrash()}
           retentionDays={trashRetentionDays}
           canEdit={canEdit}
           onClose={() => setTrashOpen(false)}
@@ -827,10 +944,12 @@ export default function ProjectDetailPage() {
               : null
           }
           busy={colOrder.reorderBusy}
+          error={colOrder.movePosError}
+          onDismissError={() => colOrder.setMovePosError(null)}
           onSubmit={(targetPosition) =>
             void colOrder.reorderPages({ pageIds: colOrder.movePosIds ?? [], targetPosition })
           }
-          onClose={() => colOrder.setMovePosIds(null)}
+          onClose={colOrder.closeMovePosition}
         />
       )}
 

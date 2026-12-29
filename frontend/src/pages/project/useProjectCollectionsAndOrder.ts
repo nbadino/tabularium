@@ -56,6 +56,7 @@ export function useProjectCollectionsAndOrder({
   const [dialogError, setDialogError] = useState<string | null>(null)
   const [moveNotice, setMoveNotice] = useState<string | null>(null)
   const [movePosIds, setMovePosIds] = useState<number[] | null>(null)
+  const [movePosError, setMovePosError] = useState<unknown>(null)
   const [reorderBusy, setReorderBusy] = useState(false)
 
   const selectCollection = (filter: CollectionFilter) => {
@@ -102,17 +103,21 @@ export function useProjectCollectionsAndOrder({
     req: PageReorderRequest | { pageIds: number[]; targetPosition: number },
   ) => {
     if (!req.pageIds.length || reorderBusy) return
+    const isModal = 'targetPosition' in req
     setReorderBusy(true)
-    setError(null)
+    if (isModal) {
+      setMovePosError(null)
+    } else {
+      setError(null)
+    }
     try {
-      const payload =
-        'targetPosition' in req
-          ? { page_ids: req.pageIds, target_position: req.targetPosition }
-          : {
-              page_ids: req.pageIds,
-              before_page_id: req.beforePageId,
-              after_page_id: req.afterPageId,
-            }
+      const payload = isModal
+        ? { page_ids: req.pageIds, target_position: req.targetPosition }
+        : {
+            page_ids: req.pageIds,
+            before_page_id: req.beforePageId,
+            after_page_id: req.afterPageId,
+          }
       const res = await apiPost<PageReorderResponse>(
         `/projects/${projectId}/pages/reorder`,
         payload,
@@ -124,17 +129,31 @@ export function useProjectCollectionsAndOrder({
       }
       setSelected(new Set())
       setMovePosIds(null)
-      const notice =
-        'targetPosition' in req
-          ? tn('reorder.moved', req.pageIds.length, { position: req.targetPosition })
-          : tn('reorder.reordered', req.pageIds.length)
+      setMovePosError(null)
+      const notice = isModal
+        ? tn('reorder.moved', req.pageIds.length, { position: req.targetPosition })
+        : tn('reorder.reordered', req.pageIds.length)
       setMoveNotice(notice)
       announce(notice)
     } catch (e) {
-      setError(e)
+      if (isModal) {
+        setMovePosError(e)
+      } else {
+        setError(e)
+      }
     } finally {
       setReorderBusy(false)
     }
+  }
+
+  const openMovePosition = (pageIds: number[]) => {
+    setMovePosError(null)
+    setMovePosIds(pageIds)
+  }
+
+  const closeMovePosition = () => {
+    setMovePosIds(null)
+    setMovePosError(null)
   }
 
   const resetPageOrder = async () => {
@@ -241,7 +260,10 @@ export function useProjectCollectionsAndOrder({
     setDialogError,
     moveNotice,
     movePosIds,
-    setMovePosIds,
+    movePosError,
+    setMovePosError,
+    openMovePosition,
+    closeMovePosition,
     reorderBusy,
     selectCollection,
     movePages,

@@ -30,7 +30,7 @@ from typing import Any
 
 from PIL import Image
 
-from . import run_documents
+from . import run_documents, table_detect
 
 log = logging.getLogger(__name__)
 
@@ -92,12 +92,13 @@ def page_dpi(row: dict[str, Any] | None, image: Image.Image | None) -> float:
             return dpi
     if image is not None:
         dpi = image.info.get("dpi")
-        try:
-            value = float(dpi[0] if isinstance(dpi, (tuple, list)) else dpi)
-        except (TypeError, ValueError, IndexError):
-            value = 0.0
-        if 50 <= value <= 1200:
-            return value
+        if dpi is not None:
+            try:
+                value = float(dpi[0] if isinstance(dpi, (tuple, list)) else dpi)
+            except (TypeError, ValueError, IndexError):
+                value = 0.0
+            if 50 <= value <= 1200:
+                return value
     return float(DEFAULT_IMAGE_DPI)
 
 
@@ -292,9 +293,11 @@ class TextLine:
 
 
 def _bbox(points: object) -> tuple[float, float, float, float] | None:
+    if not isinstance(points, (list, tuple)):
+        return None
     try:
-        xs = [float(p[0]) for p in points]  # type: ignore[index, union-attr]
-        ys = [float(p[1]) for p in points]  # type: ignore[index, union-attr]
+        xs = [float(p[0]) for p in points]
+        ys = [float(p[1]) for p in points]
     except (TypeError, ValueError, IndexError):
         return None
     if not xs or max(xs) - min(xs) < 1 or max(ys) - min(ys) < 1:
@@ -340,8 +343,67 @@ def text_lines(text: str, box: tuple[float, float, float, float]) -> list[TextLi
     ]
 
 
+def _valid_lines(values: list[float], expected: int) -> bool:
+    """True when `values` holds `expected` strictly increasing floats in [0, 1]."""
+    if len(values) != expected:
+        return False
+    if not all(
+        isinstance(v, (int, float)) and math.isfinite(v) and 0.0 <= v <= 1.0 for v in values
+    ):
+        return False
+    return all(values[i] < values[i + 1] for i in range(len(values) - 1))
+
+
+def _remap_lines(
+    values: list[float],
+    crop_start: int,
+    crop_end: int,
+    box_start: float,
+    box_end: float,
+) -> list[float] | None:
+    span = box_end - box_start
+    if span <= 0:
+        return None
+    crop_span = crop_end - crop_start
+    remapped = [
+        min(1.0, max(0.0, (crop_start + float(v) * crop_span - box_start) / span)) for v in values
+    ]
+    return remapped if _valid_lines(remapped, len(values)) else None
+
+
+def _detect_table_lines(
+    image: Image.Image,
+    box: tuple[float, float, float, float],
+    row_count: int,
+    col_count: int,
+) -> tuple[list[float] | None, list[float] | None]:
+    """Infer normalised row/column boundaries from the table crop when saved lines are absent."""
+    left = max(0, min(image.width, int(math.floor(box[0]))))
+    top = max(0, min(image.height, int(math.floor(box[1]))))
+    right = max(0, min(image.width, int(math.ceil(box[2]))))
+    bottom = max(0, min(image.height, int(math.ceil(box[3]))))
+    if right - left < 2 or bottom - top < 2:
+        return None, None
+    try:
+        crop = image.crop((left, top, right, bottom))
+        detection = table_detect.detect_grid(crop)
+    except Exception:  # noqa: BLE001 - fall back to uniform spacing on any detector failure
+        return None, None
+    if detection.rows != row_count or not _valid_lines(detection.hlines, row_count + 1):
+        return None, None
+    hlines = _remap_lines(detection.hlines, top, bottom, box[1], box[3])
+    if hlines is None:
+        return None, None
+    vlines: list[float] | None = None
+    if col_count >= 1 and _valid_lines(detection.vlines, col_count + 1):
+        vlines = _remap_lines(detection.vlines, left, right, box[0], box[2])
+    return hlines, vlines
+
+
 def _table_lines(
-    table: run_documents.TableRows, box: tuple[float, float, float, float]
+    table: run_documents.TableRows,
+    box: tuple[float, float, float, float],
+    image: Image.Image | None = None,
 ) -> list[TextLine]:
     """One line per cell. Each cell ends with a space, so a viewer that copies a
     row does not glue adjacent cells together."""
@@ -356,26 +418,36 @@ def _table_lines(
             if bx1 > bx0 and by1 > by0
         ]
     rows = table.rows
+    if not rows:
+        return []
+    max_cols = max((len(row) for row in rows), default=0)
+    hlines: list[float] | None = None
+    vlines: list[float] | None = None
+    if image is not None and len(rows) >= 2:
+        hlines, vlines = _detect_table_lines(image, box, len(rows), max_cols)
     out: list[TextLine] = []
     pitch = height / len(rows)
     for r, row in enumerate(rows):
+        ry0 = y0 + hlines[r] * height if hlines is not None else y0 + r * pitch
+        ry1 = y0 + hlines[r + 1] * height if hlines is not None else y0 + (r + 1) * pitch
         step = width / max(1, len(row))
         for c, text in enumerate(row):
             if text.strip():
-                out.append(
-                    TextLine(
-                        text + " ",
-                        x0 + c * step,
-                        y0 + r * pitch,
-                        x0 + (c + 1) * step,
-                        y0 + (r + 1) * pitch,
-                    )
-                )
+                if vlines is not None and c + 1 < len(vlines):
+                    cx0 = x0 + vlines[c] * width
+                    cx1 = x0 + vlines[c + 1] * width
+                else:
+                    cx0 = x0 + c * step
+                    cx1 = x0 + (c + 1) * step
+                out.append(TextLine(text + " ", cx0, ry0, cx1, ry1))
     return out
 
 
 def block_lines(
-    block: dict[str, Any], grid: dict | None, page_size: tuple[float, float]
+    block: dict[str, Any],
+    grid: dict | None,
+    page_size: tuple[float, float],
+    image: Image.Image | None = None,
 ) -> list[TextLine]:
     """The invisible lines of one block. A block without a usable box keeps its
     text in a thin strip at the bottom of the page: still found by a search."""
@@ -383,7 +455,7 @@ def block_lines(
     if block.get("label") == run_documents.TABLE:
         table = run_documents.block_table(block, grid)
         if table is not None and box is not None:
-            return _table_lines(table, box)
+            return _table_lines(table, box, image=image)
         text = "\n".join(" ".join(c for c in row if c) for row in table.rows) if table else ""
     else:
         text = run_documents.plain_text(str(block.get("content") or ""))
@@ -559,7 +631,9 @@ def write_pdf(pages: Iterable[PdfPageInput], *, title: str = "") -> Iterator[byt
             for block in page.blocks:
                 block_id = block.get("id")
                 grid = page.grids.get(int(block_id)) if isinstance(block_id, int) else None
-                lines.extend(block_lines(block, grid, (float(size_px[0]), float(size_px[1]))))
+                lines.extend(
+                    block_lines(block, grid, (float(size_px[0]), float(size_px[1])), image=image)
+                )
             text_ops = _text_ops(lines, scale, height_pt)
             if text_ops:
                 ops.append("BT 3 Tr /F1 1 Tf")

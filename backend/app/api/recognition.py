@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 from typing import Annotated, Literal
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..adapters import collections as collectionstore
@@ -14,6 +12,7 @@ from ..adapters import runs as runstore
 from ..errors import AppError
 from ..services import auth as authsvc
 from ..services import recognition as recognitionsvc
+from ._export_responses import ExportFormat, build_export_response
 from .deps import CurrentUser, ResourceRead, ResourceWrite
 
 router = APIRouter(
@@ -149,9 +148,7 @@ def export_recognition_run(
     run_id: int,
     _user: ResourceRead,
     scope: Literal["raw", "reviewed"] = "reviewed",
-    format: Literal[
-        "json", "text", "csv", "markdown", "pdf", "page_zip", "alto_zip", "tei_xml", "docx"
-    ] = "json",
+    format: ExportFormat = "json",
     # Only the pages of one collection: its id, or `none` for the pages without one.
     collection: str | None = None,
     include_mets: bool = True,
@@ -185,37 +182,4 @@ def export_recognition_run(
         line_breaks=line_breaks,
         include_page_headers=include_page_headers,
     )
-    if format in {"page_zip", "alto_zip"}:
-        return StreamingResponse(body, media_type="application/zip", headers=_attachment(filename))
-    if format == "tei_xml":
-        return Response(
-            body, media_type="application/xml; charset=utf-8", headers=_attachment(filename)
-        )
-    if format == "docx":
-        return StreamingResponse(
-            body,
-            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            headers=_attachment(filename),
-        )
-    if format == "pdf":
-        return StreamingResponse(body, media_type="application/pdf", headers=_attachment(filename))
-    if format == "markdown":
-        return Response(
-            body, media_type="text/markdown; charset=utf-8", headers=_attachment(filename)
-        )
-    if format == "text":
-        return PlainTextResponse(body, headers=_attachment(filename))
-    if format == "csv":
-        return Response(
-            "\ufeff" + body, media_type="text/csv; charset=utf-8", headers=_attachment(filename)
-        )
-    return JSONResponse(body, headers=_attachment(filename, inline=True))
-
-
-def _attachment(filename: str, *, inline: bool = False) -> dict[str, str]:
-    """`Content-Disposition` with an ASCII fallback and the UTF-8 name (RFC 6266)."""
-    fallback = filename.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
-    kind = "inline" if inline else "attachment"
-    return {
-        "Content-Disposition": f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename)}"
-    }
+    return build_export_response(format, body, filename)

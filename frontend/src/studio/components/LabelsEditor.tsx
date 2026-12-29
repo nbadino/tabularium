@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useModelNames } from '../../app/models/names'
 import { Badge, ErrorNotice, Notice } from '../../app/ui'
+import { useUnsavedChanges } from '../../app/unsavedChanges'
 import { useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
 import { apiPut } from '../../lib/api'
@@ -57,6 +58,21 @@ export default function LabelsEditor({
   }, [labels])
 
   const builtin = useMemo(() => labels.filter((l) => l.builtin), [labels])
+  const savedCustoms = useMemo(() => customsOf(labels).map(toInput), [labels])
+  const draftDirty = useMemo(() => {
+    if (!formOpen) return false
+    if (editing) {
+      const orig = customs.find((c) => c.name === editing)
+      if (!orig) return true
+      return (
+        JSON.stringify(draft) !== JSON.stringify(orig) ||
+        aliasesText !== aliasesToText(orig.aliases)
+      )
+    }
+    return JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || aliasesText.trim() !== ''
+  }, [formOpen, editing, customs, draft, aliasesText])
+  const dirty = JSON.stringify(customs) !== JSON.stringify(savedCustoms) || draftDirty
+  useUnsavedChanges(dirty)
   const takenNames = useMemo(
     () =>
       [...labels.map((l) => l.name), ...customs.map((c) => c.name)].filter((n) => n !== editing),

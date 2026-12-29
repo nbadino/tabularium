@@ -214,6 +214,14 @@ export const IconFit = (p: IconProps) => (
   </Icon>
 )
 
+/** Focus / center on the selected block. */
+export const IconFocus = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="8" cy="8" r="3.5" />
+    <path d="M8 1.5v2.5M8 12v2.5M1.5 8h2.5M12 8h2.5" />
+  </Icon>
+)
+
 export const IconCheck = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2.5 8.5l3.5 3.5 7.5-8" />
@@ -232,6 +240,14 @@ export const IconSearch = (p: IconProps) => (
 export const IconChevron = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4 6l4 4 4-4" />
+  </Icon>
+)
+
+/** Tag: project-scoped color label for pages. */
+export const IconTag = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M2.5 2.5h5.2l5.8 5.8-5.2 5.2-5.8-5.8z" />
+    <circle cx="5.7" cy="5.7" r="0.8" fill="currentColor" stroke="none" />
   </Icon>
 )
 

@@ -20,6 +20,7 @@ interface ProjectHeaderProps {
   busy: boolean
   hasRunningIiif: boolean
   trashCount: number
+  trashFailed: boolean
   trashOpen: boolean
   reorderBusy: boolean
   onPickFiles: () => void
@@ -48,6 +49,7 @@ export function ProjectHeader({
   busy,
   hasRunningIiif,
   trashCount,
+  trashFailed,
   trashOpen,
   reorderBusy,
   onPickFiles,
@@ -132,7 +134,7 @@ export function ProjectHeader({
             {t('project.export.button')}
           </button>
         )}
-        {(trashCount > 0 || canEdit) && (
+        {(trashCount > 0 || canEdit || trashFailed) && (
           <button
             type="button"
             className={`btn ${trashOpen ? 'border-[color:var(--color-sig)] text-[color:var(--color-sig-text)] font-semibold' : ''}`}

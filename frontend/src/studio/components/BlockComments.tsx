@@ -5,6 +5,7 @@
  * single-user local mode (server defaults author to `local`).
  */
 import { useState } from 'react'
+import { ErrorNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { formatDateTime } from '../../lib/dates'
 import type { BlockComment } from '../../lib/types'
@@ -29,6 +30,7 @@ export default function BlockComments({
   const { t, locale } = useI18n()
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
 
   const openCount = comments.filter((c) => !c.resolved).length
 
@@ -36,9 +38,12 @@ export default function BlockComments({
     const body = draft.trim()
     if (!body || busy) return
     setBusy(true)
+    setError(null)
     try {
       await onCreateComment(body)
       setDraft('')
+    } catch (e) {
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -47,8 +52,11 @@ export default function BlockComments({
   const toggleResolved = async (comment: BlockComment) => {
     if (busy) return
     setBusy(true)
+    setError(null)
     try {
       await onToggleResolved(comment.id, !comment.resolved)
+    } catch (e) {
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -57,8 +65,11 @@ export default function BlockComments({
   const remove = async (commentId: number) => {
     if (!onDeleteComment || busy) return
     setBusy(true)
+    setError(null)
     try {
       await onDeleteComment(commentId)
+    } catch (e) {
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -80,6 +91,7 @@ export default function BlockComments({
 
       {open && (
         <div className="mt-2 space-y-2">
+          {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
           {comments.map((comment) => (
             <div
               key={comment.id}
