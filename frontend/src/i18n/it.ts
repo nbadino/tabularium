@@ -3541,6 +3541,7 @@ export const it = {
     prepareFailed: 'Preparazione fallita',
     prepareLog: 'Log della preparazione',
     serveModel: 'Servi il modello',
+    downloadCheckpoint: 'Scarica checkpoint',
     serveThenEvaluate:
       'La valutazione misura il modello attivo: prima servilo da Modelli, poi torna qui.',
     phaseMerge: 'merge in corso',
@@ -4199,6 +4200,24 @@ export const it = {
       fieldExtraArgs: 'Flag extra vLLM (opzionale)',
       fieldTrustRemoteCode: 'Richiede --trust-remote-code',
       customBadge: 'personalizzato',
+      installedBadge: 'installato',
+      exportArchive: 'Esporta',
+      importLocalOpen: 'Importa modello locale',
+      importSourceAria: 'Sorgente importazione',
+      sourceLocalArchive: 'Archivio locale',
+      sourceHuggingFace: 'Hugging Face',
+      archiveFileLabel: 'Archivio modello (.tar.gz o .zip)',
+      archiveDropHint: 'Trascina un archivio qui o seleziona un file',
+      browseFiles: 'Sfoglia file',
+      useServerFolder: 'Oppure usa un percorso cartella sul server',
+      useArchiveFile: 'Oppure carica un file archivio',
+      serverFolderLabel: 'Cartella sul server',
+      serverFolderPlaceholder: '/percorso/al/checkpoint',
+      fieldBaseAdapter: 'Adattatore base',
+      baseAdapterAuto: 'Automatico (dal manifest o generico)',
+      importCancel: 'Annulla',
+      importSubmit: 'Importa modello',
+      importing: 'Importazione in corso…',
       removeCustom: 'Rimuovi definizione',
       removeCustomConfirm:
         'Rimuovere «{name}»? Vengono cancellati anche i pesi scaricati di questo modello da questo computer.',
@@ -4910,11 +4929,14 @@ export const it = {
       model_download_failed: 'operazione di download del modello non riuscita',
       model_endpoint_unreachable:
         "l'endpoint di inferenza {url} non risponde: controlla modello e provider nella pagina Modelli prima di avviare un riconoscimento.",
+      model_export_failed: 'impossibile esportare il modello',
       model_hf_auth_failed: "impossibile collegare l'account Hugging Face",
       model_host_cpu_no_avx2:
         "questo modello non può girare su questo server: la sua pipeline ufficiale usa PaddlePaddle 3, che richiede una CPU con AVX2, e questa non ce l'ha. Scegli un altro modello nella pagina Modelli.",
+      model_import_failed: 'impossibile importare il modello: {reason}',
       model_no_document_mode:
         'questo modello non legge documenti interi: avvia il riconoscimento pagina per pagina.',
+      model_not_installed: 'il modello non è installato localmente',
       model_own_image_prep:
         'questo modello usa la propria preparazione immagini: regola le opzioni del workflow ufficiale',
       model_serve_failed: 'impossibile avviare il server del modello',

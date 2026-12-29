@@ -3459,6 +3459,7 @@ export const en: Dict = {
     prepareFailed: 'Preparation failed',
     prepareLog: 'Preparation log',
     serveModel: 'Serve the model',
+    downloadCheckpoint: 'Download checkpoint',
     serveThenEvaluate:
       'Evaluation measures the active model: serve it from Models first, then come back here.',
     phaseMerge: 'merging',
@@ -4106,6 +4107,24 @@ export const en: Dict = {
       fieldExtraArgs: 'Extra vLLM flags (optional)',
       fieldTrustRemoteCode: 'Requires --trust-remote-code',
       customBadge: 'custom',
+      installedBadge: 'installed',
+      exportArchive: 'Export',
+      importLocalOpen: 'Import local model',
+      importSourceAria: 'Import source',
+      sourceLocalArchive: 'Local archive',
+      sourceHuggingFace: 'Hugging Face',
+      archiveFileLabel: 'Model archive (.tar.gz or .zip)',
+      archiveDropHint: 'Drop an archive here or choose a file',
+      browseFiles: 'Browse files',
+      useServerFolder: 'Or use a server folder path',
+      useArchiveFile: 'Or upload an archive file',
+      serverFolderLabel: 'Server folder path',
+      serverFolderPlaceholder: '/path/to/checkpoint',
+      fieldBaseAdapter: 'Base adapter',
+      baseAdapterAuto: 'Automatic (from manifest or generic)',
+      importCancel: 'Cancel',
+      importSubmit: 'Import model',
+      importing: 'Importing…',
       removeCustom: 'Remove definition',
       removeCustomConfirm:
         'Remove “{name}”? Its downloaded weights are deleted from this computer too.',
@@ -4806,11 +4825,14 @@ export const en: Dict = {
       model_download_failed: 'model download operation failed',
       model_endpoint_unreachable:
         'the inference endpoint {url} is not responding: check model and provider on the Models page before starting a recognition.',
+      model_export_failed: 'unable to export the model',
       model_hf_auth_failed: 'unable to connect the Hugging Face account',
       model_host_cpu_no_avx2:
         'this model cannot run on this server: its official pipeline uses PaddlePaddle 3, which needs a CPU with AVX2, and this one has none. Choose another model on the Models page.',
+      model_import_failed: 'unable to import the model: {reason}',
       model_no_document_mode:
         'this model does not read whole documents: start the recognition page by page.',
+      model_not_installed: 'the model is not installed locally',
       model_own_image_prep:
         'this model prepares images itself: adjust the options of the official workflow',
       model_serve_failed: 'unable to start the model server',

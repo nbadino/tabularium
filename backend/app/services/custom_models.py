@@ -398,12 +398,7 @@ def get(adapter_id: str) -> dict | None:
     return _out(row) if row else None
 
 
-def create(payload: dict) -> dict:
-    hf_repo = str(payload.get("hf_repo") or "").strip()
-    if not re.fullmatch(r"[\w.-]+/[\w.-]+", hf_repo):
-        raise ValueError("hf_repo must be a Hugging Face repo in the form 'org/name'")
-    display_name = str(payload.get("display_name") or hf_repo).strip()
-    served_model_name = str(payload.get("served_model_name") or hf_repo.split("/")[-1]).strip()
+def _validate_serving_params(payload: dict) -> tuple[int | None, float | None]:
     try:
         max_model_len = int(payload.get("max_model_len") or 0) or None
         gpu_memory_utilization = float(payload.get("gpu_memory_utilization") or 0) or None
@@ -413,6 +408,22 @@ def create(payload: dict) -> dict:
         raise ValueError("max_model_len must be positive")
     if gpu_memory_utilization is not None and not 0 < gpu_memory_utilization <= 1:
         raise ValueError("gpu_memory_utilization must be between 0 and 1")
+    return max_model_len, gpu_memory_utilization
+
+
+def allocate_id(name: str) -> str:
+    """Reserve a unique `custom-*` adapter identifier derived from `name`."""
+    with connect() as conn:
+        return _unique_id(conn, _slug(name))
+
+
+def create(payload: dict) -> dict:
+    hf_repo = str(payload.get("hf_repo") or "").strip()
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", hf_repo):
+        raise ValueError("hf_repo must be a Hugging Face repo in the form 'org/name'")
+    display_name = str(payload.get("display_name") or hf_repo).strip()
+    served_model_name = str(payload.get("served_model_name") or hf_repo.split("/")[-1]).strip()
+    max_model_len, gpu_memory_utilization = _validate_serving_params(payload)
     with connect() as conn:
         adapter_id = _unique_id(conn, _slug(display_name or hf_repo))
         modelstore.insert(
@@ -430,6 +441,66 @@ def create(payload: dict) -> dict:
             conn=conn,
         )
         row = modelstore.get(adapter_id, conn)
+    return _out(row)
+
+
+def create_local(payload: dict, *, adapter_id: str | None = None) -> dict:
+    """Register a locally imported checkpoint without requiring a Hugging Face repo slug."""
+    base_adapter_id = str(payload.get("base_adapter_id") or "").strip() or None
+    base = None
+    if base_adapter_id:
+        from .model_adapters import get_adapter
+
+        try:
+            base = get_adapter(base_adapter_id)
+        except ValueError as exc:
+            raise ValueError(f"unknown base adapter: {base_adapter_id}") from exc
+    display_name = str(payload.get("display_name") or "").strip()
+    if not display_name:
+        display_name = (
+            f"{base.capabilities.display_name} · local"
+            if base is not None
+            else (adapter_id or "Local model")
+        )
+    hf_repo = str(payload.get("hf_repo") or "").strip()
+    if not hf_repo and base is not None:
+        hf_repo = base.capabilities.hf_repo or ""
+    served_model_name = (
+        str(payload.get("served_model_name") or "").strip() or f"tabularium-{_slug(display_name)}"
+    )
+    max_model_len, gpu_memory_utilization = _validate_serving_params(payload)
+    if max_model_len is None and base is not None:
+        max_model_len = base.capabilities.max_model_len
+    source_path = str(payload.get("source_path") or "").strip() or None
+    source_train_type = str(payload.get("source_train_type") or "full").strip().lower() or "full"
+    source_run_id = str(payload.get("source_run_id") or "").strip() or None
+
+    with connect() as conn:
+        resolved_id = (
+            adapter_id
+            if adapter_id and not modelstore.exists(adapter_id, conn)
+            else _unique_id(conn, _slug(display_name))
+        )
+        modelstore.insert(
+            {
+                "id": resolved_id,
+                "display_name": display_name,
+                "hf_repo": hf_repo,
+                "hf_revision": str(payload.get("hf_revision") or "").strip() or None,
+                "served_model_name": served_model_name,
+                "trust_remote_code": 1 if payload.get("trust_remote_code") else 0,
+                "max_model_len": max_model_len,
+                "gpu_memory_utilization": gpu_memory_utilization,
+                "extra_args": str(payload.get("extra_args") or "").strip(),
+                "source_path": source_path,
+                "base_adapter_id": base_adapter_id,
+                "source_run_id": source_run_id,
+                "source_train_type": source_train_type,
+            },
+            merged=True,
+            conn=conn,
+        )
+        row = modelstore.get(resolved_id, conn)
     return _out(row)
 
 

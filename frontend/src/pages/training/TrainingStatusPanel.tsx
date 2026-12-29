@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { scopeLabel } from '../../app/collections'
 import { DataTable, Th } from '../../app/DataTable'
+import { IconDownload } from '../../app/icons'
 import { Badge, Module, Notice, Select, WarnNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { apiGet, apiPost } from '../../lib/api'
 import { formatShortDate } from '../../lib/dates'
+import { apiUrl } from '../../lib/endpoints'
 import { describeError } from '../../lib/errors'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../lib/queries'
 import type { GpuInfo, PrepareStatus, TrainingRunItem, TrainingStatus } from '../../lib/types'
@@ -156,6 +158,12 @@ export default function TrainingStatusPanel({
   const model = prepare?.model
   const jobRunning = job?.state === 'running'
   const jobFinished = job?.state === 'finished' || Boolean(model)
+  const checkpointExportUrl =
+    projectId !== '' && runId && checkpoint
+      ? apiUrl(
+          `/projects/${projectId}/training/runs/${encodeURIComponent(runId)}/checkpoint/export`,
+        )
+      : null
 
   return (
     <div className="space-y-3">
@@ -248,6 +256,14 @@ export default function TrainingStatusPanel({
             {checkpoint?.layout ? (
               <div>
                 <Notice tone="ok">{t('training.layoutCheckpointReady')}</Notice>
+                {checkpointExportUrl && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <a href={checkpointExportUrl} download className="btn no-underline">
+                      <IconDownload size={13} />
+                      {t('training.downloadCheckpoint')}
+                    </a>
+                  </div>
+                )}
                 {(
                   [
                     ['eval_base', 'training.layoutEvalBase'],
@@ -293,6 +309,12 @@ export default function TrainingStatusPanel({
                       >
                         {t(qualityRegressed ? 'training.reviewModel' : 'training.serveModel')}
                       </Link>
+                      {checkpointExportUrl && (
+                        <a href={checkpointExportUrl} download className="btn no-underline">
+                          <IconDownload size={13} />
+                          {t('training.downloadCheckpoint')}
+                        </a>
+                      )}
                     </div>
                     {!status?.run?.comparison_job && !status?.run?.evaluation?.comparison && (
                       <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
@@ -301,13 +323,23 @@ export default function TrainingStatusPanel({
                     )}
                   </>
                 ) : plan && !plan.ready ? (
-                  <WarnNotice title={t('training.prepareBlocked')}>
-                    <ul className="list-disc space-y-1 pl-4">
-                      {plan.blockers.map((blocker) => (
-                        <li key={blocker}>{blocker}</li>
-                      ))}
-                    </ul>
-                  </WarnNotice>
+                  <div className="space-y-2">
+                    <WarnNotice title={t('training.prepareBlocked')}>
+                      <ul className="list-disc space-y-1 pl-4">
+                        {plan.blockers.map((blocker) => (
+                          <li key={blocker}>{blocker}</li>
+                        ))}
+                      </ul>
+                    </WarnNotice>
+                    {checkpointExportUrl && (
+                      <div className="flex flex-wrap gap-2">
+                        <a href={checkpointExportUrl} download className="btn no-underline">
+                          <IconDownload size={13} />
+                          {t('training.downloadCheckpoint')}
+                        </a>
+                      </div>
+                    )}
+                  </div>
                 ) : prepareError && !plan ? null : (
                   <>
                     <p className="text-xs text-[color:var(--color-ink-2)]">
@@ -330,6 +362,12 @@ export default function TrainingStatusPanel({
                             ? t('training.prepareCheckpoint')
                             : t('training.registerCheckpoint')}
                       </button>
+                      {checkpointExportUrl && (
+                        <a href={checkpointExportUrl} download className="btn no-underline">
+                          <IconDownload size={13} />
+                          {t('training.downloadCheckpoint')}
+                        </a>
+                      )}
                       {prepare?.model && <Badge tone="ok">{prepare.model.display_name}</Badge>}
                     </div>
                     {plan?.local_toolchain &&

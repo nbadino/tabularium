@@ -407,8 +407,10 @@ describe('ModelSettingsSection', () => {
         'GLM-OCR',
       ),
     )
-    const unloadClean = new Event('beforeunload', { cancelable: true })
-    window.dispatchEvent(unloadClean)
-    expect(unloadClean.defaultPrevented).toBe(false)
+    await waitFor(() => {
+      const unloadClean = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(unloadClean)
+      expect(unloadClean.defaultPrevented).toBe(false)
+    })
   })
 })

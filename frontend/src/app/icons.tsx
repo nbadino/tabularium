@@ -119,6 +119,14 @@ export const IconDown = (p: IconProps) => (
   </Icon>
 )
 
+/** Download / export archive arrow into tray. */
+export const IconDownload = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5" />
+    <path d="M2.5 11.5v2h11v-2" />
+  </Icon>
+)
+
 export const IconPrev = (p: IconProps) => (
   <Icon {...p}>
     <path d="M13 8H3M7.5 3.5L3 8l4.5 4.5" />
