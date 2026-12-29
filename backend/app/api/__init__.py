@@ -30,6 +30,7 @@ from . import (
     projects,
     quality_audit,
     recognition,
+    risk_control,
     search,
     settings,
     system,
@@ -37,6 +38,7 @@ from . import (
     training,
     users,
     value_layer,
+    visual_search,
     xml_imports,
     zip_imports,
 )
@@ -75,5 +77,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(value_layer.router)
     app.include_router(quality_audit.router)
     app.include_router(entities.router)
+    app.include_router(risk_control.router)
+    app.include_router(visual_search.router)
     app.include_router(deposit.router)
     app.include_router(cloud.router)

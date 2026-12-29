@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "42"
+SCHEMA_VERSION = "43"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -1050,6 +1050,46 @@ _MIGRATIONS: list[tuple[str, str]] = [
         CREATE INDEX IF NOT EXISTS idx_entity_mentions_project ON entity_mentions(project_id);
     """,
     ),
+    # Selective risk control calibrations, optional token logprobs summary, and visual index metadata.
+    (
+        "43",
+        """
+        ALTER TABLE consensus_outputs ADD COLUMN confidence_json TEXT;
+        CREATE TABLE IF NOT EXISTS risk_calibrations (
+            id                INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id        INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            audit_id          INTEGER REFERENCES quality_audits(id) ON DELETE SET NULL,
+            alpha             REAL    NOT NULL,
+            delta             REAL    NOT NULL,
+            certified         INTEGER NOT NULL DEFAULT 0,
+            threshold         REAL,
+            calibration_cells INTEGER NOT NULL DEFAULT 0,
+            low_risk_pages    INTEGER NOT NULL DEFAULT 0,
+            population_pages  INTEGER NOT NULL DEFAULT 0,
+            strata_json       TEXT    NOT NULL DEFAULT '{}',
+            summary_json      TEXT    NOT NULL DEFAULT '{}',
+            created_by        INTEGER,
+            created_at        TEXT    NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_risk_calibrations_project
+            ON risk_calibrations(project_id, id DESC);
+        CREATE TABLE IF NOT EXISTS visual_index_pages (
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            page_id    INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+            provider   TEXT    NOT NULL,
+            model_name TEXT    NOT NULL,
+            grid_rows  INTEGER NOT NULL,
+            grid_cols  INTEGER NOT NULL,
+            dim        INTEGER NOT NULL,
+            quant      TEXT    NOT NULL DEFAULT 'int8',
+            vec_path   TEXT    NOT NULL,
+            indexed_at TEXT    NOT NULL,
+            PRIMARY KEY (project_id, page_id, provider)
+        );
+        CREATE INDEX IF NOT EXISTS idx_visual_index_project
+            ON visual_index_pages(project_id, provider);
+    """,
+    ),
 ]
 
 
@@ -1123,6 +1163,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
             "33",
             "34",
             "38",
+            "43",
         }:
             _execute_additive_migration(conn, ddl)
             conn.execute("UPDATE meta SET value=? WHERE key='schema_version'", (version,))

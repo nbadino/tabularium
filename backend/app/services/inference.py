@@ -16,7 +16,8 @@ import threading
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -57,6 +58,37 @@ _PROFILE_PROVIDERS = frozenset({"local", "ssh", "vast", "runpod", "modal", "cust
 # LlamaCloud host that accepted a key the default (US) host rejected, by key digest:
 # one probe per key and process, then every page goes straight to the right region.
 _LLAMAINDEX_REGION: dict[str, str] = {}
+
+
+def accumulate_stream_logprobs(
+    event: Mapping[str, Any] | None,
+    target_list: list[dict[str, Any]],
+) -> None:
+    """Append OpenAI/vLLM ``choices[0].logprobs.content`` entries onto ``target_list``."""
+    if not isinstance(event, Mapping):
+        return
+    choices = event.get("choices")
+    if not isinstance(choices, list) or not choices:
+        return
+    choice = choices[0]
+    if not isinstance(choice, Mapping):
+        return
+    logprobs = choice.get("logprobs")
+    if not isinstance(logprobs, Mapping):
+        return
+    content = logprobs.get("content")
+    if not isinstance(content, list):
+        return
+    for entry in content:
+        if isinstance(entry, dict):
+            target_list.append(entry)
+
+
+def extract_openai_logprobs(payload: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Extract and summarize ``choices[0].logprobs.content`` from an OpenAI-style response."""
+    entries: list[dict[str, Any]] = []
+    accumulate_stream_logprobs(payload, entries)
+    return protocol.summarize_openai_logprobs(entries)
 
 
 CONNECT_TIMEOUT_S = 10
@@ -502,6 +534,7 @@ class VllmClient:
         self.max_pixels: int | None = cap if (cap or 0) > 0 else None
         self.last_trace: dict = {}
         self.last_text = ""
+        self.last_logprobs_summary: dict[str, Any] | None = None
         self._next_page_prefetch: Callable[[], None] | None = None
         # Stable session id for the OpenCode gateway: its routing and prompt caching use it to
         # group the requests of the same conversation (header `x-opencode-session`, mandatory
@@ -1302,6 +1335,7 @@ class VllmClient:
             chunks: list[str] = []
             usage: dict = {}
             finish_reason: str | None = None
+            logprob_entries: list[dict[str, Any]] = []
             scanner = _OuterListScanner()
             logical_done = False
             try:
@@ -1310,6 +1344,7 @@ class VllmClient:
                     if not stream_response:
                         event = resp.json()
                         usage = event.get("usage") or {}
+                        accumulate_stream_logprobs(event, logprob_entries)
                         choices = event.get("choices") or []
                         if choices:
                             choice = choices[0]
@@ -1339,6 +1374,7 @@ class VllmClient:
                             event = json.loads(body)
                             if event.get("usage"):
                                 usage = event["usage"]
+                            accumulate_stream_logprobs(event, logprob_entries)
                             choices = event.get("choices") or []
                             if not choices:
                                 continue
@@ -1362,6 +1398,7 @@ class VllmClient:
                 ended = time.perf_counter()
                 text = "".join(chunks)
                 self.last_text = text
+                self.last_logprobs_summary = protocol.summarize_openai_logprobs(logprob_entries)
                 completion_tokens = usage.get("completion_tokens")
                 self.last_trace = {
                     "elapsed_s": round(ended - started, 3),
@@ -1660,6 +1697,7 @@ class VllmClient:
         chunks: list[str] = []
         finish_reason: str | None = None
         usage: dict = {}
+        logprob_entries: list[dict[str, Any]] = []
         try:
             with self._post_chat(payload, True, send_timeout=DOCUMENT_UPLOAD_STALL_S) as resp:
                 if getattr(resp, "status_code", 200) >= 400:
@@ -1679,6 +1717,7 @@ class VllmClient:
                     event = json.loads(body)
                     if event.get("usage"):
                         usage = event["usage"]
+                    accumulate_stream_logprobs(event, logprob_entries)
                     choices = event.get("choices") or []
                     if not choices:
                         continue
@@ -1695,6 +1734,7 @@ class VllmClient:
                 ) from exc
             # The pages already streamed are kept by the caller; the rest is retried.
             finish_reason = "interrupted"
+        self.last_logprobs_summary = protocol.summarize_openai_logprobs(logprob_entries)
         return "".join(chunks), finish_reason, usage
 
     def _output_budget(self, wanted: int) -> int:

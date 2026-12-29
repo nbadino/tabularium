@@ -22,6 +22,7 @@ import {
   Select,
   SkeletonLines,
 } from '../app/ui'
+import VisualSearchPanel from '../components/VisualSearchPanel'
 import { tn, useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { apiGet, apiPost } from '../lib/api'
@@ -213,8 +214,8 @@ export default function SearchPage() {
   const canEdit =
     directCanEdit || (project ? projectAccess(project, auth)?.can_edit === true : false)
 
-  // --- Mode: Search vs Find & Replace ---
-  const [mode, setMode] = useState<'search' | 'replace'>('search')
+  // --- Mode: Search vs Visual pre-OCR vs Find & Replace ---
+  const [mode, setMode] = useState<'search' | 'visual' | 'replace'>('search')
   useEffect(() => {
     if (!canEdit && mode === 'replace') setMode('search')
   }, [canEdit, mode])
@@ -515,7 +516,7 @@ export default function SearchPage() {
     return { blocks, pages: pages.size, replacements }
   }, [preview, checkedIds])
 
-  const switchMode = (nextMode: 'search' | 'replace') => {
+  const switchMode = (nextMode: 'search' | 'visual' | 'replace') => {
     if (nextMode === 'replace' && !findText && text.trim()) {
       setFindText(text.trim())
     }
@@ -527,24 +528,36 @@ export default function SearchPage() {
       <PageHeader
         title={t('search.title')}
         aux={
-          canEdit ? (
-            <div
-              role="group"
-              aria-label={t('search.title')}
-              className="inline-flex items-center rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-0.5"
+          <div
+            role="group"
+            aria-label={t('search.title')}
+            className="inline-flex items-center rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-0.5"
+          >
+            <button
+              type="button"
+              aria-pressed={mode === 'search'}
+              onClick={() => switchMode('search')}
+              className={`cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 text-[12px] font-medium transition-colors ${
+                mode === 'search'
+                  ? 'border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] font-semibold text-[color:var(--color-ink)]'
+                  : 'border border-transparent text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
+              }`}
             >
-              <button
-                type="button"
-                aria-pressed={mode === 'search'}
-                onClick={() => switchMode('search')}
-                className={`cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 text-xs font-medium transition-colors ${
-                  mode === 'search'
-                    ? 'border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] font-semibold text-[color:var(--color-ink)]'
-                    : 'border border-transparent text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
-                }`}
-              >
-                {t('search.modeSearch')}
-              </button>
+              {t('search.modeSearch')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === 'visual'}
+              onClick={() => switchMode('visual')}
+              className={`cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 text-xs font-medium transition-colors ${
+                mode === 'visual'
+                  ? 'border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] font-semibold text-[color:var(--color-ink)]'
+                  : 'border border-transparent text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
+              }`}
+            >
+              {t('search.modeVisual')}
+            </button>
+            {canEdit && (
               <button
                 type="button"
                 aria-pressed={mode === 'replace'}
@@ -557,12 +570,14 @@ export default function SearchPage() {
               >
                 {t('search.modeReplace')}
               </button>
-            </div>
-          ) : undefined
+            )}
+          </div>
         }
       />
 
-      {mode === 'search' ? (
+      {mode === 'visual' ? (
+        <VisualSearchPanel projectId={projectId} canEdit={canEdit} />
+      ) : mode === 'search' ? (
         <>
           <form role="search" onSubmit={submit} className="mb-4">
             <div className="flex max-w-3xl items-end gap-2">

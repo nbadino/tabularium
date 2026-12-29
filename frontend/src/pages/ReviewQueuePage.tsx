@@ -8,6 +8,7 @@ import { DataTable, Th } from '../app/DataTable'
 import { projectAccess } from '../app/projectAccess'
 import { projectPath } from '../app/projectPaths'
 import { Badge, ErrorNotice, Field, Notice, PageHeader, Select, SkeletonLines } from '../app/ui'
+import RiskControlBanner from '../components/RiskControlBanner'
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
 import type { BulkWorkTarget } from '../lib/bulkWork'
@@ -19,6 +20,7 @@ import type {
   Project,
   ReviewQueueItem,
   ReviewQueueOut,
+  RiskTier,
   WorkMember,
 } from '../lib/types'
 
@@ -47,6 +49,7 @@ export default function ReviewQueuePage() {
   const workStateParam = searchParams.get('work_state') ?? ''
   const doubtKindParam = searchParams.get('doubt_kind') ?? ''
   const unassignedOnly = searchParams.get('unassigned_only') === 'true'
+  const sortParam = searchParams.get('sort') === 'risk' ? 'risk' : 'doubts'
   const annotatorValue = unassignedOnly ? '__unassigned' : assigneeParam
 
   const hasActiveFilters = Boolean(
@@ -96,6 +99,7 @@ export default function ReviewQueuePage() {
     if (reviewerParam) p.set('reviewer_id', reviewerParam)
     if (workStateParam) p.set('work_state', workStateParam)
     if (doubtKindParam) p.set('doubt_kind', doubtKindParam)
+    if (sortParam === 'risk') p.set('sort', 'risk')
     const str = p.toString()
     return str ? `?${str}` : ''
   }, [
@@ -105,6 +109,7 @@ export default function ReviewQueuePage() {
     workStateParam,
     doubtKindParam,
     unassignedOnly,
+    sortParam,
   ])
 
   useEffect(() => {
@@ -327,8 +332,29 @@ export default function ReviewQueuePage() {
     return 'neutral'
   }
 
+  const riskTierTone = (tier: RiskTier | undefined): 'ok' | 'warn' | 'sig' | 'neutral' => {
+    if (tier === 'certified_low') return 'ok'
+    if (tier === 'high') return 'sig'
+    if (tier === 'medium') return 'warn'
+    return 'neutral'
+  }
+
+  const riskTierLabel = (tier: RiskTier | undefined): string => {
+    switch (tier) {
+      case 'certified_low':
+        return t('riskControl.tierCertifiedLow')
+      case 'medium':
+        return t('riskControl.tierMedium')
+      case 'high':
+        return t('riskControl.tierHigh')
+      default:
+        return t('riskControl.tierUncalibrated')
+    }
+  }
+
   const showWorkColumns =
     auth.enabled || Boolean(queue?.items.some((i) => i.assignee_name || i.reviewer_name))
+  const showRiskColumn = Boolean(queue?.items.some((i) => typeof i.risk_score === 'number'))
 
   return (
     <div className="flex flex-col gap-3">
@@ -346,6 +372,15 @@ export default function ReviewQueuePage() {
       <p className="max-w-[75ch] text-sm text-[color:var(--color-ink-2)]">
         {t('reviewQueue.intro')}
       </p>
+
+      <RiskControlBanner
+        projectId={projectId}
+        canEdit={canEdit}
+        enabled={auth.phase === 'ready'}
+        onCalibrated={() => {
+          void reviewQueueQuery.refetch()
+        }}
+      />
 
       {/* Filter Bar */}
       <section
@@ -444,6 +479,37 @@ export default function ReviewQueuePage() {
               ]}
             />
           </Field>
+
+          <div
+            role="group"
+            aria-label={t('riskControl.sortLabel')}
+            className="inline-flex overflow-hidden rounded-[var(--radius-md)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[12px]"
+          >
+            <button
+              type="button"
+              aria-pressed={sortParam === 'doubts'}
+              onClick={() => updateFilter({ sort: null })}
+              className={`px-2.5 py-1 font-medium transition-colors ${
+                sortParam === 'doubts'
+                  ? 'bg-[color:var(--color-ink)] text-[color:var(--color-sheet)]'
+                  : 'text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill)]'
+              }`}
+            >
+              {t('riskControl.sortDoubts')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={sortParam === 'risk'}
+              onClick={() => updateFilter({ sort: 'risk' })}
+              className={`border-l border-[color:var(--color-rule-strong)] px-2.5 py-1 font-medium transition-colors ${
+                sortParam === 'risk'
+                  ? 'bg-[color:var(--color-ink)] text-[color:var(--color-sheet)]'
+                  : 'text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill)]'
+              }`}
+            >
+              {t('riskControl.sortRisk')}
+            </button>
+          </div>
 
           {hasActiveFilters && (
             <button type="button" onClick={resetFilters} className="btn btn-sm">
@@ -582,6 +648,11 @@ export default function ReviewQueuePage() {
                     <Th className="py-2 pr-4 text-right font-semibold">
                       {t('reviewQueue.doubts')}
                     </Th>
+                    {showRiskColumn && (
+                      <Th className="py-2 pr-4 text-right font-semibold">
+                        {t('riskControl.riskCol')}
+                      </Th>
+                    )}
                     <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.why')}</Th>
                     <Th className="py-2 pr-3 text-right font-semibold">
                       {t('reviewQueue.drafts')}
@@ -643,6 +714,20 @@ export default function ReviewQueuePage() {
                         <td className="mono py-2 pr-4 text-right font-semibold">
                           {item.checked ? item.doubts : '–'}
                         </td>
+                        {showRiskColumn && (
+                          <td className="py-2 pr-4 text-right">
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <span className="mono text-[12px] text-[color:var(--color-ink)]">
+                                {typeof item.risk_score === 'number'
+                                  ? item.risk_score.toFixed(2)
+                                  : '–'}
+                              </span>
+                              <Badge tone={riskTierTone(item.risk_tier)}>
+                                {riskTierLabel(item.risk_tier)}
+                              </Badge>
+                            </div>
+                          </td>
+                        )}
                         <td className="min-w-[24ch] py-2 pr-4 text-[color:var(--color-ink-2)]">
                           {why(item)}
                         </td>

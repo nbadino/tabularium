@@ -450,6 +450,8 @@ class ReviewQueueItem(BaseModel):
     reviewer_name: str | None = None
     work_state: str = "annotation"
     work_version: int = 0
+    risk_score: float = 0.0
+    risk_tier: str = "uncalibrated"
 
 
 class ReviewQueueOut(BaseModel):
@@ -1506,3 +1508,73 @@ class EntityMentionDecisionIn(BaseModel):
     mention_raw: str = Field(min_length=1, max_length=500)
     action: Literal["confirm", "reject", "clear"] = "confirm"
     entity_id: int | None = Field(default=None, ge=1)
+
+
+class RiskCalibrateIn(BaseModel):
+    alpha: float = Field(default=0.02, ge=0.001, le=0.25)
+    delta: float = Field(default=0.05, ge=0.001, le=0.25)
+    audit_id: int | None = Field(default=None, ge=1)
+
+
+# --- Pre-OCR visual search -------------------------------------------------------
+class VisualSearchProviderInfo(BaseModel):
+    provider: str
+    model_name: str
+    indexed_pages: int
+    last_indexed_at: str | None = None
+
+
+class VisualSearchStatusOut(BaseModel):
+    total_pages: int
+    unread_pages: int
+    indexed_pages: int
+    sidecar_configured: bool
+    sidecar_model: str | None = None
+    providers: list[VisualSearchProviderInfo] = Field(default_factory=list)
+
+
+class VisualSearchIndexIn(BaseModel):
+    page_ids: list[int] | None = Field(default=None, max_length=50_000)
+    provider: Literal["local_layout", "sidecar"] | None = None
+    force: bool = False
+
+
+class VisualSearchIndexOut(BaseModel):
+    provider: str
+    indexed: int
+    skipped: int
+    failed: int
+    errors: list[str] = Field(default_factory=list)
+
+
+class VisualSearchQueryIn(BaseModel):
+    source_page_id: int | None = Field(default=None, ge=1)
+    query_text: str | None = Field(default=None, max_length=400)
+    provider: Literal["local_layout", "sidecar"] | None = None
+    include_unread: bool = True
+    fuse_lexical: bool = False
+    limit: int = Field(default=20, ge=1, le=100)
+
+
+class VisualSearchHeatmapBox(BaseModel):
+    bbox: list[float]
+    score: float
+
+
+class VisualSearchHit(BaseModel):
+    page_id: int
+    rel_path: str
+    pdf_page: int | None = None
+    page_no: str | None = None
+    status: str
+    is_unread: bool
+    score: float
+    boxes: list[VisualSearchHeatmapBox] = Field(default_factory=list)
+    lexical_rank: int | None = None
+
+
+class VisualSearchQueryOut(BaseModel):
+    provider: str
+    query_kind: Literal["similar_page", "text_to_image"]
+    sidecar_configured: bool
+    items: list[VisualSearchHit] = Field(default_factory=list)

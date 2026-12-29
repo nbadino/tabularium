@@ -81,6 +81,18 @@
   mention_raw, entity_id, status, decided_by, decided_at)` (v42, `UNIQUE(project_id, column_name,
   mention_norm)`, `ON DELETE SET NULL` on `project_entities(id)`): project-scoped canonical
   entities and explicit mention links (`adapters/entities.py`; see `57-entity-layer.md`).
+- `consensus_outputs.confidence_json` (v43, nullable `TEXT`): optional per-model token logprobs
+  summary JSON (`adapters/consensus.py`; see `58-selective-risk-control.md`).
+- `risk_calibrations(id, project_id, audit_id, alpha, delta, certified, threshold,
+  calibration_cells, low_risk_pages, population_pages, strata_json, summary_json, created_by,
+  created_at)` (v43, `ON DELETE CASCADE` to `projects(id)`, `audit_id` `ON DELETE SET NULL` to
+  `quality_audits(id)`, indexed by `idx_risk_calibrations_project`): persisted Learn-Then-Test
+  calibration snapshots (`adapters/risk_control.py`; see `58-selective-risk-control.md`).
+- `visual_index_pages(project_id, page_id, provider, model_name, grid_rows, grid_cols, dim,
+  quant, vec_path, indexed_at)` (v43, primary key `(project_id, page_id, provider)`, `ON DELETE
+  CASCADE` to `projects(id)` and `pages(id)`, indexed by `idx_visual_index_project`): stores
+  metadata and project-relative `.npz` path for pre-OCR visual search patch embeddings
+  (`adapters/visual_search.py`; see `59-pre-ocr-visual-search.md`).
 - `collections(id, project_id, name, created_at, updated_at)` (migration 21): named groups of
   pages inside a project, name unique per project (case-insensitive). `pages.collection_id`
   (nullable, `ON DELETE SET NULL` as a safety net) puts a page in at most one collection;
@@ -166,7 +178,7 @@
   database last ran from; when it differs from `config.ROOT_DIR`, paths under the old root are
   rewritten after a `pre-relocation` backup. Paths outside the root (server folders) are left
   alone, and so are paths inside `jobs.command_json`.
-  Current `SCHEMA_VERSION`: **41**. Upgrade tests in `tests/test_db_migrations.py`. The historical
+  Current `SCHEMA_VERSION`: **43**. Upgrade tests in `tests/test_db_migrations.py`. The historical
   test suite runs with `TABULARIUM_AUTH=off`; `test_auth.py` turns it `on` with a fixture.
 
 ---

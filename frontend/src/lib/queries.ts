@@ -55,6 +55,9 @@ export const queryKeys = {
     ['cloud', 'vast', 'provision-log', host, port] as const,
   reviewQueue: (projectId: number, queryString: string) =>
     ['review-queue', projectId, queryString] as const,
+  riskControl: (projectId: number) => ['risk-control', projectId] as const,
+  visualSearch: (projectId: number) => ['visual-search', projectId] as const,
+  visualSearchPages: (projectId: number) => ['visual-search-pages', projectId] as const,
   evaluationStatus: (projectId: number) => ['evaluation-status', projectId] as const,
   evaluationLocalStart: (adapterId: string, url: string, model: string) =>
     ['evaluation-local-start', adapterId, url, model] as const,
