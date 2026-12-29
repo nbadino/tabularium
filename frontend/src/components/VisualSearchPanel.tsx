@@ -31,9 +31,10 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
   const [fuseLexical, setFuseLexical] = useState(false)
   const [indexBusy, setIndexBusy] = useState(false)
   const [indexNotice, setIndexNotice] = useState<VisualSearchIndexResult | null>(null)
-  const [queryBusy, setQueryBusy] = useState(false)
+  const [busyKind, setBusyKind] = useState<'similar' | 'text' | null>(null)
   const [result, setResult] = useState<VisualSearchQueryResponse | null>(null)
   const [error, setError] = useState<unknown>(null)
+  const queryBusy = busyKind !== null
 
   const statusQuery = useQuery({
     queryKey: queryKeys.visualSearch(projectId),
@@ -88,7 +89,7 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
     e.preventDefault()
     const pid = Number(sourcePageId)
     if (!Number.isInteger(pid) || pid <= 0 || queryBusy) return
-    setQueryBusy(true)
+    setBusyKind('similar')
     setError(null)
     try {
       const out = await apiPost<VisualSearchQueryResponse>(
@@ -102,7 +103,7 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
     } catch (err) {
       setError(err)
     } finally {
-      setQueryBusy(false)
+      setBusyKind(null)
     }
   }
 
@@ -110,7 +111,7 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
     e.preventDefault()
     const trimmed = queryText.trim()
     if (!trimmed || queryBusy) return
-    setQueryBusy(true)
+    setBusyKind('text')
     setError(null)
     try {
       const out = await apiPost<VisualSearchQueryResponse>(
@@ -125,7 +126,7 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
     } catch (err) {
       setError(err)
     } finally {
-      setQueryBusy(false)
+      setBusyKind(null)
     }
   }
 
@@ -134,27 +135,22 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
   return (
     <section
       aria-label={t('visualSearch.title')}
-      className="space-y-4 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] p-4"
+      className="space-y-4 border-y border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] py-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--color-rule)] pb-3">
         <div className="space-y-0.5">
-          <h2 className="text-[14px] font-semibold text-[color:var(--color-ink)]">
+          <h2 className="text-sm font-semibold text-[color:var(--color-ink)]">
             {t('visualSearch.title')}
           </h2>
           {statusQuery.isLoading && !status ? (
-            <p className="text-[12px] text-[color:var(--color-ink-2)]">
-              {t('visualSearch.searching')}
-            </p>
+            <p className="text-xs text-[color:var(--color-ink-2)]">{t('visualSearch.searching')}</p>
           ) : status ? (
-            <div className="flex flex-wrap items-center gap-3 text-[12px] text-[color:var(--color-ink-2)]">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[color:var(--color-ink-2)]">
               <span className="tabular-nums">
                 {t('visualSearch.statusCount', {
                   indexed: status.indexed_pages,
                   total: status.total_pages,
                 })}
-              </span>
-              <span aria-hidden="true" className="text-[color:var(--color-rule-strong)]">
-                |
               </span>
               <span className="tabular-nums">
                 {t('visualSearch.unreadCount', { count: status.unread_pages })}
@@ -177,7 +173,7 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
       {indexNotice && (
         <p
           role="status"
-          className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px] text-[color:var(--color-ink)]"
+          className="border-l-2 border-[color:var(--color-ink)] bg-[color:var(--color-sheet)] py-1 pl-3 text-xs text-[color:var(--color-ink)]"
         >
           {t('visualSearch.indexResult', {
             indexed: indexNotice.indexed,
@@ -189,16 +185,13 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
 
       {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <form
-          onSubmit={(e) => void runSimilarSearch(e)}
-          className="space-y-3 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3"
-        >
+      <div className="grid gap-6 lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-[color:var(--color-rule)]">
+        <form onSubmit={(e) => void runSimilarSearch(e)} className="space-y-3 lg:pr-6">
           <div>
-            <h3 className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+            <h3 className="text-sm font-semibold text-[color:var(--color-ink)]">
               {t('visualSearch.similarTitle')}
             </h3>
-            <p className="mt-0.5 text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="mt-0.5 text-xs text-[color:var(--color-ink-2)]">
               {t('visualSearch.similarHint')}
             </p>
           </div>
@@ -222,11 +215,17 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
                 </select>
               </Field>
             </div>
-            <button type="submit" className="btn btn-primary" disabled={!sourcePageId || queryBusy}>
-              {queryBusy ? t('visualSearch.searching') : t('visualSearch.searchSimilar')}
+            <button
+              type="submit"
+              className={sidecarConfigured ? 'btn' : 'btn btn-primary'}
+              disabled={!sourcePageId || queryBusy}
+            >
+              {busyKind === 'similar'
+                ? t('visualSearch.searching')
+                : t('visualSearch.searchSimilar')}
             </button>
           </div>
-          <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] text-[color:var(--color-ink)]">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[color:var(--color-ink)]">
             <input
               type="checkbox"
               checked={includeUnread}
@@ -236,9 +235,9 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
           </label>
         </form>
 
-        <div className="space-y-3 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
+        <div className="space-y-3 border-t border-[color:var(--color-rule)] pt-4 lg:border-t-0 lg:pt-0 lg:pl-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+            <h3 className="text-sm font-semibold text-[color:var(--color-ink)]">
               {t('visualSearch.textSearchTitle')}
             </h3>
             {!sidecarConfigured && <Badge>{t('visualSearch.sidecarOffBadge')}</Badge>}
@@ -264,10 +263,10 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
                   className="btn btn-primary"
                   disabled={!queryText.trim() || queryBusy}
                 >
-                  {queryBusy ? t('visualSearch.searching') : t('visualSearch.searchText')}
+                  {busyKind === 'text' ? t('visualSearch.searching') : t('visualSearch.searchText')}
                 </button>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] text-[color:var(--color-ink)]">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[color:var(--color-ink)]">
                 <input
                   type="checkbox"
                   checked={fuseLexical}
@@ -277,7 +276,7 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
               </label>
             </form>
           ) : (
-            <p className="text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
+            <p className="text-xs leading-relaxed text-[color:var(--color-ink-2)]">
               {t('visualSearch.sidecarUnconfiguredHint')}
             </p>
           )}
@@ -288,71 +287,75 @@ export default function VisualSearchPanel({ projectId, canEdit }: Props) {
 
       {result && (
         <div className="space-y-3 border-t border-[color:var(--color-rule)] pt-4">
-          <p role="status" className="text-[12px] tabular-nums text-[color:var(--color-ink-2)]">
+          <p role="status" className="text-xs tabular-nums text-[color:var(--color-ink-2)]">
             {t('visualSearch.resultsCount', { count: result.items.length })}
           </p>
 
           {result.items.length === 0 ? (
-            <p className="text-[13px] text-[color:var(--color-ink-2)]">
-              {t('visualSearch.noResults')}
-            </p>
+            <p className="text-sm text-[color:var(--color-ink-2)]">{t('visualSearch.noResults')}</p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {result.items.map((item) => (
-                <article
-                  key={item.page_id}
-                  className="border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]"
-                >
-                  <div className="relative aspect-[3/4] w-full overflow-hidden border-b border-[color:var(--color-rule)] bg-[color:var(--color-table)]">
-                    <img
-                      src={`${API_BASE}/pages/${item.page_id}/preview`}
-                      alt={t('visualSearch.thumbnailAlt', { page: pageLabel(item) })}
-                      className="h-full w-full object-contain"
-                    />
-                    {item.boxes.map((box, idx) => {
-                      const [x1, y1, x2, y2] = box.bbox
-                      return (
-                        <span
-                          key={idx}
-                          data-testid="visual-heatmap-box"
-                          aria-hidden="true"
-                          className="pointer-events-none absolute border border-[color:var(--color-sig)] bg-[color:var(--color-sig)]/10"
-                          style={{
-                            left: `${x1 / 10}%`,
-                            top: `${y1 / 10}%`,
-                            width: `${Math.max(0, x2 - x1) / 10}%`,
-                            height: `${Math.max(0, y2 - y1) / 10}%`,
-                          }}
-                        />
-                      )
-                    })}
-                  </div>
-                  <div className="space-y-2 p-2.5 text-[12px]">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="mono min-w-0 truncate font-medium text-[color:var(--color-ink)]">
-                        {pageLabel(item)}
-                      </span>
-                      {item.is_unread && <Badge>{t('visualSearch.unreadBadge')}</Badge>}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums text-[color:var(--color-ink-2)]">
-                      <span>{t('visualSearch.scoreLabel', { score: item.score.toFixed(2) })}</span>
-                      {item.lexical_rank != null && (
-                        <span>
-                          {t('visualSearch.lexicalRankLabel', { rank: item.lexical_rank })}
+              {result.items.map((item) => {
+                const studioTo = projectPath(projectId, 'studio', { page: item.page_id })
+                return (
+                  <article
+                    key={item.page_id}
+                    className="border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]"
+                  >
+                    <Link
+                      to={studioTo}
+                      className="relative block aspect-[3/4] w-full overflow-hidden border-b border-[color:var(--color-rule)] bg-[color:var(--color-table)]"
+                    >
+                      <img
+                        src={`${API_BASE}/pages/${item.page_id}/preview`}
+                        alt={t('visualSearch.thumbnailAlt', { page: pageLabel(item) })}
+                        loading="lazy"
+                        className="h-full w-full object-contain"
+                      />
+                      {item.boxes.map((box, idx) => {
+                        const [x1, y1, x2, y2] = box.bbox
+                        return (
+                          <span
+                            key={idx}
+                            data-testid="visual-heatmap-box"
+                            aria-hidden="true"
+                            className="pointer-events-none absolute border border-[color:var(--color-sig)] bg-[color:var(--color-sig)]/10"
+                            style={{
+                              left: `${x1 / 10}%`,
+                              top: `${y1 / 10}%`,
+                              width: `${Math.max(0, x2 - x1) / 10}%`,
+                              height: `${Math.max(0, y2 - y1) / 10}%`,
+                            }}
+                          />
+                        )
+                      })}
+                    </Link>
+                    <div className="space-y-2 p-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="mono min-w-0 truncate font-medium text-[color:var(--color-ink)]">
+                          {pageLabel(item)}
                         </span>
-                      )}
+                        {item.is_unread && <Badge>{t('visualSearch.unreadBadge')}</Badge>}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-2xs tabular-nums text-[color:var(--color-ink-2)]">
+                        <span>
+                          {t('visualSearch.scoreLabel', { score: item.score.toFixed(2) })}
+                        </span>
+                        {item.lexical_rank != null && (
+                          <span>
+                            {t('visualSearch.lexicalRankLabel', { rank: item.lexical_rank })}
+                          </span>
+                        )}
+                      </div>
+                      <div>
+                        <Link className="btn btn-sm no-underline" to={studioTo}>
+                          {t('visualSearch.openStudio')}
+                        </Link>
+                      </div>
                     </div>
-                    <div>
-                      <Link
-                        className="btn btn-sm no-underline"
-                        to={projectPath(projectId, 'studio', { page: item.page_id })}
-                      >
-                        {t('visualSearch.openStudio')}
-                      </Link>
-                    </div>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                )
+              })}
             </div>
           )}
         </div>

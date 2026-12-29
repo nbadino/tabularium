@@ -179,7 +179,7 @@ export default function RiskControlBanner({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+            <h2 className="text-sm font-semibold text-[color:var(--color-ink)]">
               {t('riskControl.title')}
             </h2>
             {status?.certified ? (
@@ -192,7 +192,7 @@ export default function RiskControlBanner({
           </div>
 
           {status && (
-            <p className="text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="text-xs text-[color:var(--color-ink-2)]">
               {status.certified && cal
                 ? t('riskControl.certifiedSummary', {
                     lowRisk: status.low_risk_pages,
@@ -226,7 +226,7 @@ export default function RiskControlBanner({
           )}
 
           {status && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[11px] text-[color:var(--color-ink-3)]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-2xs text-[color:var(--color-ink-3)]">
               <span>{t('riskControl.advisoryNote')}</span>
               {!status.has_logprobs && <span>{t('riskControl.noLogprobs')}</span>}
             </div>
@@ -236,11 +236,10 @@ export default function RiskControlBanner({
         {canEdit && closedAudits.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             {closedAudits.length > 1 && (
-              <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+              <label className="inline-flex items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]">
                 <span className="font-medium">{t('riskControl.auditLabel')}</span>
                 <select
-                  aria-label={t('riskControl.auditLabel')}
-                  className="fld !w-auto !py-1 !text-[12px]"
+                  className="fld !w-auto !py-1 !text-xs"
                   value={selectedAuditId}
                   onChange={(e) => setSelectedAuditId(e.target.value)}
                   disabled={busy}
@@ -258,11 +257,10 @@ export default function RiskControlBanner({
               </label>
             )}
 
-            <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+            <label className="inline-flex items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]">
               <span className="font-medium">{t('riskControl.alphaLabel')}</span>
               <select
-                aria-label={t('riskControl.alphaLabel')}
-                className="fld !w-auto !py-1 !text-[12px]"
+                className="fld !w-auto !py-1 !text-xs"
                 value={String(alpha)}
                 onChange={(e) => setAlpha(Number(e.target.value))}
                 disabled={busy}
@@ -275,11 +273,10 @@ export default function RiskControlBanner({
               </select>
             </label>
 
-            <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+            <label className="inline-flex items-center gap-1.5 text-xs text-[color:var(--color-ink-2)]">
               <span className="font-medium">{t('riskControl.confidenceLabel')}</span>
               <select
-                aria-label={t('riskControl.confidenceLabel')}
-                className="fld !w-auto !py-1 !text-[12px]"
+                className="fld !w-auto !py-1 !text-xs"
                 value={String(delta)}
                 onChange={(e) => setDelta(Number(e.target.value))}
                 disabled={busy}
@@ -319,13 +316,18 @@ export default function RiskControlBanner({
 
       {status?.certified && status.citable_sentence && (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--color-rule)] pt-2">
-          <p className="min-w-0 flex-1 text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="min-w-0 max-w-[78ch] flex-1 text-xs leading-relaxed text-[color:var(--color-ink)]">
             <span className="font-semibold text-[color:var(--color-ink)]">
               {t('riskControl.citationLabel')}:
             </span>{' '}
             {status.citable_sentence}
           </p>
-          <button type="button" className="btn btn-sm" onClick={() => void copyCitation()}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-live="polite"
+            onClick={() => void copyCitation()}
+          >
             {copied ? t('riskControl.copied') : t('riskControl.copyCitation')}
           </button>
         </div>
@@ -336,10 +338,10 @@ export default function RiskControlBanner({
           <Collapsible tab={t('riskControl.detailsToggle')} quiet defaultOpen={false}>
             <DataTable
               caption={t('riskControl.detailsToggle')}
-              className="w-full border-collapse text-left text-[12px]"
+              className="w-full border-collapse text-left text-xs"
             >
               <thead>
-                <tr className="border-b border-[color:var(--color-rule-strong)] text-[11px] text-[color:var(--color-ink-2)]">
+                <tr className="border-b border-[color:var(--color-rule-strong)] text-2xs text-[color:var(--color-ink-2)]">
                   <Th className="py-1.5 pr-4 font-semibold">{t('riskControl.colStratum')}</Th>
                   <Th className="py-1.5 pr-4 text-right font-semibold">
                     {t('riskControl.colAudited')}
