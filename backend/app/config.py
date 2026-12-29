@@ -214,6 +214,13 @@ ZIP_MAX_RATIO = int(os.environ.get("TABULARIUM_ZIP_MAX_RATIO", "100"))
 # Below Cloudflare's 100 MB request cap, so a large archive goes up in pieces.
 ZIP_CHUNK_BYTES = 16 * _MB
 
+# Model archive import limits (tar.gz / zip). Uncompressed bytes are checked both from
+# archive metadata and while streaming to disk so zip-bombs cannot exhaust storage.
+MODEL_IMPORT_MAX_BYTES = int(
+    os.environ.get("TABULARIUM_MODEL_IMPORT_MAX_BYTES", str(50 * 1024 * _MB))
+)
+MODEL_IMPORT_MAX_ENTRIES = int(os.environ.get("TABULARIUM_MODEL_IMPORT_MAX_ENTRIES", "10000"))
+
 # Page revision snapshots: rapid autosaves from the same author coalesce within this window;
 # older autosaves beyond the per-page cap are pruned while milestones (submit/review/approve/
 # clear/delete_block/restore) are always retained.

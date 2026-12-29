@@ -126,3 +126,101 @@ it('removing a custom model asks before deleting its weights', async () => {
   ask.mockRestore()
   fetch.mockRestore()
 })
+
+describe('ModelPicker import and export', () => {
+  it('shows an Export download link only for installed models when admin can manage', () => {
+    const installedCustom: ModelItem = {
+      ...local,
+      adapter_id: 'custom-finetuned-01',
+      display_name: 'Qwen2.5-VL · fine-tuned run-04',
+      installed: true,
+      state: 'installed',
+    }
+    const { rerender } = render(
+      <ModelPicker
+        models={[remote, installedCustom]}
+        loading={false}
+        canAdmin={true}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onChanged={vi.fn(async () => {})}
+      />,
+    )
+    const exportLinks = screen.getAllByRole('link', { name: /Export|Esporta|Exporter/ })
+    expect(exportLinks).toHaveLength(1)
+    expect(exportLinks[0]).toHaveAttribute('href', '/api/models/custom-finetuned-01/export')
+    expect(exportLinks[0]).toHaveAttribute('download')
+
+    rerender(
+      <ModelPicker
+        models={[remote, installedCustom]}
+        loading={false}
+        readOnly={true}
+        canAdmin={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onChanged={vi.fn(async () => {})}
+      />,
+    )
+    expect(screen.queryByRole('link', { name: /Export|Esporta|Exporter/ })).toBeNull()
+  })
+
+  it('opens the inline import panel in Local archive mode, switches modes, and uploads FormData', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify({ adapter_id: 'custom-new' }), { status: 200 }),
+      )
+    const onChanged = vi.fn(async () => {})
+
+    render(
+      <ModelPicker
+        models={[remote, local]}
+        loading={false}
+        canAdmin={true}
+        openImportTrigger={1}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onChanged={onChanged}
+      />,
+    )
+
+    expect(screen.getByTestId('import-model-panel')).toBeInTheDocument()
+    const localTab = screen.getByRole('tab', {
+      name: /Local archive|Archivio locale|Archive locale/,
+    })
+    const hfTab = screen.getByRole('tab', { name: 'Hugging Face' })
+    expect(localTab).toHaveAttribute('aria-selected', 'true')
+    expect(hfTab).toHaveAttribute('aria-selected', 'false')
+
+    // Switch to Hugging Face tab and back
+    fireEvent.click(hfTab)
+    expect(hfTab).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByPlaceholderText('org/model-name')).toBeInTheDocument()
+    fireEvent.click(localTab)
+    expect(localTab).toHaveAttribute('aria-selected', 'true')
+
+    // Toggle to server folder path and submit
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /server folder path|cartella sul server|dossier sur le serveur/i,
+      }),
+    )
+    const folderInput = screen.getByPlaceholderText(/checkpoint/i)
+    fireEvent.change(folderInput, { target: { value: '/srv/models/my-ckpt' } })
+
+    const submit = screen.getByRole('button', {
+      name: /Import model|Importa modello|Importer le modèle/,
+    })
+    fireEvent.click(submit)
+
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/models/import',
+      expect.objectContaining({ method: 'POST', body: expect.any(FormData) }),
+    )
+    const sentForm = fetchSpy.mock.calls[0][1]?.body as FormData
+    expect(sentForm.get('source_path')).toBe('/srv/models/my-ckpt')
+    fetchSpy.mockRestore()
+  })
+})

@@ -554,25 +554,21 @@ def import_local(adapter_id: str, source: str | Path, *, force: bool = False) ->
 
     The copy is staged next to the destination and renamed at the end, so an
     interrupted import can never look like a complete checkpoint (`is_installed`
-    checks for `config.json` plus real weights).
+    checks for `config.json` plus real weights, or LoRA adapter files).
     """
+    from . import model_archive
+
     adapter = get_adapter(adapter_id)  # unknown id raises ValueError before touching the disk
-    if adapter_id.startswith("custom-"):
-        raise ValueError(
-            "a fine-tuned checkpoint is registered from its training run, not imported as a base model"
-        )
     src = Path(source).expanduser().resolve()
     if not src.is_dir():
         raise ValueError(f"not a directory: {src}")
-    install_files = adapter.capabilities.install_files
-    if install_files:
-        missing = [name for name in install_files if not (src / name).is_file()]
-        if missing:
-            raise ValueError(f"{src} lacks {', '.join(missing)}: it is not a {adapter_id} package")
-    elif not (src / "config.json").is_file():
-        raise ValueError(f"{src} has no config.json: it is not a model checkpoint")
-    elif not (any(src.glob("*.safetensors")) or any(src.glob("*.bin"))):
-        raise ValueError(f"{src} has no weights (*.safetensors or *.bin)")
+    checkpoint_kind = model_archive.validate_checkpoint_dir(
+        src,
+        install_files=adapter.capabilities.install_files,
+        adapter_id=adapter_id,
+    )
+    if checkpoint_kind == "lora" and not adapter_id.startswith("custom-"):
+        raise ValueError(f"{src} contains a LoRA adapter; import it as a custom model instead")
     dest = models_dir(adapter_id)
     if dest.exists() and any(dest.iterdir()) and not force:
         raise ValueError(f"{dest} already contains files: pass --force to replace them")
@@ -581,10 +577,14 @@ def import_local(adapter_id: str, source: str | Path, *, force: bool = False) ->
     if staging.exists():
         shutil.rmtree(staging)
     staging.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(src, staging)
-    if dest.exists():
-        shutil.rmtree(dest)
-    staging.rename(dest)
+    try:
+        shutil.copytree(src, staging)
+        if dest.exists():
+            shutil.rmtree(dest)
+        staging.rename(dest)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     _write_state(
         adapter_id,
         installed=True,
@@ -594,6 +594,222 @@ def import_local(adapter_id: str, source: str | Path, *, force: bool = False) ->
         size_bytes=_dir_size(dest),
     )
     return install_state(adapter_id)
+
+
+def import_model_source(
+    *,
+    archive_path: Path | None = None,
+    archive_filename: str | None = None,
+    source_path: str | Path | None = None,
+    adapter_id: str | None = None,
+    display_name: str | None = None,
+    base_adapter_id: str | None = None,
+    served_model_name: str | None = None,
+    trust_remote_code: bool | None = None,
+    max_model_len: int | None = None,
+    gpu_memory_utilization: float | None = None,
+    extra_args: str | None = None,
+    force: bool = False,
+) -> dict:
+    """Import a model from an uploaded `.zip`/`.tar.gz` archive or a local server directory.
+
+    Stages files into a sibling `.importing` folder under `MODELS_DIR`, validates checkpoint
+    structure and optional `tabularium-model.json` metadata, and atomically installs either
+    into an existing `adapter_id` or a newly registered `custom-*` model.
+    """
+    import uuid
+
+    from . import custom_models, model_archive
+
+    if archive_path is None and not str(source_path or "").strip():
+        raise ValueError("provide either an archive file or a local server folder path")
+    if archive_path is not None and str(source_path or "").strip():
+        raise ValueError("provide either an archive file or a local server folder path, not both")
+
+    target_id = str(adapter_id or "").strip() or None
+    target_adapter = get_adapter(target_id) if target_id else None
+
+    explicit_base = str(base_adapter_id or "").strip() or None
+    if explicit_base:
+        # Validate explicit user choice before doing heavy extraction/copying.
+        get_adapter(explicit_base)
+
+    config.MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    staging = config.MODELS_DIR / f".import-{uuid.uuid4().hex}.importing"
+    moved_to_dest: Path | None = None
+    try:
+        if archive_path is not None:
+            model_archive.extract_archive_safely(
+                archive_path,
+                staging,
+                filename=archive_filename,
+            )
+            imported_from = archive_filename or archive_path.name
+        else:
+            src = Path(str(source_path)).expanduser().resolve()
+            if src.is_file():
+                model_archive.extract_archive_safely(src, staging, filename=src.name)
+            elif src.is_dir():
+                shutil.copytree(src, staging)
+            else:
+                raise ValueError(f"path not found: {src}")
+            imported_from = str(src)
+
+        install_files = target_adapter.capabilities.install_files if target_adapter else ()
+        checkpoint_kind = model_archive.validate_checkpoint_dir(
+            staging,
+            install_files=install_files,
+            adapter_id=target_id,
+        )
+        manifest = model_archive.read_manifest(staging)
+
+        if target_id is not None:
+            if checkpoint_kind == "lora" and not target_id.startswith("custom-"):
+                raise ValueError(
+                    "a LoRA adapter cannot replace a built-in model; import it as a custom model"
+                )
+            dest = models_dir(target_id)
+            if dest.exists() and any(dest.iterdir()) and not force:
+                raise ValueError(f"{dest} already contains files: pass force=true to replace them")
+            if dest.exists():
+                shutil.rmtree(dest)
+            staging.rename(dest)
+            moved_to_dest = dest
+            _write_state(
+                target_id,
+                installed=True,
+                downloading=False,
+                imported_from=imported_from,
+                imported_at=_now(),
+                size_bytes=_dir_size(dest),
+            )
+            return {
+                "adapter_id": target_id,
+                "state": install_state(target_id),
+            }
+
+        # Creating a new custom-* model from local archive or directory.
+        manifest_base = str(manifest.get("base_adapter_id") or "").strip() or None
+        resolved_base = explicit_base
+        if resolved_base is None and manifest_base:
+            try:
+                get_adapter(manifest_base)
+                resolved_base = manifest_base
+            except ValueError:
+                resolved_base = None
+
+        if checkpoint_kind == "lora" and not resolved_base:
+            raise ValueError("a LoRA checkpoint requires a recognised base_adapter_id")
+
+        fallback_name = (
+            Path(archive_filename or imported_from)
+            .name.removesuffix(".tar.gz")
+            .removesuffix(".tgz")
+            .removesuffix(".zip")
+        )
+        resolved_display = (
+            str(display_name or "").strip()
+            or str(manifest.get("display_name") or "").strip()
+            or fallback_name
+            or "Local model"
+        )
+        resolved_served = (
+            str(served_model_name or "").strip()
+            or str(manifest.get("served_model_name") or "").strip()
+            or None
+        )
+        resolved_trust = (
+            trust_remote_code
+            if trust_remote_code is not None
+            else bool(manifest.get("trust_remote_code"))
+        )
+        resolved_max_len = (
+            max_model_len if max_model_len is not None else manifest.get("max_model_len")
+        )
+        resolved_gpu_util = (
+            gpu_memory_utilization
+            if gpu_memory_utilization is not None
+            else manifest.get("gpu_memory_utilization")
+        )
+        resolved_extra = (
+            extra_args if extra_args is not None else str(manifest.get("extra_args") or "")
+        )
+        source_train_type = (
+            "lora"
+            if checkpoint_kind == "lora"
+            else str(manifest.get("source_train_type") or "full").strip().lower() or "full"
+        )
+
+        new_id = custom_models.allocate_id(resolved_display)
+        dest = config.MODELS_DIR / new_id
+        staging.rename(dest)
+        moved_to_dest = dest
+
+        row = custom_models.create_local(
+            {
+                "display_name": resolved_display,
+                "base_adapter_id": resolved_base,
+                "hf_repo": str(manifest.get("hf_repo") or "").strip(),
+                "hf_revision": str(manifest.get("hf_revision") or "").strip() or None,
+                "served_model_name": resolved_served,
+                "trust_remote_code": resolved_trust,
+                "max_model_len": resolved_max_len,
+                "gpu_memory_utilization": resolved_gpu_util,
+                "extra_args": resolved_extra,
+                "source_path": str(dest),
+                "source_train_type": source_train_type,
+            },
+            adapter_id=new_id,
+        )
+        _write_state(
+            row["id"],
+            installed=True,
+            downloading=False,
+            imported_from=imported_from,
+            imported_at=_now(),
+            size_bytes=_dir_size(dest),
+        )
+        return {
+            "adapter_id": row["id"],
+            "model": row,
+            "state": install_state(row["id"]),
+        }
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        if moved_to_dest is not None and target_id is None:
+            shutil.rmtree(moved_to_dest, ignore_errors=True)
+        raise
+
+
+def export_model_archive(adapter_id: str):
+    """Prepare a streaming `.tar.gz` export for an installed model."""
+    from . import custom_models, model_archive
+
+    adapter = get_adapter(adapter_id)
+    weights_dir = model_path(adapter_id)
+    if not weights_dir.is_dir() or not is_installed(adapter_id):
+        raise FileNotFoundError(f"model '{adapter_id}' is not installed locally")
+
+    row = custom_models.get(adapter_id) if adapter_id.startswith("custom-") else None
+    manifest = model_archive.build_manifest(
+        adapter_id=adapter_id,
+        display_name=row["display_name"] if row else adapter.capabilities.display_name,
+        base_adapter_id=(row.get("base_adapter_id") if row else None)
+        or (None if adapter_id.startswith("custom-") else adapter_id),
+        hf_repo=(row.get("hf_repo") if row else None) or adapter.capabilities.hf_repo,
+        hf_revision=(row.get("hf_revision") if row else None) or adapter.capabilities.hf_revision,
+        served_model_name=(row.get("served_model_name") if row else None)
+        or adapter.capabilities.served_model_name,
+        trust_remote_code=bool(row.get("trust_remote_code")) if row else False,
+        max_model_len=(row.get("max_model_len") if row else None)
+        or adapter.capabilities.max_model_len,
+        gpu_memory_utilization=row.get("gpu_memory_utilization") if row else None,
+        extra_args=str(row.get("extra_args") or "") if row else "",
+        source_train_type=str(row.get("source_train_type") or "full") if row else "full",
+        source_run_id=row.get("source_run_id") if row else None,
+    )
+    filename = model_archive.safe_archive_filename(adapter_id)
+    return filename, model_archive.stream_checkpoint_archive(weights_dir, manifest)
 
 
 def start_download(adapter_id: str) -> dict:
