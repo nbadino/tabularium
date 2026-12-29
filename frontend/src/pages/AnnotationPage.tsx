@@ -11,10 +11,11 @@
  * - `useTableGrids` the tables; `useConsensusReview` the model comparison;
  *   `usePageApproval` verifying the page; `usePanelLayout` the panes.
  */
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ErrorBoundary } from '../app/ErrorBoundary'
 import { useInference } from '../app/inference'
+import { useLiveAnnounce } from '../app/LiveAnnouncer'
 import { projectPath } from '../app/projectPaths'
 import { useDocumentTitle } from '../app/routeTitles'
 import { ErrorNotice } from '../app/ui'
@@ -22,6 +23,13 @@ import { tn, useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { cleanRelPath, pageLabel } from '../lib/pageLabel'
 import type { BlockTagType, LabelDef } from '../lib/types'
+import {
+  defaultCenterRectPoints,
+  insertPolygonVertex,
+  removePolygonVertex,
+  translateBlocksPoints,
+} from '../studio/canvasGeometry'
+import BlockGeometryControls from '../studio/components/BlockGeometryControls'
 import {
   DeleteToast,
   DoneToast,
@@ -39,13 +47,14 @@ import PageSidebar from '../studio/components/PageSidebar'
 import PageWorkControl from '../studio/components/PageWorkControl'
 import PrefillDialog from '../studio/components/PrefillDialog'
 import PrefillEngineSelect from '../studio/components/PrefillEngineSelect'
+import SelectionActionBar from '../studio/components/SelectionActionBar'
 import Splitter from '../studio/components/Splitter'
 import StudioHeader, { isTeamWork, type StudioFinish } from '../studio/components/StudioHeader'
 import StudioToolbar from '../studio/components/StudioToolbar'
 import TransformDrawer from '../studio/components/TransformDrawer'
 import { isOpen, overlayRects } from '../studio/consensus'
 import { summarizePage } from '../studio/prefill'
-import StudioCanvas from '../studio/StudioCanvas'
+import StudioCanvas, { type StudioCanvasActions } from '../studio/StudioCanvas'
 import type { DisplayBlock } from '../studio/types'
 import { useConsensusReview } from '../studio/useConsensusReview'
 import { useDisplaySettings } from '../studio/useDisplaySettings'
@@ -109,12 +118,16 @@ export default function AnnotationPage() {
 
 function AnnotationStudio() {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
   const inf = useInference()
   const [error, setError] = useState<unknown>(null)
   const [prefillBusy, setPrefillBusy] = useState(false)
   const [showFlow, setShowFlow] = useState(false)
   const [newLabelOpen, setNewLabelOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [activeVertexIndex, setActiveVertexIndex] = useState<number | null>(null)
+  const [polyDraftCount, setPolyDraftCount] = useState(0)
+  const canvasActionsRef = useRef<StudioCanvasActions | null>(null)
   const deleteToast = useToast<{ label: string; count?: number; step: number }>({ timeoutMs: null })
   const labelToast = useToast<string>()
   const layout = usePanelLayout()
@@ -449,6 +462,106 @@ function AnnotationStudio() {
       ann.splitBlock(id, axis, cutCoord) !== null,
     [ann.splitBlock],
   )
+  const onCopyBlocks = useCallback((ids: string[]) => ann.copyBlocks(ids), [ann.copyBlocks])
+  const onPasteBlocks = useCallback(
+    () => ann.pasteBlocks(previewSize),
+    [ann.pasteBlocks, previewSize],
+  )
+  const onDuplicateBlocks = useCallback(
+    (ids: string[]) => ann.duplicateBlocks(ids, previewSize),
+    [ann.duplicateBlocks, previewSize],
+  )
+  const effectiveSelectedIds = useMemo(
+    () => (ann.selectedIds.length > 0 ? ann.selectedIds : ann.selectedId ? [ann.selectedId] : []),
+    [ann.selectedId, ann.selectedIds],
+  )
+  const selectedBlocks = useMemo(
+    () =>
+      effectiveSelectedIds
+        .map((id) => ann.blocks.find((b) => b.id === id))
+        .filter((b): b is DisplayBlock => Boolean(b)),
+    [effectiveSelectedIds, ann.blocks],
+  )
+  const selectedBlock = selectedBlocks.length === 1 ? selectedBlocks[0] : null
+  const isEditingPolygon =
+    ann.tool === 'select' &&
+    selectedBlocks.length === 1 &&
+    selectedBlock?.kind === 'polygon' &&
+    selectedBlock.points.length >= 3
+  const effectiveActiveVertexIndex =
+    isEditingPolygon && activeVertexIndex !== null && selectedBlock
+      ? Math.min(activeVertexIndex, selectedBlock.points.length - 1)
+      : null
+
+  useEffect(() => {
+    setActiveVertexIndex(null)
+  }, [ann.selectedId, ann.tool, effectiveSelectedIds.length])
+
+  const handleInsertVertex = useCallback(
+    (id: string, edgeIndex: number) => {
+      const block = blocksRef.current.ann.blocks.find((b) => b.id === id)
+      if (!block || block.kind !== 'polygon') return
+      const next = insertPolygonVertex(block.points, edgeIndex, previewSize)
+      if (next.length <= block.points.length) return
+      tables.moveBox(id, next)
+      const insertedIndex = edgeIndex + 1
+      setActiveVertexIndex(insertedIndex)
+      announce(t('canvas.announceVertexAdded', { n: insertedIndex + 1, total: next.length }))
+    },
+    [announce, previewSize, tables.moveBox, t],
+  )
+
+  const handleDeleteVertex = useCallback(
+    (id: string, index: number) => {
+      const block = blocksRef.current.ann.blocks.find((b) => b.id === id)
+      if (!block || block.kind !== 'polygon') return
+      const next = removePolygonVertex(block.points, index)
+      if (!next) {
+        announce(t('canvas.announceMinVertices'))
+        return
+      }
+      tables.moveBox(id, next)
+      setActiveVertexIndex(Math.min(index, next.length - 1))
+      announce(t('canvas.announceVertexDeleted', { total: next.length }))
+    },
+    [announce, tables.moveBox, t],
+  )
+
+  const onNewBlock = useCallback(() => {
+    if (canvasActionsRef.current) {
+      canvasActionsRef.current.addDefaultBlock()
+      return
+    }
+    if (previewSize.w <= 0 || previewSize.h <= 0) return
+    const points = defaultCenterRectPoints({ x: 0, y: 0, k: 1 }, previewSize, previewSize)
+    ann.addBlock({ kind: 'rect', label: ann.activeLabel, points })
+    announce(t('canvas.announceBlockAdded', { label: labelName(ann.activeLabel) }))
+  }, [ann.activeLabel, ann.addBlock, announce, previewSize, t])
+
+  const onFinishPolygon = useCallback(() => {
+    canvasActionsRef.current?.finishPolygon()
+  }, [])
+
+  const onMoveSelectedBlocks = useCallback(
+    (dx: number, dy: number) => {
+      const moved = translateBlocksPoints(selectedBlocks, dx, dy, previewSize)
+      if (!moved) return
+      onMoveBlocks(effectiveSelectedIds, moved.dx, moved.dy)
+      announce(
+        t('canvas.announceBlocksMoved', {
+          n: selectedBlocks.length,
+          dx: Math.round(moved.dx),
+          dy: Math.round(moved.dy),
+        }),
+      )
+    },
+    [announce, effectiveSelectedIds, onMoveBlocks, previewSize, selectedBlocks, t],
+  )
+
+  const onDeselectBlocks = useCallback(() => {
+    ann.selectBlock(null)
+  }, [ann.selectBlock])
+
   const onToggleOverlays = useCallback(
     () => display.update({ showOverlays: !display.settings.showOverlays }),
     [display.update, display.settings.showOverlays],
@@ -608,6 +721,76 @@ function AnnotationStudio() {
           </Link>
         </div>
       )}
+      {page &&
+        !transform.open &&
+        !canvasOverlay &&
+        ((selectedBlock !== null && previewSize.w > 0 && previewSize.h > 0) ||
+          selectedBlocks.length >= 2) && (
+          <div
+            data-testid="studio-docked-bar"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-3 py-1"
+          >
+            <fieldset
+              disabled={busy}
+              className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 border-0 p-0"
+            >
+              {selectedBlock !== null ? (
+                <>
+                  <BlockGeometryControls
+                    docked
+                    block={selectedBlock}
+                    imageNatural={previewSize}
+                    activeVertexIndex={effectiveActiveVertexIndex}
+                    onSelectVertex={setActiveVertexIndex}
+                    onInsertVertex={handleInsertVertex}
+                    onDeleteVertex={handleDeleteVertex}
+                    onUpdateBlock={tables.moveBox}
+                    onAnnounce={announce}
+                    splitAxis={ann.splitAxis}
+                    onSplitAxisChange={ann.setSplitAxis}
+                    onSplitBlock={onSplitBlock}
+                  />
+                  <SelectionActionBar
+                    variant="docked"
+                    selectedBlocks={selectedBlocks}
+                    labels={labels}
+                    canMerge={false}
+                    onCopy={onCopyBlocks}
+                    onDuplicate={onDuplicateBlocks}
+                    onDelete={deleteBlocks}
+                    onDeselect={onDeselectBlocks}
+                    onAnnounce={announce}
+                  />
+                  <span className="mono hidden whitespace-nowrap text-[11px] text-[color:var(--color-ink-3)] sm:inline">
+                    {t(selectedBlock.kind === 'polygon' ? 'annotate.polygon' : 'annotate.rect')} · #
+                    {(selectedBlock.orderIdx ?? 0) + 1} · {labelName(selectedBlock.label)}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <SelectionActionBar
+                    variant="docked"
+                    selectedBlocks={selectedBlocks}
+                    labels={labels}
+                    canMerge={ann.canMerge}
+                    onMove={onMoveSelectedBlocks}
+                    onCopy={onCopyBlocks}
+                    onDuplicate={onDuplicateBlocks}
+                    onBulkLabel={ann.setBlocksLabel}
+                    onBulkConfirmed={ann.setBlocksConfirmed}
+                    onMerge={onMergeBlocks}
+                    onDelete={deleteBlocks}
+                    onDeselect={onDeselectBlocks}
+                    onAnnounce={announce}
+                  />
+                  <span className="mono hidden whitespace-nowrap text-[11px] text-[color:var(--color-ink-3)] sm:inline">
+                    {t('annotate.bulkActions')}
+                  </span>
+                </>
+              )}
+            </fieldset>
+          </div>
+        )}
       <div
         className={
           isCompact
@@ -659,6 +842,9 @@ function AnnotationStudio() {
             onTool={ann.setTool}
             splitAxis={ann.splitAxis}
             onSplitAxis={ann.setSplitAxis}
+            onNewBlock={!canvasOverlay && !transform.open ? onNewBlock : undefined}
+            canFinishPolygon={ann.tool === 'polygon' && polyDraftCount >= 3}
+            onFinishPolygon={onFinishPolygon}
             selectedCount={ann.selectedIds.length}
             canMerge={ann.canMerge}
             selectionHasTable={ann.selectionHasTable}
@@ -744,8 +930,6 @@ function AnnotationStudio() {
                     selectedIds={ann.selectedIds}
                     tool={ann.tool}
                     splitAxis={ann.splitAxis}
-                    onSplitAxisChange={ann.setSplitAxis}
-                    labels={labels}
                     activeLabel={ann.activeLabel}
                     showFlow={showFlow}
                     colorFor={ann.colorFor}
@@ -756,10 +940,18 @@ function AnnotationStudio() {
                     onDeleteBlock={deleteBlock}
                     onSplitBlock={onSplitBlock}
                     onDeleteBlocks={deleteBlocks}
-                    onBulkLabel={ann.setBlocksLabel}
-                    onBulkConfirmed={ann.setBlocksConfirmed}
+                    hasClipboardBlocks={ann.hasClipboardBlocks}
+                    onCopyBlocks={onCopyBlocks}
+                    onPasteBlocks={onPasteBlocks}
+                    onDuplicateBlocks={onDuplicateBlocks}
                     canMerge={ann.canMerge}
                     onMergeBlocks={onMergeBlocks}
+                    activeVertexIndex={effectiveActiveVertexIndex}
+                    onSelectVertex={setActiveVertexIndex}
+                    onInsertVertex={handleInsertVertex}
+                    onDeleteVertex={handleDeleteVertex}
+                    actionsRef={canvasActionsRef}
+                    onPolygonDraftChange={setPolyDraftCount}
                     scanFilter={display.filter}
                     showOverlays={display.settings.showOverlays}
                     overlayOpacity={display.settings.overlayOpacity}
@@ -821,13 +1013,10 @@ function AnnotationStudio() {
               selectedIds={ann.selectedIds}
               onSelect={onPaneSelect}
               canMerge={ann.canMerge}
-              selectionHasTable={ann.selectionHasTable}
               onMergeBlocks={onMergeBlocks}
               onContent={ann.setBlockContent}
               onLabel={ann.setBlockLabel}
-              onBulkLabel={ann.setBlocksLabel}
               onConfirmed={ann.setBlockConfirmed}
-              onBulkConfirmed={ann.setBlocksConfirmed}
               onDelete={deleteBlock}
               onDeleteBlocks={deleteBlocks}
               onSaveTable={tables.save}
@@ -843,11 +1032,6 @@ function AnnotationStudio() {
               onConfirmAllDrafts={drafts.confirmAllDrafts}
               onDraftReject={onDraftReject}
               onMove={ann.moveBlock}
-              onUpdateBlock={tables.moveBox}
-              splitAxis={ann.splitAxis}
-              onSplitAxisChange={ann.setSplitAxis}
-              onSplitBlock={onSplitBlock}
-              canvasImageSize={previewSize}
               onReorderReset={ann.reorderReset}
               colorFor={ann.colorFor}
               projectId={projectId !== '' ? projectId : undefined}
