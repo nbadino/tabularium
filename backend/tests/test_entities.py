@@ -87,7 +87,6 @@ def test_migration_v42_creates_entity_tables(tmp_path, monkeypatch) -> None:
     with connect() as conn:
         ver = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()["value"]
         assert ver == db.SCHEMA_VERSION
-        assert ver == db.SCHEMA_VERSION
         tables = {
             row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
