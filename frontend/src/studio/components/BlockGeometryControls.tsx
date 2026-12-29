@@ -1,9 +1,11 @@
 import { useEffect, useId, useState } from 'react'
 import {
+  IconCheck,
   IconDown,
   IconMinus,
   IconNext,
   IconPlus,
+  IconPolygon,
   IconPrev,
   IconSplit,
   IconTrash,
@@ -22,14 +24,15 @@ import {
   resizeBlockPoints,
   type Size,
 } from '../canvasGeometry'
-import type { DisplayBlock, SplitAxis } from '../types'
+import type { DisplayBlock, SplitAxis, UpdateBlockOptions } from '../types'
+import NumericDraftInput from './NumericDraftInput'
 
 const MIN_SIZE = 3
 
 export interface BlockGeometryControlsProps {
   block: DisplayBlock
   imageNatural: Size
-  onUpdateBlock: (id: string, points: Pt[]) => void
+  onUpdateBlock: (id: string, points: Pt[], opts?: UpdateBlockOptions) => void
   onAnnounce?: (message: string) => void
   splitAxis?: SplitAxis
   onSplitAxisChange?: (axis: SplitAxis) => void
@@ -85,6 +88,22 @@ export default function BlockGeometryControls({
     ? `float-layer flex flex-wrap items-center gap-1.5 px-2 py-1 text-[11px] ${className}`
     : `mt-2 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1.5 text-[11px] ${className}`
 
+  const selectVertex = (idx: number) => {
+    if (!onSelectVertex || block.points.length === 0) return
+    const count = block.points.length
+    const normalized = ((idx % count) + count) % count
+    onSelectVertex(normalized)
+    const pt = block.points[normalized]
+    onAnnounce?.(
+      t('canvas.announceVertexSelected', {
+        n: normalized + 1,
+        total: count,
+        x: Math.round(pt.x),
+        y: Math.round(pt.y),
+      }),
+    )
+  }
+
   const isVertexMode =
     block.kind === 'polygon' &&
     activeVertexIndex !== null &&
@@ -100,7 +119,9 @@ export default function BlockGeometryControls({
     const commitVertexNudge = (dx: number, dy: number) => {
       const next = nudgePolygonVertex(block.points, activeVertexIndex, dx, dy, imageNatural)
       if (next === block.points) return
-      onUpdateBlock(block.id, next)
+      onUpdateBlock(block.id, next, {
+        coalesceKey: `geom:${block.id}:vertex:${activeVertexIndex}`,
+      })
       const moved = next[activeVertexIndex]
       onAnnounce?.(
         t('canvas.announceVertexMoved', {
@@ -111,8 +132,7 @@ export default function BlockGeometryControls({
       )
     }
 
-    const commitVertexCoord = (axis: 'x' | 'y', raw: string) => {
-      const parsed = Number(raw)
+    const commitVertexCoord = (axis: 'x' | 'y', parsed: number) => {
       if (!Number.isFinite(parsed)) return
       const target = axis === 'x' ? { x: parsed, y: pt.y } : { x: pt.x, y: parsed }
       const next = movePolygonVertex(block.points, activeVertexIndex, target, imageNatural)
@@ -160,9 +180,33 @@ export default function BlockGeometryControls({
 
     return (
       <div role="group" aria-label={t('canvas.vertexGroup')} className={containerClass}>
-        <span className="mono px-1 font-medium tabular-nums text-[color:var(--color-sig)]">
-          {t('canvas.vertexCounter', { n: activeVertexIndex + 1, total: block.points.length })}
-        </span>
+        <div className="inline-flex items-center gap-0.5">
+          {onSelectVertex && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={t('canvas.prevVertex')}
+              title={t('canvas.prevVertex')}
+              onClick={() => selectVertex(activeVertexIndex - 1)}
+            >
+              <IconPrev size={11} />
+            </button>
+          )}
+          <span className="mono px-1 font-medium tabular-nums text-[color:var(--color-sig)]">
+            {t('canvas.vertexCounter', { n: activeVertexIndex + 1, total: block.points.length })}
+          </span>
+          {onSelectVertex && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={t('canvas.nextVertex')}
+              title={t('canvas.nextVertex')}
+              onClick={() => selectVertex(activeVertexIndex + 1)}
+            >
+              <IconNext size={11} />
+            </button>
+          )}
+        </div>
 
         <div className="inline-flex items-center gap-0.5 border-l border-[color:var(--color-rule)] pl-1.5">
           <button
@@ -206,24 +250,24 @@ export default function BlockGeometryControls({
         <div className="inline-flex items-center gap-1 border-l border-[color:var(--color-rule)] pl-1.5">
           <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
             <span>{t('canvas.geometryX')}</span>
-            <input
-              type="number"
+            <NumericDraftInput
               min={0}
               max={Math.round(imageNatural.w)}
               value={vx}
-              onChange={(e) => commitVertexCoord('x', e.target.value)}
+              resetKey={`${block.id}:v:${activeVertexIndex}`}
+              onCommit={(nextVal) => commitVertexCoord('x', nextVal)}
               aria-label={t('canvas.vertexX')}
               className={inputClass}
             />
           </label>
           <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
             <span>{t('canvas.geometryY')}</span>
-            <input
-              type="number"
+            <NumericDraftInput
               min={0}
               max={Math.round(imageNatural.h)}
               value={vy}
-              onChange={(e) => commitVertexCoord('y', e.target.value)}
+              resetKey={`${block.id}:v:${activeVertexIndex}`}
+              onCommit={(nextVal) => commitVertexCoord('y', nextVal)}
               aria-label={t('canvas.vertexY')}
               className={inputClass}
             />
@@ -250,6 +294,20 @@ export default function BlockGeometryControls({
             <IconTrash size={11} />
             <span>{t('canvas.deleteVertex')}</span>
           </button>
+          {onSelectVertex && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              title={t('canvas.doneVerticesTitle')}
+              onClick={() => {
+                onSelectVertex(null)
+                onAnnounce?.(t('canvas.announceVertexModeExited'))
+              }}
+            >
+              <IconCheck size={11} />
+              <span>{t('canvas.doneVertices')}</span>
+            </button>
+          )}
         </div>
       </div>
     )
@@ -291,7 +349,7 @@ export default function BlockGeometryControls({
   const commitMove = (dx: number, dy: number) => {
     const next = moveBlockPoints(block.points, dx, dy, imageNatural)
     if (next === block.points) return
-    onUpdateBlock(block.id, next)
+    onUpdateBlock(block.id, next, { coalesceKey: `geom:${block.id}:move` })
     const nextBox = bboxPoints(next)
     onAnnounce?.(
       t('canvas.announceBlockMoved', { x: Math.round(nextBox.x), y: Math.round(nextBox.y) }),
@@ -300,15 +358,14 @@ export default function BlockGeometryControls({
 
   const commitResizeDelta = (dw: number, dh: number) => {
     const next = nudgeResizeBlockPoints(block.points, block.kind, dw, dh, imageNatural)
-    onUpdateBlock(block.id, next)
+    onUpdateBlock(block.id, next, { coalesceKey: `geom:${block.id}:resize` })
     const nextBox = bboxPoints(next)
     onAnnounce?.(
       t('canvas.announceBlockResized', { w: Math.round(nextBox.w), h: Math.round(nextBox.h) }),
     )
   }
 
-  const commitField = (field: 'x' | 'y' | 'w' | 'h', raw: string) => {
-    const parsed = Number(raw)
+  const commitField = (field: 'x' | 'y' | 'w' | 'h', parsed: number) => {
     if (!Number.isFinite(parsed)) return
     const nextBox = {
       x: field === 'x' ? parsed : box.x,
@@ -374,24 +431,24 @@ export default function BlockGeometryControls({
       <div className="inline-flex items-center gap-1 border-l border-[color:var(--color-rule)] pl-1.5">
         <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
           <span>{t('canvas.geometryX')}</span>
-          <input
-            type="number"
+          <NumericDraftInput
             min={0}
             max={Math.round(imageNatural.w)}
             value={x}
-            onChange={(e) => commitField('x', e.target.value)}
+            resetKey={block.id}
+            onCommit={(nextVal) => commitField('x', nextVal)}
             aria-label={t('canvas.geometryX')}
             className={inputClass}
           />
         </label>
         <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
           <span>{t('canvas.geometryY')}</span>
-          <input
-            type="number"
+          <NumericDraftInput
             min={0}
             max={Math.round(imageNatural.h)}
             value={y}
-            onChange={(e) => commitField('y', e.target.value)}
+            resetKey={block.id}
+            onCommit={(nextVal) => commitField('y', nextVal)}
             aria-label={t('canvas.geometryY')}
             className={inputClass}
           />
@@ -410,12 +467,12 @@ export default function BlockGeometryControls({
         </button>
         <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
           <span>{t('canvas.geometryW')}</span>
-          <input
-            type="number"
+          <NumericDraftInput
             min={3}
             max={Math.round(imageNatural.w)}
             value={w}
-            onChange={(e) => commitField('w', e.target.value)}
+            resetKey={block.id}
+            onCommit={(nextVal) => commitField('w', nextVal)}
             aria-label={t('canvas.geometryW')}
             className={inputClass}
           />
@@ -441,12 +498,12 @@ export default function BlockGeometryControls({
         </button>
         <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
           <span>{t('canvas.geometryH')}</span>
-          <input
-            type="number"
+          <NumericDraftInput
             min={3}
             max={Math.round(imageNatural.h)}
             value={h}
-            onChange={(e) => commitField('h', e.target.value)}
+            resetKey={block.id}
+            onCommit={(nextVal) => commitField('h', nextVal)}
             aria-label={t('canvas.geometryH')}
             className={inputClass}
           />
@@ -461,6 +518,20 @@ export default function BlockGeometryControls({
           <IconPlus size={11} />
         </button>
       </div>
+
+      {block.kind === 'polygon' && block.points.length >= 3 && onSelectVertex && (
+        <div className="inline-flex items-center border-l border-[color:var(--color-rule)] pl-1.5">
+          <button
+            type="button"
+            className="btn btn-sm"
+            title={t('canvas.editVerticesTitle')}
+            onClick={() => selectVertex(0)}
+          >
+            <IconPolygon size={11} />
+            <span>{t('canvas.editVertices')}</span>
+          </button>
+        </div>
+      )}
 
       {onSplitBlock && (
         <div
@@ -499,18 +570,14 @@ export default function BlockGeometryControls({
           </div>
           <label className="inline-flex items-center gap-1 text-[color:var(--color-ink-2)]">
             <span>{t('canvas.splitPosition')}</span>
-            <input
-              type="number"
+            <NumericDraftInput
               min={1}
               max={99}
               step={1}
               disabled={splitDisabled}
               value={splitPct}
-              onChange={(e) => {
-                if (e.target.value.trim() === '') return
-                const parsed = Number(e.target.value)
-                if (Number.isFinite(parsed)) setSplitPct(clamp(parsed, 1, 99))
-              }}
+              resetKey={block.id}
+              onCommit={(parsed) => setSplitPct(clamp(parsed, 1, 99))}
               aria-label={t('canvas.splitPosition')}
               title={isTable ? t('canvas.announceTableSplitBlocked') : t('canvas.splitPosition')}
               className={inputClass}

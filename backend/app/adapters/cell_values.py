@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
@@ -84,58 +83,3 @@ def delete(block_id: int, r: int, c: int) -> bool:
             (block_id, r, c),
         )
     return cursor.rowcount > 0
-
-
-def reconcile_block(
-    block_id: int,
-    grid: dict[str, Any],
-    *,
-    conn: sqlite3.Connection | None = None,
-) -> list[dict[str, Any]]:
-    """Drop any manual value whose recorded text no longer matches the cell in ``grid``.
-
-    Cells outside ``grid`` bounds or missing from ``grid["cells"]`` (when text is non-empty)
-    are treated as changed and dropped. Returns the dropped entries.
-    """
-    rows_count = int(grid.get("rows") or 0)
-    cols_count = int(grid.get("cols") or 0)
-    texts: dict[tuple[int, int], str] = {}
-    for cell in grid.get("cells") or []:
-        r, c = int(cell.get("r") or 0), int(cell.get("c") or 0)
-        if 0 <= r < rows_count and 0 <= c < cols_count:
-            texts[(r, c)] = str(cell.get("text") or "")
-
-    def _run(active: sqlite3.Connection) -> list[dict[str, Any]]:
-        existing = active.execute(
-            "SELECT r, c, value, text_at_decision FROM cell_values WHERE block_id=?",
-            (block_id,),
-        ).fetchall()
-        dropped: list[dict[str, Any]] = []
-        to_delete: list[tuple[int, int, int]] = []
-        for row in existing:
-            r, c = int(row["r"]), int(row["c"])
-            expected = " ".join(str(row["text_at_decision"]).split())
-            in_bounds = 0 <= r < rows_count and 0 <= c < cols_count
-            current = " ".join(texts.get((r, c), "").split()) if in_bounds else None
-            if not in_bounds or current != expected:
-                to_delete.append((block_id, r, c))
-                dropped.append(
-                    {
-                        "r": r,
-                        "c": c,
-                        "value": str(row["value"]),
-                        "text_at_decision": expected,
-                        "new_text": current,
-                    }
-                )
-        if to_delete:
-            active.executemany(
-                "DELETE FROM cell_values WHERE block_id=? AND r=? AND c=?",
-                to_delete,
-            )
-        return dropped
-
-    if conn is not None:
-        return _run(conn)
-    with connect() as owned:
-        return _run(owned)

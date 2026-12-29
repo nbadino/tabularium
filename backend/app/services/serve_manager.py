@@ -20,7 +20,6 @@ a requirement.
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import re
@@ -181,24 +180,12 @@ def log_tail(adapter_id: str, n: int = 4000) -> str:
 
 def _persisted_running() -> dict[str, Any] | None:
     """Recover a local server that survived the backend's restart."""
-    row = jobstore.running("serve")
-    if row is None:
+    recovered = jobstore.recover_running(
+        "serve", "server process no longer present after the restart"
+    )
+    if recovered is None:
         return None
-    pid = int(row["pid"] or 0)
-    try:
-        if pid <= 0:
-            raise OSError("server PID missing")
-        os.kill(pid, 0)
-    except OSError:
-        try:
-            jobstore.fail(row["id"], "server process no longer present after the restart")
-        except sqlite3.OperationalError:
-            pass
-        return None
-    try:
-        command = json.loads(row["command_json"] or "{}")
-    except (TypeError, ValueError):
-        command = {}
+    row, pid, command = recovered
     return {
         "id": row["id"],
         "pid": pid,

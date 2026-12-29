@@ -76,6 +76,8 @@ export function PageTrashDrawer({
   projectId,
   items,
   loading,
+  loadError,
+  onRetryLoad,
   retentionDays,
   canEdit,
   onClose,
@@ -84,6 +86,8 @@ export function PageTrashDrawer({
   projectId: number
   items: TrashedPageItem[]
   loading: boolean
+  loadError?: unknown
+  onRetryLoad?: () => void
   retentionDays: number
   canEdit: boolean
   onClose: () => void
@@ -185,7 +189,11 @@ export function PageTrashDrawer({
         ) : undefined
       }
     >
-      {loading && items.length === 0 ? (
+      {loadError != null && items.length === 0 ? (
+        <div className="px-6 py-4">
+          <ErrorNotice error={loadError} onRetry={onRetryLoad} retrying={loading} />
+        </div>
+      ) : loading && items.length === 0 ? (
         <div className="px-6 py-8">
           <Loading label={t('common.loading')} />
         </div>
@@ -194,66 +202,73 @@ export function PageTrashDrawer({
           {t('trash.emptyPages')}
         </p>
       ) : (
-        <ul className="divide-y divide-[color:var(--color-rule)]">
-          {items.map((item) => {
-            const urgent = item.days_remaining <= URGENT_DAYS
-            const metaParts = [
-              t('trash.deletedOn', { date: formatShortDate(item.deleted_at, locale) }),
-              tn('trash.daysLeft', item.days_remaining),
-              item.blocks > 0 ? tn('trash.blocksCount', item.blocks) : null,
-            ].filter(Boolean)
-            return (
-              <li key={item.id} className="flex items-start gap-4 px-6 py-4">
-                <div className="h-14 w-14 shrink-0 overflow-hidden border border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
-                  <img
-                    src={`${API_BASE}/pages/${item.id}/thumbnail`}
-                    alt=""
-                    loading="lazy"
-                    className="h-full w-full object-cover"
-                    onError={(e) => {
-                      e.currentTarget.style.visibility = 'hidden'
-                    }}
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-mono text-[13px] text-[color:var(--color-ink)]">
-                      {item.rel_path}
-                    </span>
-                    {urgent && (
-                      <span className="shrink-0 bg-[color:var(--color-warn-wash)] px-1.5 py-0.5 text-[11px] font-medium text-[color:var(--color-warn)]">
-                        {tn('trash.daysLeft', item.days_remaining)}
+        <>
+          {loadError != null && (
+            <div className="border-b border-[color:var(--color-rule)] px-6 py-3">
+              <ErrorNotice error={loadError} onRetry={onRetryLoad} retrying={loading} />
+            </div>
+          )}
+          <ul className="divide-y divide-[color:var(--color-rule)]">
+            {items.map((item) => {
+              const urgent = item.days_remaining <= URGENT_DAYS
+              const metaParts = [
+                t('trash.deletedOn', { date: formatShortDate(item.deleted_at, locale) }),
+                tn('trash.daysLeft', item.days_remaining),
+                item.blocks > 0 ? tn('trash.blocksCount', item.blocks) : null,
+              ].filter(Boolean)
+              return (
+                <li key={item.id} className="flex items-start gap-4 px-6 py-4">
+                  <div className="h-14 w-14 shrink-0 overflow-hidden border border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
+                    <img
+                      src={`${API_BASE}/pages/${item.id}/thumbnail`}
+                      alt=""
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.visibility = 'hidden'
+                      }}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate font-mono text-[13px] text-[color:var(--color-ink)]">
+                        {item.rel_path}
                       </span>
+                      {urgent && (
+                        <span className="shrink-0 bg-[color:var(--color-warn-wash)] px-1.5 py-0.5 text-[11px] font-medium text-[color:var(--color-warn)]">
+                          {tn('trash.daysLeft', item.days_remaining)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[13px] text-[color:var(--color-ink-2)]">
+                      {metaParts.join(' · ')}
+                    </div>
+                    {canEdit && (
+                      <div className="mt-3 flex items-center gap-3">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={busyId !== null}
+                          onClick={() => void restoreIds([item.id], item.id)}
+                        >
+                          {t('trash.restore')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={() => void purgeOne(item)}
+                          className="px-2 py-1 text-[12px] font-medium text-[color:var(--color-sig-text)] hover:underline disabled:opacity-50"
+                        >
+                          {t('trash.deletePermanently')}
+                        </button>
+                      </div>
                     )}
                   </div>
-                  <div className="mt-0.5 text-[13px] text-[color:var(--color-ink-2)]">
-                    {metaParts.join(' · ')}
-                  </div>
-                  {canEdit && (
-                    <div className="mt-3 flex items-center gap-3">
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        disabled={busyId !== null}
-                        onClick={() => void restoreIds([item.id], item.id)}
-                      >
-                        {t('trash.restore')}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId !== null}
-                        onClick={() => void purgeOne(item)}
-                        className="px-2 py-1 text-[12px] font-medium text-[color:var(--color-sig-text)] hover:underline disabled:opacity-50"
-                      >
-                        {t('trash.deletePermanently')}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+                </li>
+              )
+            })}
+          </ul>
+        </>
       )}
     </DrawerShell>
   )
@@ -262,12 +277,16 @@ export function PageTrashDrawer({
 export function ProjectTrashDrawer({
   items,
   loading,
+  loadError,
+  onRetryLoad,
   retentionDays,
   onClose,
   onChanged,
 }: {
   items: TrashedProjectItem[]
   loading: boolean
+  loadError?: unknown
+  onRetryLoad?: () => void
   retentionDays: number
   onClose: () => void
   onChanged: () => void | Promise<void>
@@ -277,6 +296,13 @@ export function ProjectTrashDrawer({
   const [error, setError] = useState<unknown>(null)
   const [purgingTarget, setPurgingTarget] = useState<TrashedProjectItem | null>(null)
   const [typedName, setTypedName] = useState('')
+  const [purgeError, setPurgeError] = useState<unknown>(null)
+
+  const closePurgeModal = () => {
+    if (busyId !== null) return
+    setPurgingTarget(null)
+    setPurgeError(null)
+  }
 
   const restoreProject = async (project: TrashedProjectItem) => {
     setBusyId(project.id)
@@ -294,14 +320,15 @@ export function ProjectTrashDrawer({
   const confirmPurgeProject = async () => {
     if (!purgingTarget || typedName !== purgingTarget.name) return
     setBusyId(purgingTarget.id)
-    setError(null)
+    setPurgeError(null)
     try {
       await apiDelete(`/projects/${purgingTarget.id}/purge?confirm=true`)
       setPurgingTarget(null)
       setTypedName('')
+      setPurgeError(null)
       await onChanged()
     } catch (e) {
-      setError(e)
+      setPurgeError(e)
     } finally {
       setBusyId(null)
     }
@@ -317,7 +344,11 @@ export function ProjectTrashDrawer({
         error={error}
         onDismissError={() => setError(null)}
       >
-        {loading && items.length === 0 ? (
+        {loadError != null && items.length === 0 ? (
+          <div className="px-6 py-4">
+            <ErrorNotice error={loadError} onRetry={onRetryLoad} retrying={loading} />
+          </div>
+        ) : loading && items.length === 0 ? (
           <div className="px-6 py-8">
             <Loading label={t('common.loading')} />
           </div>
@@ -326,68 +357,78 @@ export function ProjectTrashDrawer({
             {t('trash.emptyProjects')}
           </p>
         ) : (
-          <ul className="divide-y divide-[color:var(--color-rule)]">
-            {items.map((project) => {
-              const urgent = project.days_remaining <= URGENT_DAYS
-              const metaParts = [
-                t('trash.projectDeletedOn', { date: formatShortDate(project.deleted_at, locale) }),
-                tn('trash.daysLeft', project.days_remaining),
-                tn('trash.pagesCount', project.pages_count),
-              ]
-              return (
-                <li key={project.id} className="px-6 py-4">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-[14px] font-semibold text-[color:var(--color-ink)]">
-                      {project.name}
-                    </span>
-                    {urgent && (
-                      <span className="shrink-0 bg-[color:var(--color-warn-wash)] px-1.5 py-0.5 text-[11px] font-medium text-[color:var(--color-warn)]">
-                        {tn('trash.daysLeft', project.days_remaining)}
+          <>
+            {loadError != null && (
+              <div className="border-b border-[color:var(--color-rule)] px-6 py-3">
+                <ErrorNotice error={loadError} onRetry={onRetryLoad} retrying={loading} />
+              </div>
+            )}
+            <ul className="divide-y divide-[color:var(--color-rule)]">
+              {items.map((project) => {
+                const urgent = project.days_remaining <= URGENT_DAYS
+                const metaParts = [
+                  t('trash.projectDeletedOn', {
+                    date: formatShortDate(project.deleted_at, locale),
+                  }),
+                  tn('trash.daysLeft', project.days_remaining),
+                  tn('trash.pagesCount', project.pages_count),
+                ]
+                return (
+                  <li key={project.id} className="px-6 py-4">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[14px] font-semibold text-[color:var(--color-ink)]">
+                        {project.name}
                       </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 text-[13px] text-[color:var(--color-ink-2)]">
-                    {metaParts.join(' · ')}
-                  </div>
-                  <div className="mt-3 flex items-center gap-3">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={busyId !== null}
-                      onClick={() => void restoreProject(project)}
-                    >
-                      {t('trash.restore')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => {
-                        setTypedName('')
-                        setPurgingTarget(project)
-                      }}
-                      className="px-2 py-1 text-[12px] font-medium text-[color:var(--color-sig-text)] hover:underline disabled:opacity-50"
-                    >
-                      {t('trash.deletePermanently')}
-                    </button>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+                      {urgent && (
+                        <span className="shrink-0 bg-[color:var(--color-warn-wash)] px-1.5 py-0.5 text-[11px] font-medium text-[color:var(--color-warn)]">
+                          {tn('trash.daysLeft', project.days_remaining)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[13px] text-[color:var(--color-ink-2)]">
+                      {metaParts.join(' · ')}
+                    </div>
+                    <div className="mt-3 flex items-center gap-3">
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={busyId !== null}
+                        onClick={() => void restoreProject(project)}
+                      >
+                        {t('trash.restore')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() => {
+                          setTypedName('')
+                          setPurgeError(null)
+                          setPurgingTarget(project)
+                        }}
+                        className="px-2 py-1 text-[12px] font-medium text-[color:var(--color-sig-text)] hover:underline disabled:opacity-50"
+                      >
+                        {t('trash.deletePermanently')}
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
         )}
       </DrawerShell>
 
       {purgingTarget && (
         <Modal
           title={t('trash.confirmPurgeProjectTitle')}
-          onClose={() => busyId === null && setPurgingTarget(null)}
+          onClose={closePurgeModal}
           footer={
             <>
               <button
                 type="button"
                 className="btn"
                 disabled={busyId !== null}
-                onClick={() => setPurgingTarget(null)}
+                onClick={closePurgeModal}
               >
                 {t('common.cancel')}
               </button>
@@ -404,6 +445,11 @@ export function ProjectTrashDrawer({
           }
         >
           <div className="p-3">
+            {purgeError != null && (
+              <div className="mb-3">
+                <ErrorNotice error={purgeError} onDismiss={() => setPurgeError(null)} />
+              </div>
+            )}
             <p className="text-[13px]">
               {t('trash.confirmPurgeProjectBody', { name: purgingTarget.name })}
             </p>

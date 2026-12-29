@@ -9,7 +9,8 @@ import * as api from '../lib/api'
 import { ConfirmProvider } from './confirm'
 import { PageTrashDrawer, ProjectTrashDrawer } from './TrashDrawer'
 
-vi.mock('../lib/api', () => ({
+vi.mock('../lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/api')>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   apiDelete: vi.fn(),
@@ -248,5 +249,103 @@ describe('TrashDrawer', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(container).not.toHaveAttribute('inert')
     expect(trigger).toHaveFocus()
+  })
+
+  it('shows inline ErrorNotice inside ProjectTrashDrawer purge modal on failure, preserves typedName, and clears on close', async () => {
+    vi.mocked(api.apiDelete).mockRejectedValueOnce(new Error('HTTP 500: purge failed'))
+    render(
+      wrap(
+        <ProjectTrashDrawer
+          items={[
+            {
+              id: 42,
+              name: 'Gazzetta 1848',
+              created_at: '2026-01-01T00:00:00',
+              owner_id: 1,
+              owner_name: 'admin',
+              deleted_at: '2026-12-20T10:00:00+00:00',
+              deleted_by: 1,
+              deleted_by_name: 'admin',
+              pages_count: 14,
+              days_remaining: 10,
+            },
+          ]}
+          loading={false}
+          retentionDays={14}
+          onClose={vi.fn()}
+          onChanged={vi.fn()}
+        />,
+      ),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }))
+    const modal = screen.getByRole('dialog', { name: 'Delete project permanently' })
+    const input = screen.getByPlaceholderText('Gazzetta 1848') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'Gazzetta 1848' } })
+
+    const buttons = screen.getAllByRole('button', { name: 'Delete permanently' })
+    fireEvent.click(buttons[buttons.length - 1])
+
+    await waitFor(() => {
+      expect(modal.querySelector('[role="alert"]')).toBeInTheDocument()
+    })
+    // Modal stays open and preserves typedName
+    expect(screen.getByRole('dialog', { name: 'Delete project permanently' })).toBeInTheDocument()
+    expect(input.value).toBe('Gazzetta 1848')
+
+    // Closing and reopening clears stale purgeError
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(
+      screen.queryByRole('dialog', { name: 'Delete project permanently' }),
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }))
+    const reopenedModal = screen.getByRole('dialog', { name: 'Delete project permanently' })
+    expect(reopenedModal.querySelector('[role="alert"]')).not.toBeInTheDocument()
+  })
+
+  it('PageTrashDrawer shows ErrorNotice with Retry button instead of empty state when loadError is set', () => {
+    const onRetryLoad = vi.fn()
+    render(
+      wrap(
+        <PageTrashDrawer
+          projectId={7}
+          items={[]}
+          loading={false}
+          loadError={new Error('Failed to fetch')}
+          onRetryLoad={onRetryLoad}
+          retentionDays={14}
+          canEdit={true}
+          onClose={vi.fn()}
+          onChanged={vi.fn()}
+        />,
+      ),
+    )
+
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByText('Trash is empty.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(onRetryLoad).toHaveBeenCalledTimes(1)
+  })
+
+  it('ProjectTrashDrawer shows ErrorNotice with Retry button instead of empty state when loadError is set', () => {
+    const onRetryLoad = vi.fn()
+    render(
+      wrap(
+        <ProjectTrashDrawer
+          items={[]}
+          loading={false}
+          loadError={new Error('Failed to fetch')}
+          onRetryLoad={onRetryLoad}
+          retentionDays={14}
+          onClose={vi.fn()}
+          onChanged={vi.fn()}
+        />,
+      ),
+    )
+
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByText('No projects in Trash.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(onRetryLoad).toHaveBeenCalledTimes(1)
   })
 })

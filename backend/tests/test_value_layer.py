@@ -1,4 +1,4 @@
-"""Integration tests for Value Layer API, DB migration v39, exports, deposit, and auth."""
+"""Integration tests for Value Layer API, DB migration v40, exports, deposit, and auth."""
 
 from __future__ import annotations
 
@@ -71,12 +71,12 @@ def _series_id(client: TestClient, pid: int) -> str:
     return r.json()["items"][0]["id"]
 
 
-def test_migration_v39_creates_cell_values(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DB_PATH", tmp_path / "mig39.db")
+def test_migration_v40_creates_cell_values(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "mig40.db")
     db.init_db()
     with connect() as conn:
         conn.execute("DROP TABLE cell_values")
-        conn.execute("UPDATE meta SET value='38' WHERE key='schema_version'")
+        conn.execute("UPDATE meta SET value='39' WHERE key='schema_version'")
         conn.commit()
 
     db.init_db()
@@ -120,7 +120,7 @@ def test_no_rules_preserves_exact_preview_and_export_shapes(project):
         assert tbl.schema.field("Tons").type == pa.string()
 
 
-def test_rules_manual_overrides_reconcile_and_typed_exports(project):
+def test_rules_manual_overrides_and_typed_exports(project):
     # Include a phantom column at index 1 to ensure manual overrides map to physical (r, c).
     grid = {
         "rows": 7,
@@ -306,16 +306,24 @@ def test_rules_manual_overrides_reconcile_and_typed_exports(project):
         assert dep_pq.schema.field("Tons_value").type == pa.float64()
         assert dep_pq.to_pydict()["Tons_value"] == [1200.0, 1200.0, None, 150.0, 12.5, 900.0]
 
-        # Editing the cell text in PUT /api/blocks/{id}/table drops the stale manual value!
+        # Editing the cell text leaves the manual value stored but no longer applied.
         edited_grid = json.loads(json.dumps(grid))
         for cell in edited_grid["cells"]:
             if cell["r"] == 4 and cell["c"] == 2:
                 cell["text"] = "15O"
         put_tbl = client.put(f"/api/blocks/{block_id}/table", json=edited_grid)
         assert put_tbl.status_code == 200, put_tbl.text
-        assert cellvaluestore.get_for_block(block_id) == {}
+        assert cellvaluestore.get_for_block(block_id)[(4, 2)]["value"] == "150"
         after = client.get(vr_url).json()
         assert {g["text"] for g in after["unread"]} == {"15O", "30 Feb. 1912"}
+
+        # Undoing the edit brings the manual value back.
+        for cell in edited_grid["cells"]:
+            if cell["r"] == 4 and cell["c"] == 2:
+                cell["text"] = "l5O"
+        assert client.put(f"/api/blocks/{block_id}/table", json=edited_grid).status_code == 200
+        undone = client.get(f"/api/projects/{project}/table-series/{sid}").json()
+        assert undone["rows"][3]["rules"][1] == "manual"
 
         # Clearing rules removes settings_json.value_rules and restores original export shape.
         cleared = client.put(vr_url, json={"rules": {}})

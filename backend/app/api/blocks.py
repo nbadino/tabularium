@@ -11,7 +11,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from PIL import Image
 
 from ..adapters import annotations as annotationstore
-from ..adapters import cell_values as cellvaluestore
 from ..adapters import projects as projectstore
 from ..domain import otsl
 from ..errors import AppError, raise_mapped_error
@@ -725,7 +724,6 @@ def block_table_put(
         if _cells(json.loads(stored["grid_json"]) if stored else {}) != _cells(grid):
             writer.mark_edited(block_id)
         writer.upsert_table(block_id, grid)
-        cellvaluestore.reconcile_block(block_id, grid, conn=writer.conn)
         _advance_revision(writer, block["page_id"], expected_revision)
         revision = writer.revision(block["page_id"])
         revisionsvc.record_snapshot(

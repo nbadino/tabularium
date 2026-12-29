@@ -9,7 +9,6 @@ from typing import Any
 
 from ..adapters import annotations as annotationstore
 from ..adapters import audits as auditstore
-from ..adapters import cell_values as cellvaluestore
 from ..adapters import pages as pagestore
 from ..domain import audit as domain
 from ..domain import table_series as series_domain
@@ -387,6 +386,7 @@ def _apply_cell_correction(
     block_id: int,
     r: int,
     c: int,
+    text_at_draw: str,
     new_text: str,
     *,
     actor: dict[str, Any] | None,
@@ -405,6 +405,10 @@ def _apply_cell_correction(
         if int(page["project_id"]) != int(project_id):
             return
         grid = table_series.read_grid(table.get("grid_json"))
+        current = _cell_text_from_grid(grid, r, c)
+        if not domain.compare_readings(text_at_draw, current).matches:
+            # Somebody edited the cell after the draw: their text wins over the old reading.
+            raise AppError(409, "audit_cell_changed")
         cells = list(grid.get("cells") or [])
         found = False
         for entry in cells:
@@ -432,7 +436,6 @@ def _apply_cell_correction(
         grid["cells"] = cells
         writer.mark_edited(block_id)
         writer.upsert_table(block_id, grid)
-        cellvaluestore.reconcile_block(block_id, grid, conn=writer.conn)
         page_id = int(block["page_id"])
         writer.bump_revision(page_id)
         revision = int(writer.revision(page_id))
@@ -478,16 +481,17 @@ def settle_cell(
     if domain.compare_readings(str(cell["text_at_draw"]), str(cell["reading"])).matches:
         raise AppError(409, "audit_cell_not_disagreement")
 
-    auditstore.record_verdict(cell_id, audit_id, verdict=verdict)
     if apply_correction and verdict == "dataset_wrong":
         _apply_cell_correction(
             project_id,
             int(cell["block_id"]),
             int(cell["r"]),
             int(cell["c"]),
+            str(cell["text_at_draw"]),
             str(cell["reading"]),
             actor=actor,
         )
+    auditstore.record_verdict(cell_id, audit_id, verdict=verdict)
     return get_audit(project_id, audit_id, actor=actor)
 
 

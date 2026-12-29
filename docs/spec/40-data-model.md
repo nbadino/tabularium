@@ -65,15 +65,14 @@
   see `20-requirements.md` "table structure guard"). `grid_hash` (v33, nullable, `<len>:<crc32>`):
   content fingerprint written alongside `grid_json` so `/sum-failures` and `/review-queue` verify
   `_SUMS_CACHE` hits without reading `grid_json` blobs, backfilled on first read for legacy rows.
-- `cell_values(block_id, r, c, value, text_at_decision, user_id, decided_at)` (v39, primary key
+- `cell_values(block_id, r, c, value, text_at_decision, user_id, decided_at)` (v40, primary key
   `(block_id, r, c)`, `ON DELETE CASCADE` to `blocks(id)`, indexed by `idx_cell_values_block`):
-  stores manual Value Layer overrides tied to the cell text at decision time. Reconciled on
-  `PUT /api/blocks/{block_id}/table` so edits or out-of-bounds changes drop stale overrides
-  (`adapters/cell_values.py`; see `55-value-layer.md`).
+  stores manual Value Layer overrides tied to the cell text at decision time. An override whose
+  text no longer matches the cell is ignored, never deleted (`adapters/cell_values.py`; see `55-value-layer.md`).
 - `quality_audits(id, project_id, series_key, columns_json, scope_json, seed, size, population,
   strata_counts_json, created_by, created_at, closed_at)` and `quality_audit_cells(id, audit_id,
   stratum, block_id, page_id, r, c, column_name, issue_date, text_at_draw, reading, illegible,
-  verdict, reader_id, read_at)` (v40): frozen random cell samples and blind readings
+  verdict, reader_id, read_at)` (v41): frozen random cell samples and blind readings
   (`adapters/audits.py`; see `56-quality-audit.md`). `block_id` and `page_id` intentionally have
   no foreign key cascade so deleting a table or page never destroys audit evidence.
 - `collections(id, project_id, name, created_at, updated_at)` (migration 21): named groups of
@@ -83,6 +82,11 @@
   through the API, which requires `pages=unassign|delete` (see `docs/COLLECTIONS.md`).
   `collections.cover_page_id` (migration 22, nullable, `ON DELETE SET NULL`) is the page shown
   for the collection; it must belong to the collection and is cleared when that page moves out.
+- `page_tags(id, project_id, name, color, created_at, updated_at)` and
+  `page_tag_assignments(page_id, tag_id, created_at)` (v39, owned by `adapters/page_tags.py`):
+  project-scoped color-coded page labels with case-insensitive unique names per project and
+  many-to-many page assignments (`ON DELETE CASCADE` on both `pages(id)` and `page_tags(id)`).
+  Kept separate from `block_tags` (v32), which stores inline text-span annotations on blocks.
 - `page_work` (migration 19): per-page annotator, reviewer, state
   (`annotation`/`pending`/`changes_requested`/`approved`) and optimistic version. An `approved`
   page goes back to `changes_requested` (and `pages.status='review'`) through a review that

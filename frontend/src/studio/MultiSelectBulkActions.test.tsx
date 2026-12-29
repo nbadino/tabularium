@@ -378,6 +378,69 @@ describe('StudioCanvas floating SelectionActionBar & multi-select keyboard/drag'
     expect(onDeleteBlocks).toHaveBeenCalledWith(['b1', 'b2'])
   })
 
+  it('moves multi-selected blocks via single-pointer SelectionActionBar buttons with union clamping and polite announcement', () => {
+    const onMoveBlocks = vi.fn()
+    const onUpdateBlock = vi.fn()
+    // Image bounds 200x200; b1 at x=10..90, b2 at x=110..190 (union max +dx is +10)
+    const blocks = [makeBlock('b1', 1, 'Text', 10, 10), makeBlock('b2', 2, 'Text', 110, 70)]
+
+    const { rerender } = render(
+      <StudioCanvas
+        imageUrl="/scan.jpg"
+        imageNatural={{ w: 200, h: 200 }}
+        blocks={blocks}
+        selectedId="b2"
+        selectedIds={['b1', 'b2']}
+        tool="select"
+        labels={LABELS}
+        activeLabel="Text"
+        showFlow={false}
+        colorFor={() => '#4b5d16'}
+        onSelect={vi.fn()}
+        onAddBlock={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+        onMoveBlocks={onMoveBlocks}
+        onDeleteBlock={vi.fn()}
+      />,
+    )
+
+    // Toggle step from 8px -> 20px, then click Move right -> clamped to +10
+    fireEvent.click(screen.getByRole('button', { name: /Move step: 8px/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move selected blocks right' }))
+    expect(onMoveBlocks).toHaveBeenLastCalledWith(['b1', 'b2'], 10, 0)
+    expect(screen.getByRole('status').textContent).toContain('Moved 2 blocks by 10, 0')
+
+    // Fallback to onUpdateBlock when onMoveBlocks is omitted
+    rerender(
+      <StudioCanvas
+        imageUrl="/scan.jpg"
+        imageNatural={{ w: 200, h: 200 }}
+        blocks={blocks}
+        selectedId="b2"
+        selectedIds={['b1', 'b2']}
+        tool="select"
+        labels={LABELS}
+        activeLabel="Text"
+        showFlow={false}
+        colorFor={() => '#4b5d16'}
+        onSelect={vi.fn()}
+        onAddBlock={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+        onDeleteBlock={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Move selected blocks down' }))
+    expect(onUpdateBlock).toHaveBeenCalledWith('b1', [
+      { x: 10, y: 30 },
+      { x: 90, y: 70 },
+    ])
+    expect(onUpdateBlock).toHaveBeenCalledWith('b2', [
+      { x: 110, y: 90 },
+      { x: 190, y: 130 },
+    ])
+    expect(screen.getByRole('status').textContent).toContain('Moved 2 blocks by 0, 20')
+  })
+
   it('synchronizes sibling Konva nodes during group drag and commits one union-clamped move', () => {
     const onMoveBlocks = vi.fn()
     const blocks = [makeBlock('b1', 1, 'Text', 10, 10), makeBlock('b2', 2, 'Text', 110, 70)]

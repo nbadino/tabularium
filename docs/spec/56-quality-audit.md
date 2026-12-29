@@ -25,7 +25,8 @@ with a 95 % Wilson score interval.
    side for resolution: `dataset_wrong`, `auditor_misread`, or `ambiguous`. Only `dataset_wrong`
    counts as a dataset error. When choosing `dataset_wrong`, the auditor may optionally apply the
    blind reading back to the table grid (recording `source: "manual"`, skipping soft-deleted or
-   foreign pages, and publishing a live annotation update so open Studio tabs resync);
+   foreign pages, and publishing a live annotation update so open Studio tabs resync). A cell
+   edited after the draw is never overwritten (`409 audit_cell_changed`);
    `quality_audit_cells.text_at_draw` is never mutated, so the audit still reports the
    pre-correction error and flags the audit as older than the data.
 4. **Close and report.** Unclosed audits return `performed: false`, `reason: "audit_not_closed"`,
@@ -47,7 +48,7 @@ with a 95 % Wilson score interval.
 - **Severity**: both any difference (ignoring whitespace and typographic quotes) and differences
   in digit sequences (`digits_error_rate`, `digits_ci_95`) are reported.
 - **Evidence survives deletion**: `quality_audit_cells.block_id` and `page_id` have no foreign key
-  cascade (`db.py` migration v40). Staleness counts exclude blocks on soft-deleted pages via
+  cascade (`db.py` migration v41). Staleness counts exclude blocks on soft-deleted pages via
   `adapters/pages.py::active_table_grids_by_block_ids`, treating deleted or trashed pages as
   changed since draw.
 - **Training exclusion**: `dataset_builder.gold_page_ids` and `pilot.sample_pilot` both exclude

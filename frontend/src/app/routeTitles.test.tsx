@@ -4,6 +4,7 @@ import { act, cleanup, render } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LOCALES, setLocale, t } from '../i18n'
+import { CANONICAL_ROUTES, samplePathForPattern } from './routes'
 import {
   formatDocumentTitle,
   resolveRouteTitle,
@@ -11,28 +12,7 @@ import {
   useRouteDocumentTitle,
 } from './routeTitles'
 
-const ALL_APP_ROUTES = [
-  '/progetti',
-  '/progetti/1',
-  '/progetti/1/riconoscimenti',
-  '/progetti/1/riconoscimenti/42',
-  '/progetti/1/studio',
-  '/progetti/1/revisione',
-  '/progetti/1/cerca',
-  '/progetti/1/tabelle',
-  '/progetti/1/avanzate',
-  '/progetti/1/fine-tuning',
-  '/progetti/1/fine-tuning/dati',
-  '/progetti/1/fine-tuning/addestra',
-  '/progetti/1/fine-tuning/valuta',
-  '/progetti/1/fine-tuning/confronta',
-  '/modelli',
-  '/playground',
-  '/impostazioni',
-  '/about',
-  '/utenti',
-  '/tabella/9',
-]
+const ALL_APP_ROUTES = CANONICAL_ROUTES.map((route) => samplePathForPattern(route.pattern))
 
 function RouteTitleHarness({
   override,
@@ -57,17 +37,21 @@ afterEach(() => {
 })
 
 describe('routeTitles & useDocumentTitle', () => {
-  it('resolves a distinct localized title for every application route in it, en, and fr', () => {
+  it('resolves a distinct localized title for every canonical route in it, en, and fr without falling back to notFound', () => {
     for (const locale of LOCALES) {
       setLocale(locale)
-      const titles = ALL_APP_ROUTES.map((path) =>
-        formatDocumentTitle([resolveRouteTitle(path, t)], t('app.title')),
-      )
+      const notFoundTitle = t('notFound.title')
+      const resolved = ALL_APP_ROUTES.map((path) => resolveRouteTitle(path, t))
+      const titles = resolved.map((section) => formatDocumentTitle([section], t('app.title')))
       expect(new Set(titles).size).toBe(ALL_APP_ROUTES.length)
+      for (const section of resolved) {
+        expect(section).not.toBe(notFoundTitle)
+      }
       for (const title of titles) {
         expect(title).toContain(t('app.title'))
         expect(title).not.toBe(t('app.title'))
       }
+      expect(resolveRouteTitle('/', t)).toBe(t('projects.title'))
     }
   })
 
@@ -79,7 +63,7 @@ describe('routeTitles & useDocumentTitle', () => {
   it('lets page-level useDocumentTitle override route titles and restores them on unmount', () => {
     setLocale('en')
     const { rerender } = render(
-      <MemoryRouter initialEntries={['/progetti/1']}>
+      <MemoryRouter initialEntries={['/projects/1']}>
         <Routes>
           <Route path="*" element={<RouteTitleHarness override={null} />} />
         </Routes>
@@ -88,7 +72,7 @@ describe('routeTitles & useDocumentTitle', () => {
     expect(document.title).toBe('Pages — Tabularium')
 
     rerender(
-      <MemoryRouter initialEntries={['/progetti/1']}>
+      <MemoryRouter initialEntries={['/projects/1']}>
         <Routes>
           <Route
             path="*"
@@ -100,7 +84,7 @@ describe('routeTitles & useDocumentTitle', () => {
     expect(document.title).toBe('Historic Shipping Index — Pages — Tabularium')
 
     rerender(
-      <MemoryRouter initialEntries={['/progetti/1']}>
+      <MemoryRouter initialEntries={['/projects/1']}>
         <Routes>
           <Route path="*" element={<RouteTitleHarness />} />
         </Routes>
@@ -112,7 +96,7 @@ describe('routeTitles & useDocumentTitle', () => {
   it('updates document.title reactively when locale changes', () => {
     setLocale('it')
     render(
-      <MemoryRouter initialEntries={['/modelli']}>
+      <MemoryRouter initialEntries={['/models']}>
         <Routes>
           <Route path="*" element={<RouteTitleHarness />} />
         </Routes>

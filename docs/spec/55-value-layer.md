@@ -45,7 +45,7 @@ arithmetic table checks and value derivation share one implementation.
     `rule="date: issue_date"`.
   - `calendar`: `"gregorian"`.
 - **Manual overrides**: stored in `cell_values(block_id, r, c, value, text_at_decision, user_id,
-  decided_at)` (schema v39, `ON DELETE CASCADE` on `blocks(id)`). Owned by
+  decided_at)` (schema v40, `ON DELETE CASCADE` on `blocks(id)`). Owned by
   `backend/app/adapters/cell_values.py`.
   - Physical coordinates `(r, c)` map through `domain/table_series.py::data_rows_with_coords`,
     accounting for `phantom_cols` and `rowspan` origins. `summarize_unread` deduplicates by
@@ -55,13 +55,11 @@ arithmetic table checks and value derivation share one implementation.
     units); otherwise `PUT .../cell-values` returns `422 value_manual_not_numeric` so CSV, XLSX,
     and Parquet stay consistent.
   - `text_at_decision` is normalized with collapsed whitespace (`" ".join(text.split())`) across
-    `set_manual_value`, `reconcile_block`, and `evaluate_rows` so whitespace-only differences never
+    `set_manual_value` and `evaluate_rows` so whitespace-only differences never
     trigger false staleness.
-  - Saving a table via `PUT /api/blocks/{block_id}/table` calls `cell_values.reconcile_block` in
-    the same transaction and deletes any manual value whose `text_at_decision` no longer matches
-    the cell text or lies out of bounds.
-  - At evaluation time, a manual value whose `text_at_decision` does not match the current cell
-    text is ignored and flagged with `stale_manual=true`.
+  - A manual value whose `text_at_decision` does not match the current cell text is ignored and
+    flagged with `stale_manual=true`. It is never deleted when the table is saved (R9): it applies
+    again if the text comes back, for example after an undo or a restored revision.
 
 ## API endpoints
 

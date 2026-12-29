@@ -13,6 +13,7 @@ from contextlib import closing
 from typing import Any
 
 from ..db import connect
+from . import page_tags as page_tag_store
 
 
 def get(page_id: int, *, include_deleted: bool = False) -> dict[str, Any] | None:
@@ -96,13 +97,15 @@ def list_for_project(
     page_type: str | None = None,
     status: str | None = None,
     collection: int | str | None = None,
+    tag_ids: list[int] | None = None,
     limit: int | None = None,
     after_id: int | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """A project's pages with their block/draft counts, and the total before the limit.
 
     `collection` is a collection id, `"none"` for the pages without one, or `None`
-    for every page. `after_id` keeps only the pages created after that id (the
+    for every page. `tag_ids` filters by project page tags with AND semantics.
+    `after_id` keeps only the pages created after that id (the
     list polled during an import asks only for the new ones); `total` still
     counts every matching page.
 
@@ -127,6 +130,20 @@ def list_for_project(
         # A new scan marks removed sources as missing: they keep their annotations
         # and results but do not appear in the active work.
         where += " AND status != 'missing'"
+    unique_tags = list(dict.fromkeys(int(tid) for tid in (tag_ids or [])))
+    if unique_tags:
+        marks = ",".join("?" for _ in unique_tags)
+        where += (
+            " AND pages.id IN ("
+            "SELECT pta.page_id "
+            "FROM page_tag_assignments pta "
+            "JOIN page_tags pt ON pt.id = pta.tag_id "
+            f"WHERE pt.project_id = ? AND pta.tag_id IN ({marks}) "
+            "GROUP BY pta.page_id "
+            "HAVING COUNT(DISTINCT pta.tag_id) = ?"
+            ")"
+        )
+        params.extend([project_id, *unique_tags, len(unique_tags)])
     with connect() as conn:
         total = conn.execute(f"SELECT COUNT(*) FROM pages WHERE {where}", params).fetchone()[0]
         newer = ""
@@ -144,6 +161,12 @@ def list_for_project(
         )
         names = [d[0] for d in cur.description]
         rows = [dict(zip(names, row)) for row in cur.fetchall()]
+        if rows:
+            tag_map = page_tag_store.tags_by_page_ids(
+                project_id, [int(r["id"]) for r in rows], conn=conn
+            )
+            for r in rows:
+                r["tag_ids"] = tag_map.get(int(r["id"]), [])
     return rows, int(total)
 
 
