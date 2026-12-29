@@ -24,19 +24,19 @@ export function PodList({ pods, busy, onUse, onControl }: PodListProps) {
                 <span className="font-bold">{pod.label}</span>
                 <InstanceStatus instance={pod} />
                 {pod.dph_total != null && (
-                  <span className="mono text-[11px] font-semibold text-[color:var(--color-sig)]">
+                  <span className="mono text-2xs font-semibold text-[color:var(--color-sig)]">
                     ${pod.dph_total.toFixed(3)}/h
                   </span>
                 )}
                 {pod.cost_estimate && (
-                  <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                  <span className="mono text-2xs text-[color:var(--color-ink-2)]">
                     {t('cloud.control.costSoFar', {
                       cost: pod.cost_estimate.estimated_usd.toFixed(2),
                     })}
                   </span>
                 )}
               </div>
-              <div className="mono mt-0.5 text-[11px] text-[color:var(--color-ink-3)]">
+              <div className="mono mt-0.5 text-2xs text-[color:var(--color-ink-3)]">
                 ID: {pod.id} {pod.ssh_host && `· SSH: ${pod.ssh_host}:${pod.ssh_port}`}
                 {pod.ssh_via === 'proxy' && ` · ${t('cloud.control.sshViaProxy')}`}
                 {pod.ssh_via === 'direct' && ` · ${t('cloud.control.sshViaDirect')}`}

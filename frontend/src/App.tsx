@@ -51,7 +51,7 @@ function NotFoundPage() {
           <h1 id="not-found-title" className="text-[19px] font-bold tracking-[-0.02em]">
             {t('notFound.title')}
           </h1>
-          <p className="mt-1 max-w-[60ch] text-[13px] text-[color:var(--color-ink-2)]">
+          <p className="mt-1 max-w-[60ch] text-sm text-[color:var(--color-ink-2)]">
             {t('notFound.body')}
           </p>
           <Link to="/" className="btn btn-primary mt-4 no-underline">

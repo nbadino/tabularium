@@ -378,7 +378,7 @@ export default function VirtualKeyboardDialog({
         {/* Top bar: key count + JSON import/export + reset */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-rule)] pb-2">
           <span
-            className={`mono text-[12px] ${
+            className={`mono text-xs ${
               totalKeys >= VIRTUAL_KEYBOARD_MAX_KEYS
                 ? 'font-semibold text-[color:var(--color-sig-text)]'
                 : 'text-[color:var(--color-ink-2)]'
@@ -424,7 +424,7 @@ export default function VirtualKeyboardDialog({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[260px_1fr]">
           {/* Left column: Groups */}
           <div className="flex flex-col gap-2 border-b border-[color:var(--color-rule)] pb-3 md:border-b-0 md:border-r md:pb-0 md:pr-3">
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
+            <h3 className="text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
               {t('virtualKeyboard.groupsHeading')}
             </h3>
             <ul className="flex flex-col gap-1.5">
@@ -448,7 +448,7 @@ export default function VirtualKeyboardDialog({
                         type="button"
                         aria-pressed={selected}
                         onClick={() => setSelectedGroupId(group.id)}
-                        className={`min-w-0 flex-1 break-words text-left text-[12px] leading-snug text-[color:var(--color-ink)] ${
+                        className={`min-w-0 flex-1 break-words text-left text-xs leading-snug text-[color:var(--color-ink)] ${
                           selected ? 'font-semibold' : 'font-medium'
                         }`}
                       >
@@ -456,11 +456,11 @@ export default function VirtualKeyboardDialog({
                       </button>
                       <div className="flex shrink-0 items-center gap-1">
                         {group.dir === 'rtl' && (
-                          <span className="mono rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-1 py-px text-[11px] font-medium uppercase text-[color:var(--color-ink-2)]">
+                          <span className="mono rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-1 py-px text-2xs font-medium uppercase text-[color:var(--color-ink-2)]">
                             {t('virtualKeyboard.rtlBadge')}
                           </span>
                         )}
-                        <span className="mono rounded border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-1.5 py-px text-[11px] text-[color:var(--color-ink-2)]">
+                        <span className="mono rounded border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-1.5 py-px text-2xs text-[color:var(--color-ink-2)]">
                           {group.keys.length}
                         </span>
                       </div>
@@ -520,7 +520,7 @@ export default function VirtualKeyboardDialog({
                         }
                       }}
                       placeholder={t('virtualKeyboard.newGroupPlaceholder')}
-                      className="fld w-full text-[12px]"
+                      className="fld w-full text-xs"
                     />
                   </Field>
                 </div>
@@ -542,7 +542,7 @@ export default function VirtualKeyboardDialog({
             {activeGroup && (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-[12px] font-semibold text-[color:var(--color-ink)]">
+                  <h3 className="text-xs font-semibold text-[color:var(--color-ink)]">
                     {t('virtualKeyboard.keysHeading', {
                       name:
                         activeGroup.id === 'project_set' && activeGroup.name === 'Project set'
@@ -557,7 +557,7 @@ export default function VirtualKeyboardDialog({
                         value={activeGroup.name}
                         onChange={(e) => renameGroup(activeGroup.id, e.target.value)}
                         aria-label={t('virtualKeyboard.renameGroupAria')}
-                        className="fld w-48 text-[12px]"
+                        className="fld w-48 text-xs"
                       />
                       <div
                         role="group"
@@ -572,7 +572,7 @@ export default function VirtualKeyboardDialog({
                               type="button"
                               aria-pressed={active}
                               onClick={() => setGroupDirection(activeGroup.id, dirOption)}
-                              className={`mono rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                              className={`mono rounded-[var(--radius-sm)] px-2 py-0.5 text-2xs font-medium transition-colors ${
                                 active
                                   ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[color:var(--color-ink)] shadow-xs'
                                   : 'border border-transparent text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
@@ -588,7 +588,7 @@ export default function VirtualKeyboardDialog({
                     </div>
                   ) : (
                     activeGroup.dir === 'rtl' && (
-                      <span className="mono rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] font-medium uppercase text-[color:var(--color-ink-2)]">
+                      <span className="mono rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-2xs font-medium uppercase text-[color:var(--color-ink-2)]">
                         {t('virtualKeyboard.rtlBadge')}
                       </span>
                     )
@@ -598,7 +598,7 @@ export default function VirtualKeyboardDialog({
                 {/* Keys list */}
                 <div className="max-h-56 overflow-y-auto rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
                   {activeGroup.keys.length === 0 ? (
-                    <p className="p-3 text-[12px] text-[color:var(--color-ink-3)]">
+                    <p className="p-3 text-xs text-[color:var(--color-ink-3)]">
                       {t('virtualKeyboard.emptyGroup')}
                     </p>
                   ) : (
@@ -606,11 +606,11 @@ export default function VirtualKeyboardDialog({
                       {activeGroup.keys.map((keyItem, idx) => (
                         <li
                           key={keyItem.id}
-                          className="flex items-center gap-2 px-2 py-1.5 text-[12px]"
+                          className="flex items-center gap-2 px-2 py-1.5 text-xs"
                         >
                           <span
                             dir={activeGroup.dir === 'rtl' ? 'rtl' : undefined}
-                            className="inline-flex h-7 min-w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-1.5 font-mono text-[13px] text-[color:var(--color-ink)]"
+                            className="inline-flex h-7 min-w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-1.5 font-mono text-sm text-[color:var(--color-ink)]"
                           >
                             {keyItem.label || keyItem.value}
                           </span>
@@ -630,11 +630,11 @@ export default function VirtualKeyboardDialog({
                               }
                               placeholder="Alt+…"
                               aria-label={`${t('virtualKeyboard.shortcutLabel')} ${keyItem.value}`}
-                              className="fld w-20 font-mono text-[11px]"
+                              className="fld w-20 font-mono text-2xs"
                             />
                           ) : (
                             keyItem.shortcut && (
-                              <kbd className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                              <kbd className="mono text-2xs text-[color:var(--color-ink-3)]">
                                 {keyItem.shortcut}
                               </kbd>
                             )
@@ -685,49 +685,49 @@ export default function VirtualKeyboardDialog({
                 {canEdit && (
                   <div className="rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2.5">
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      <label className="flex flex-col gap-0.5 text-[11px] text-[color:var(--color-ink-2)]">
+                      <label className="flex flex-col gap-0.5 text-2xs text-[color:var(--color-ink-2)]">
                         <span>{t('virtualKeyboard.valueLabel')}</span>
                         <input
                           type="text"
                           value={keyValue}
                           onChange={(e) => setKeyValue(e.target.value)}
                           placeholder={t('virtualKeyboard.valuePlaceholder')}
-                          className="fld font-mono text-[12px]"
+                          className="fld font-mono text-xs"
                         />
                       </label>
-                      <label className="flex flex-col gap-0.5 text-[11px] text-[color:var(--color-ink-2)]">
+                      <label className="flex flex-col gap-0.5 text-2xs text-[color:var(--color-ink-2)]">
                         <span>{t('virtualKeyboard.labelLabel')}</span>
                         <input
                           type="text"
                           value={keyLabel}
                           onChange={(e) => setKeyLabel(e.target.value)}
                           placeholder={t('virtualKeyboard.labelPlaceholder')}
-                          className="fld text-[12px]"
+                          className="fld text-xs"
                         />
                       </label>
-                      <label className="flex flex-col gap-0.5 text-[11px] text-[color:var(--color-ink-2)]">
+                      <label className="flex flex-col gap-0.5 text-2xs text-[color:var(--color-ink-2)]">
                         <span>{t('virtualKeyboard.descriptionLabel')}</span>
                         <input
                           type="text"
                           value={keyDescription}
                           onChange={(e) => setKeyDescription(e.target.value)}
                           placeholder={t('virtualKeyboard.descriptionPlaceholder')}
-                          className="fld text-[12px]"
+                          className="fld text-xs"
                         />
                       </label>
-                      <label className="flex flex-col gap-0.5 text-[11px] text-[color:var(--color-ink-2)]">
+                      <label className="flex flex-col gap-0.5 text-2xs text-[color:var(--color-ink-2)]">
                         <span>{t('virtualKeyboard.shortcutLabel')}</span>
                         <input
                           type="text"
                           value={keyShortcut}
                           onChange={(e) => setKeyShortcut(e.target.value)}
                           placeholder={t('virtualKeyboard.shortcutPlaceholder')}
-                          className="fld font-mono text-[12px]"
+                          className="fld font-mono text-xs"
                         />
                       </label>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] text-[color:var(--color-ink-3)]">
+                      <span className="text-2xs text-[color:var(--color-ink-3)]">
                         {t('virtualKeyboard.shortcutHint')}
                       </span>
                       <button type="button" onClick={addKey} className="btn btn-sm">
@@ -742,26 +742,26 @@ export default function VirtualKeyboardDialog({
                 {canEdit && (
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <div className="rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2.5">
-                      <p className="mb-1.5 text-[11px] font-semibold text-[color:var(--color-ink-2)]">
+                      <p className="mb-1.5 text-2xs font-semibold text-[color:var(--color-ink-2)]">
                         {t('virtualKeyboard.rangeHeading')}
                       </p>
                       <div className="flex items-end gap-1.5">
-                        <label className="flex min-w-0 flex-1 flex-col gap-0.5 text-[11px] text-[color:var(--color-ink-3)]">
+                        <label className="flex min-w-0 flex-1 flex-col gap-0.5 text-2xs text-[color:var(--color-ink-3)]">
                           <span>{t('virtualKeyboard.rangeStart')}</span>
                           <input
                             type="text"
                             value={rangeStart}
                             onChange={(e) => setRangeStart(e.target.value)}
-                            className="fld font-mono text-[12px]"
+                            className="fld font-mono text-xs"
                           />
                         </label>
-                        <label className="flex min-w-0 flex-1 flex-col gap-0.5 text-[11px] text-[color:var(--color-ink-3)]">
+                        <label className="flex min-w-0 flex-1 flex-col gap-0.5 text-2xs text-[color:var(--color-ink-3)]">
                           <span>{t('virtualKeyboard.rangeEnd')}</span>
                           <input
                             type="text"
                             value={rangeEnd}
                             onChange={(e) => setRangeEnd(e.target.value)}
-                            className="fld font-mono text-[12px]"
+                            className="fld font-mono text-xs"
                           />
                         </label>
                         <button type="button" onClick={appendRange} className="btn btn-sm shrink-0">
@@ -771,7 +771,7 @@ export default function VirtualKeyboardDialog({
                     </div>
 
                     <div className="rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2.5">
-                      <p className="mb-1.5 text-[11px] font-semibold text-[color:var(--color-ink-2)]">
+                      <p className="mb-1.5 text-2xs font-semibold text-[color:var(--color-ink-2)]">
                         {t('virtualKeyboard.presetHeading')}
                       </p>
                       <div className="flex items-end gap-1.5">
@@ -780,7 +780,7 @@ export default function VirtualKeyboardDialog({
                             value={selectedPreset}
                             onChange={(v) => setSelectedPreset(v as BuiltinPresetId)}
                             ariaLabel={t('virtualKeyboard.presetHeading')}
-                            className="fld w-full text-[12px]"
+                            className="fld w-full text-xs"
                             options={BUILTIN_KEYBOARD_PRESETS.map((preset) => ({
                               value: preset.id,
                               label: `${t(preset.i18nKey)} (${preset.keys.length})`,

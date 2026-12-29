@@ -8,7 +8,7 @@ import type { InputHTMLAttributes, ReactNode } from 'react'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../app/auth'
-import { IconPlus, IconTrash } from '../app/icons'
+import { IconNext, IconPlus, IconTrash } from '../app/icons'
 import { forgetLastPage, readLastPage } from '../app/lastPage'
 import { NewProjectDialog } from '../app/NewProjectDialog'
 import { accessLabel, projectAccess } from '../app/projectAccess'
@@ -47,7 +47,7 @@ function Progress({ project }: { project: Project }) {
         <i style={{ width: `${(approved / total) * 100}%` }} />
         <i style={{ width: `${(toCheck / total) * 100}%` }} />
       </span>
-      <span className="block text-[12px] text-[color:var(--color-ink-2)]">{parts.join(', ')}</span>
+      <span className="block text-xs text-[color:var(--color-ink-2)]">{parts.join(', ')}</span>
     </>
   )
 }
@@ -87,19 +87,22 @@ function Resume({ projects }: { projects: Project[] }) {
   return (
     <section aria-labelledby="resume-title" className="home-resume">
       <div className="min-w-0">
-        <p className="text-[13px] text-[color:var(--color-ink-2)]">{t('projects.resume')}</p>
+        <p className="mb-1 text-sm font-medium text-[color:var(--color-ink-2)]">
+          {t('projects.resume')}
+        </p>
         <h2 id="resume-title" className="home-title">
           {project.name}
         </h2>
-        <p className="text-[13px] text-[color:var(--color-ink-2)]">
+        <p className="text-sm text-[color:var(--color-ink-2)]">
           {when}
           {toCheck > 0 && (
             <> {tn('projects.leftToCheck', toCheck, { total: project.pages_count })}</>
           )}
         </p>
-        <div className="mt-5 flex flex-wrap items-center gap-2">
+        <div className="mt-6 flex flex-wrap items-center gap-2">
           <Link to={target} className="btn btn-primary btn-lg no-underline">
-            {t(remembered ? 'projects.continue' : 'projects.open')}
+            <span>{t(remembered ? 'projects.continue' : 'projects.open')}</span>
+            <IconNext size={13} className="btn-arrow-icon" />
           </Link>
           {remembered && (
             <Link to={projectPath(project.id)} className="btn btn-lg no-underline">
@@ -147,7 +150,7 @@ function FirstLaunch({
       </p>
       <div className="home-drop" data-dragging={dragging || undefined}>
         <p className="text-[18px] font-semibold tracking-[-0.02em]">{t('project.dropTitle')}</p>
-        <p className="mb-3 text-[13px] text-[color:var(--color-ink-2)]">{t('projects.dropHint')}</p>
+        <p className="mb-3 text-sm text-[color:var(--color-ink-2)]">{t('projects.dropHint')}</p>
         <div className="flex flex-wrap justify-center gap-2">{children}</div>
         {footer}
       </div>
@@ -155,7 +158,7 @@ function FirstLaunch({
         {(['Read', 'Check', 'Export'] as const).map((step) => (
           <li key={step}>
             <h2 className="text-[14px] font-semibold">{t(`projects.step${step}`)}</h2>
-            <p className="text-[13px] text-[color:var(--color-ink-2)]">
+            <p className="text-sm text-[color:var(--color-ink-2)]">
               {t(`projects.step${step}Hint`)}
             </p>
           </li>
@@ -332,7 +335,7 @@ export default function ProjectsPage() {
           <FirstLaunch
             dragging={dragging}
             footer={
-              <p className="mt-3 text-[13px] text-[color:var(--color-ink-2)]">
+              <p className="mt-3 text-sm text-[color:var(--color-ink-2)]">
                 {t('projects.sampleHint')}
               </p>
             }
@@ -481,7 +484,7 @@ export default function ProjectsPage() {
                         <span className="block text-[15px] font-semibold tracking-[-0.01em]">
                           {p.name}
                         </span>
-                        <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                        <span className="block text-xs text-[color:var(--color-ink-2)]">
                           {pages(p.pages_count)}
                           {/* Team details only where there is a team (docs/UX_SIMPLIFICATION.md, principle 7). */}
                           {shared(p) && (
@@ -522,8 +525,8 @@ export default function ProjectsPage() {
             </ul>
           ) : (
             <div className="flex flex-col items-start gap-2 py-6">
-              <p className="text-[13px] font-semibold">{t('ux.noProjectMatch')}</p>
-              <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="text-sm font-semibold">{t('ux.noProjectMatch')}</p>
+              <p className="max-w-[60ch] text-xs text-[color:var(--color-ink-2)]">
                 {t('ux.noProjectMatchHint')}
               </p>
               <button

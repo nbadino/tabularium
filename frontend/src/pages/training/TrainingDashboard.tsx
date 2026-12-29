@@ -355,7 +355,7 @@ export default function TrainingDashboard({
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border-l-4 border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] px-4 py-3">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="text-sm font-semibold text-[color:var(--color-ink)]">{stage}</p>
-                <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="text-xs text-[color:var(--color-ink-2)]">
                   {t('training.dashboard.completedButInterrupted')}
                 </p>
               </div>
@@ -375,7 +375,7 @@ export default function TrainingDashboard({
           ) : (
             <>
               <p className="text-sm font-semibold">{stage}</p>
-              <p className="text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="text-xs text-[color:var(--color-ink-2)]">
                 {modelLoading
                   ? t('training.dashboard.activity.modelLoadingDetail')
                   : active &&
@@ -397,13 +397,11 @@ export default function TrainingDashboard({
             <ErrorNotice error={recoverError} onDismiss={onDismissRecoverError} />
           )}
           {reason && (
-            <p className="mono break-words text-[12px] text-[color:var(--color-sig-text)]">
-              {reason}
-            </p>
+            <p className="mono break-words text-xs text-[color:var(--color-sig-text)]">{reason}</p>
           )}
           {comparison && !comparing && (
             <p
-              className={`text-[13px] font-semibold ${comparison.verdict === 'regressed' || comparison.verdict === 'mixed' ? 'text-[color:var(--color-warn)]' : comparison.verdict === 'improved' ? 'text-[color:var(--color-ok)]' : ''}`}
+              className={`text-sm font-semibold ${comparison.verdict === 'regressed' || comparison.verdict === 'mixed' ? 'text-[color:var(--color-warn)]' : comparison.verdict === 'improved' ? 'text-[color:var(--color-ok)]' : ''}`}
             >
               {t(`training.comparison.verdicts.${comparison.verdict}`)}
               {comparison.deltas.table_teds &&
@@ -412,7 +410,7 @@ export default function TrainingDashboard({
           )}
           {comparing && comparisonJob.phase === 'environment' && comparisonJob.download && (
             <div>
-              <p className="mono text-[11px] break-all">
+              <p className="mono text-2xs break-all">
                 {comparisonJob.download.name} · {bytes(comparisonJob.download.done)} / ~
                 {bytes(comparisonJob.download.total)}
               </p>
@@ -425,12 +423,12 @@ export default function TrainingDashboard({
             </div>
           )}
           {providerActivity && active && (
-            <p className="text-[11px] text-[color:var(--color-ink-2)]">
+            <p className="text-2xs text-[color:var(--color-ink-2)]">
               {t('training.dashboard.activity.unknownProgress')}
             </p>
           )}
           {sampleCounts && (
-            <p className="text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="text-xs text-[color:var(--color-ink-2)]">
               {t('training.dashboard.activity.samples', {
                 ...sampleCounts,
                 tablesTrain: counts?.table?.train ?? 0,
@@ -439,7 +437,7 @@ export default function TrainingDashboard({
             </p>
           )}
           {trainingComplete && phase !== 'train' ? (
-            <p className="text-[12px]">
+            <p className="text-xs">
               {t('training.dashboard.trainingFinished', { steps: currentStep ?? 0 })}
             </p>
           ) : (
@@ -447,7 +445,7 @@ export default function TrainingDashboard({
             totalSteps != null &&
             totalSteps > 0 && (
               <div>
-                <div className="flex justify-between text-[12px] mono">
+                <div className="flex justify-between text-xs mono">
                   <span>
                     {t('training.dashboard.trainingProgress')}: {currentStep}/{totalSteps}
                   </span>
@@ -460,7 +458,7 @@ export default function TrainingDashboard({
                   max={totalSteps}
                 />
                 {active && phase === 'train' && lastMetric && (
-                  <p className="text-[11px] text-[color:var(--color-ink-2)]">
+                  <p className="text-2xs text-[color:var(--color-ink-2)]">
                     {t('training.dashboard.remainingTraining', { time: lastMetric[1] })}
                   </p>
                 )}
@@ -469,7 +467,7 @@ export default function TrainingDashboard({
           )}
           {active && phase === 'sync' && run?.activity?.stage === 'sync' && (
             <div>
-              <p className="mono text-[12px]">
+              <p className="mono text-xs">
                 {run.activity.files_done}/{run.activity.files_total} file ·{' '}
                 {bytes(run.activity.bytes_done)} / {bytes(run.activity.bytes_total)}
               </p>
@@ -481,7 +479,7 @@ export default function TrainingDashboard({
               />
             </div>
           )}
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[color:var(--color-ink-2)]">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-2xs text-[color:var(--color-ink-2)]">
             {active && job?.phase_started_at && (
               <span>
                 {t('training.dashboard.stageDuration', {
@@ -535,21 +533,19 @@ export default function TrainingDashboard({
         </div>
 
         {checkpointOnly && (
-          <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="mt-2 text-xs text-[color:var(--color-ink-2)]">
             {t('training.dashboard.checkpointOnly')}
           </p>
         )}
         {(comparisonJob?.instance_id
           ? comparisonJob.cleanup_confirmed
           : job?.instance_destroyed) && (
-          <p className="mt-2 text-[12px] text-[color:var(--color-ok)]">
-            {t('training.auto.released')}
-          </p>
+          <p className="mt-2 text-xs text-[color:var(--color-ok)]">{t('training.auto.released')}</p>
         )}
 
         {fetch && (
           <div className="mt-3">
-            <p className="text-[12px]">
+            <p className="text-xs">
               {t('training.dashboard.modelDownload', {
                 done: Number(fetch[3]),
                 total: Number(fetch[4]),
@@ -598,10 +594,10 @@ export default function TrainingDashboard({
             />
             {(job.log || job.error || job.message) && (
               <details className="mt-2">
-                <summary className="w-fit cursor-pointer text-[12px]">
+                <summary className="w-fit cursor-pointer text-xs">
                   {t('training.auto.details')}
                 </summary>
-                <pre className="mono mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-[11px]">
+                <pre className="mono mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-2xs">
                   {[job.message, job.provider_message, job.error, job.log]
                     .filter(Boolean)
                     .join('\n')}
@@ -618,7 +614,7 @@ export default function TrainingDashboard({
               {prepareSteps.map((item, index) => (
                 <span
                   key={item}
-                  className={`text-[11px] ${
+                  className={`text-2xs ${
                     prepareIndex >= index ? 'font-semibold' : 'text-[color:var(--color-ink-3)]'
                   }`}
                 >
@@ -641,7 +637,7 @@ export default function TrainingDashboard({
                     ? t('training.dashboard.prepareFailed')
                     : t('training.dashboard.download')}
                 </span>
-                <span className="mono text-[11px]">
+                <span className="mono text-2xs">
                   {`${preparePercent.toFixed(1)}%`}
                   {prepareProgress?.done
                     ? ` · ${bytes(prepareProgress.done)} / ${bytes(prepareProgress.total)}`
@@ -727,7 +723,7 @@ export default function TrainingDashboard({
                   )
                 })()
               ) : prepareProgress?.done ? null : (
-                <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
                   {t('training.dashboard.downloadHint')}
                 </p>
               )}
@@ -851,7 +847,7 @@ export default function TrainingDashboard({
                   )
                 })()
               ) : (
-                <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="text-xs text-[color:var(--color-ink-2)]">
                   {t('training.dashboard.noMetrics')}
                 </p>
               )}
@@ -950,7 +946,7 @@ export default function TrainingDashboard({
                   )
                 })()
               ) : (
-                <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="text-xs text-[color:var(--color-ink-2)]">
                   {!status?.active
                     ? t('training.dashboard.noRecordedGpu')
                     : remote
@@ -968,8 +964,8 @@ export default function TrainingDashboard({
           <GoldEvalPanel record={gold} plan={goldPlan} />
           {comparisonJob && (
             <div className="mb-4 space-y-2">
-              <p className="text-[13px] font-semibold">{t('training.comparison.title')}</p>
-              <p className="text-[12px]">
+              <p className="text-sm font-semibold">{t('training.comparison.title')}</p>
+              <p className="text-xs">
                 {t(`training.comparison.phases.${comparisonJob.phase}`)}
                 {comparisonJob.target
                   ? ` · ${t(`training.comparison.${comparisonJob.target}`)}`
@@ -978,13 +974,13 @@ export default function TrainingDashboard({
               {comparing && (
                 <>
                   {comparisonJob.family && comparisonJob.sample_state === 'running' && (
-                    <p className="text-[12px]">
+                    <p className="text-xs">
                       {familyLabel(comparisonJob.family)} · {comparisonJob.sample_number}/
                       {comparisonJob.target_total} ·{' '}
                       {duration(seconds(comparisonJob.sample_started_at))}
                     </p>
                   )}
-                  <p className="mono text-[12px]">
+                  <p className="mono text-xs">
                     {t('training.comparison.progress', {
                       done: comparisonJob.completed ?? 0,
                       total: comparisonJob.total ?? 0,
@@ -1002,7 +998,7 @@ export default function TrainingDashboard({
                     tone="sig"
                   />
                   {comparisonJob.transfer && comparisonJob.phase === 'upload' && (
-                    <p className="mono text-[11px]">
+                    <p className="mono text-2xs">
                       {bytes(comparisonJob.transfer.done)} / {bytes(comparisonJob.transfer.total)}
                     </p>
                   )}
@@ -1010,10 +1006,10 @@ export default function TrainingDashboard({
               )}
               {(comparisonJob.error || comparisonJob.log_tail) && (
                 <details>
-                  <summary className="w-fit cursor-pointer text-[12px]">
+                  <summary className="w-fit cursor-pointer text-xs">
                     {t('training.showLogs')}
                   </summary>
-                  <pre className="mono mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-[11px]">
+                  <pre className="mono mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-2xs">
                     {[comparisonJob.error, comparisonJob.log_tail].filter(Boolean).join('\n')}
                   </pre>
                 </details>
@@ -1024,7 +1020,7 @@ export default function TrainingDashboard({
             <div className="space-y-3">
               <DataTable
                 caption={t('training.comparison.title')}
-                className="w-full text-left text-[12px]"
+                className="w-full text-left text-xs"
               >
                 <thead>
                   <tr>
@@ -1054,7 +1050,7 @@ export default function TrainingDashboard({
               </DataTable>
               {comparison.training_context &&
                 comparison.training_context.optimizer_steps != null && (
-                  <p className="text-[12px]">
+                  <p className="text-xs">
                     {t('training.comparison.trainingContext', {
                       pages: comparison.training_context.pages,
                       samples: comparison.training_context.samples,
@@ -1063,28 +1059,28 @@ export default function TrainingDashboard({
                   </p>
                 )}
               {comparison.output_changes && (
-                <p className="text-[12px]">
+                <p className="text-xs">
                   {t('training.comparison.outputChanges', {
                     changed: comparison.output_changes.changed,
                     total: comparison.output_changes.total,
                   })}
                 </p>
               )}
-              <p className="text-[11px] text-[color:var(--color-ink-3)]">
+              <p className="text-2xs text-[color:var(--color-ink-3)]">
                 {t('training.comparison.scope', {
                   pages: comparison.counts.layout ?? 0,
                   text: comparison.counts.text ?? 0,
                 })}
               </p>
               {!comparison.counts.table && (
-                <p className="text-[11px] text-[color:var(--color-ink-3)]">
+                <p className="text-2xs text-[color:var(--color-ink-3)]">
                   {t('training.comparison.noTables')}
                 </p>
               )}
             </div>
           )}
           {!comparing && evaluation?.error && (
-            <div className="mt-2 text-[12px] text-[color:var(--color-warn)]">
+            <div className="mt-2 text-xs text-[color:var(--color-warn)]">
               <p>
                 {t(
                   prepare?.state === 'finished'
@@ -1094,7 +1090,7 @@ export default function TrainingDashboard({
               </p>
               <details className="mt-1">
                 <summary className="cursor-pointer font-semibold">{t('training.showLogs')}</summary>
-                <pre className="mono mt-2 overflow-auto whitespace-pre-wrap text-[11px]">
+                <pre className="mono mt-2 overflow-auto whitespace-pre-wrap text-2xs">
                   {evaluation.error}
                 </pre>
               </details>
@@ -1115,18 +1111,18 @@ export default function TrainingDashboard({
                   </div>
                 </div>
               ))}
-              <p className="col-span-full text-[11px] text-[color:var(--color-ink-3)]">
+              <p className="col-span-full text-2xs text-[color:var(--color-ink-3)]">
                 {t('training.dashboard.evalPages', { n: evaluation.pages_evaluated ?? 0 })}
               </p>
             </div>
           )}
           {summary?.eval_token_acc != null && (
             <details className="mt-3">
-              <summary className="w-fit cursor-pointer text-[12px]">
+              <summary className="w-fit cursor-pointer text-xs">
                 {t('training.dashboard.trainingDiagnostics')}
               </summary>
               <div className="mt-2">
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex items-center justify-between text-2xs">
                   <span>{t('training.tokenAccuracy')}</span>
                   <span className="mono">{(summary.eval_token_acc * 100).toFixed(1)}%</span>
                 </div>
@@ -1139,7 +1135,7 @@ export default function TrainingDashboard({
                   tone="ok"
                   className="mt-1"
                 />
-                <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
                   {t('training.dashboard.tokenAccuracyHint')}
                 </p>
               </div>
@@ -1152,12 +1148,12 @@ export default function TrainingDashboard({
               item.gold_eval?.aggregate,
           ).length > 1 && (
             <details className="mt-5">
-              <summary className="w-fit cursor-pointer text-[12px] font-medium text-[color:var(--color-ink-2)]">
+              <summary className="w-fit cursor-pointer text-xs font-medium text-[color:var(--color-ink-2)]">
                 {t('training.dashboard.compareRuns')}
               </summary>
               <DataTable
                 caption={t('training.dashboard.compareRuns')}
-                className="mt-1 w-full text-[11px]"
+                className="mt-1 w-full text-2xs"
               >
                 <thead>
                   <tr className="text-left text-[color:var(--color-ink-3)]">

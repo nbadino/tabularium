@@ -296,25 +296,25 @@ export default function ZipImportDialog({
       <div className="p-3">
         {step.kind === 'uploading' && (
           <div>
-            <p className="text-[13px]">
+            <p className="text-sm">
               {t('zip.uploading', { sent: mb(step.sent), size: mb(step.size) })}
             </p>
             <Bar value={step.size ? step.sent / step.size : 0} label={t('zip.uploadingLabel')} />
             {step.retrying && (
-              <p role="status" className="mt-2 text-[12px] text-[color:var(--color-warn)]">
+              <p role="status" className="mt-2 text-xs text-[color:var(--color-warn)]">
                 {t('zip.retrying')}
               </p>
             )}
           </div>
         )}
         {step.kind === 'inspecting' && (
-          <p role="status" className="text-[13px]">
+          <p role="status" className="text-sm">
             {t('zip.inspecting')}
           </p>
         )}
         {step.kind === 'importing' && (
           <div>
-            <p className="text-[13px]">
+            <p className="text-sm">
               {step.job && step.job.total > 0
                 ? t(
                     step.job.phase === 'extracting'
@@ -334,7 +334,7 @@ export default function ZipImportDialog({
               label={t('zip.importingLabel')}
             />
             {(step.job?.phase === 'registering' || step.job?.phase === 'annotating') && (
-              <p className="mt-2 text-[12px] text-[color:var(--color-ink-3)]">
+              <p className="mt-2 text-xs text-[color:var(--color-ink-3)]">
                 {t('zip.inBackground')}
               </p>
             )}
@@ -351,7 +351,7 @@ export default function ZipImportDialog({
               return (
                 <>
                   <div className="space-y-1">
-                    <p className="text-[13px]">
+                    <p className="text-sm">
                       {xmlCount > 0
                         ? t('zip.filesAndXmlFound', {
                             pages: tn('zip.pages', step.plan.files),
@@ -360,7 +360,7 @@ export default function ZipImportDialog({
                         : tn('zip.filesFound', step.plan.files)}
                     </p>
                     {step.plan.has_mets && (
-                      <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                      <p className="text-xs text-[color:var(--color-ink-2)]">
                         {t('zip.metsDetected', { name: step.plan.mets_filename || 'METS.xml' })}
                       </p>
                     )}
@@ -368,7 +368,7 @@ export default function ZipImportDialog({
                   {xmlCount > 0 && (
                     <div className="space-y-3 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
                       <label className="flex cursor-pointer items-center justify-between gap-3">
-                        <span className="flex items-center gap-2 text-[13px] font-medium text-[color:var(--color-ink)]">
+                        <span className="flex items-center gap-2 text-sm font-medium text-[color:var(--color-ink)]">
                           <input
                             type="checkbox"
                             checked={importAnnotations}
@@ -376,13 +376,13 @@ export default function ZipImportDialog({
                           />
                           <span>{t('zip.importAnnotations')}</span>
                         </span>
-                        <span className="mono shrink-0 text-[12px] text-[color:var(--color-ink-2)]">
+                        <span className="mono shrink-0 text-xs text-[color:var(--color-ink-2)]">
                           {xmlCount} {xmlFormatLabel}
                         </span>
                       </label>
                       {importAnnotations && (
                         <div className="space-y-2 border-t border-[color:var(--color-rule)] pt-2.5">
-                          <div className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+                          <div className="text-xs font-medium text-[color:var(--color-ink-2)]">
                             {t('xmlImport.existingHeading')}
                           </div>
                           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -395,7 +395,7 @@ export default function ZipImportDialog({
                             ).map(([value, labelKey]) => (
                               <label
                                 key={value}
-                                className="flex cursor-pointer items-center gap-2 text-[13px]"
+                                className="flex cursor-pointer items-center gap-2 text-sm"
                               >
                                 <input
                                   type="radio"
@@ -416,10 +416,10 @@ export default function ZipImportDialog({
             })()}
             {step.plan.needs_choice && (
               <fieldset className="space-y-3">
-                <legend className="mb-2 text-[13px]">
+                <legend className="mb-2 text-sm">
                   {tn('zip.foldersFound', step.plan.folders.length)}
                 </legend>
-                <ul className="max-h-40 overflow-auto border border-[color:var(--color-rule)] text-[12px]">
+                <ul className="max-h-40 overflow-auto border border-[color:var(--color-rule)] text-xs">
                   {step.plan.folders.map((folder) => {
                     const checked = selectedFolders ? selectedFolders.has(folder.name) : true
                     return (
@@ -451,7 +451,7 @@ export default function ZipImportDialog({
                     )
                   })}
                 </ul>
-                <label className="flex items-start gap-2 text-[13px]">
+                <label className="flex items-start gap-2 text-sm">
                   <input
                     type="radio"
                     name="zip-layout"
@@ -460,7 +460,7 @@ export default function ZipImportDialog({
                   />
                   <span>
                     <b className="font-semibold">{t('zip.layoutCollections')}</b>
-                    <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                    <span className="block text-xs text-[color:var(--color-ink-2)]">
                       {t('zip.layoutCollectionsHint')}
                       {step.plan.loose_files > 0 && (
                         <> {tn('zip.looseFiles', step.plan.loose_files)}</>
@@ -468,7 +468,7 @@ export default function ZipImportDialog({
                     </span>
                   </span>
                 </label>
-                <label className="flex items-start gap-2 text-[13px]">
+                <label className="flex items-start gap-2 text-sm">
                   <input
                     type="radio"
                     name="zip-layout"
@@ -477,7 +477,7 @@ export default function ZipImportDialog({
                   />
                   <span>
                     <b className="font-semibold">{t('zip.layoutFlat')}</b>
-                    <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                    <span className="block text-xs text-[color:var(--color-ink-2)]">
                       {t('zip.layoutFlatHint')}
                     </span>
                   </span>
@@ -486,8 +486,8 @@ export default function ZipImportDialog({
             )}
             {layout === 'flat' && (
               <fieldset className="space-y-2.5">
-                <legend className="mb-2 text-[13px] font-semibold">{t('zip.whereTitle')}</legend>
-                <label className="flex items-center gap-2 text-[13px]">
+                <legend className="mb-2 text-sm font-semibold">{t('zip.whereTitle')}</legend>
+                <label className="flex items-center gap-2 text-sm">
                   <input
                     type="radio"
                     name="zip-destination"
@@ -517,7 +517,7 @@ export default function ZipImportDialog({
                   />
                 </label>
                 {collections.length > 0 && (
-                  <label className="flex items-center gap-2 text-[13px]">
+                  <label className="flex items-center gap-2 text-sm">
                     <input
                       type="radio"
                       name="zip-destination"
@@ -540,7 +540,7 @@ export default function ZipImportDialog({
                     />
                   </label>
                 )}
-                <label className="flex items-center gap-2 text-[13px]">
+                <label className="flex items-center gap-2 text-sm">
                   <input
                     type="radio"
                     name="zip-destination"
@@ -549,11 +549,11 @@ export default function ZipImportDialog({
                   />
                   <span>{t('collections.none')}</span>
                 </label>
-                <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('zip.whereHint')}</p>
+                <p className="text-xs text-[color:var(--color-ink-2)]">{t('zip.whereHint')}</p>
               </fieldset>
             )}
             {step.plan.skipped_total > 0 && (
-              <p className="text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="text-xs text-[color:var(--color-ink-2)]">
                 {tn('zip.willSkip', step.plan.skipped_total)}
               </p>
             )}
@@ -561,7 +561,7 @@ export default function ZipImportDialog({
         )}
         {step.kind === 'done' && <ZipSummary report={step.report} />}
         {step.kind === 'failed' && (
-          <p role="alert" className="text-[13px] text-[color:var(--color-sig-text)]">
+          <p role="alert" className="text-sm text-[color:var(--color-sig-text)]">
             {step.message}
           </p>
         )}
@@ -573,10 +573,10 @@ export default function ZipImportDialog({
 export function ZipSummary({ report }: { report: ZipReport }) {
   const { t } = useI18n()
   return (
-    <div role="status" className="space-y-3 text-[13px]">
+    <div role="status" className="space-y-3 text-sm">
       <p className="text-[15px] font-semibold">{tn('zip.imported', report.registered)}</p>
       {(report.collections.length > 0 || report.unassigned_pages > 0) && (
-        <ul className="border border-[color:var(--color-rule)] text-[12px]">
+        <ul className="border border-[color:var(--color-rule)] text-xs">
           {report.collections.map((c) => (
             <li
               key={c.id}
@@ -608,28 +608,28 @@ export function ZipSummary({ report }: { report: ZipReport }) {
         </p>
       )}
       {(report.annotations_unmatched ?? 0) > 0 && (
-        <p className="text-[12px] text-[color:var(--color-ink-2)]">
+        <p className="text-xs text-[color:var(--color-ink-2)]">
           {tn('zip.annotationsUnmatched', report.annotations_unmatched ?? 0)}
         </p>
       )}
       {(report.annotations_fallback_labels ?? 0) > 0 && (
-        <p className="text-[12px] text-[color:var(--color-warn)]">
+        <p className="text-xs text-[color:var(--color-warn)]">
           {tn('xmlImport.fallbackWarning', report.annotations_fallback_labels ?? 0)}
         </p>
       )}
       {report.skipped_total > 0 && (
         <div>
           <p className="font-semibold">{tn('zip.skipped', report.skipped_total)}</p>
-          <ul className="mt-1 list-inside list-disc text-[12px]">
+          <ul className="mt-1 list-inside list-disc text-xs">
             {ZIP_SKIP_REASONS.filter((r) => report.skipped_counts[r]).map((r) => (
               <li key={r}>
                 {t(`zip.reason.${r}`)}: <span className="mono">{report.skipped_counts[r]}</span>
               </li>
             ))}
           </ul>
-          <details className="mt-1 text-[12px]">
+          <details className="mt-1 text-xs">
             <summary className="cursor-pointer">{t('zip.skippedNames')}</summary>
-            <ul className="mono mt-1 max-h-32 overflow-auto text-[11px]">
+            <ul className="mono mt-1 max-h-32 overflow-auto text-2xs">
               {report.skipped.map((s, i) => (
                 <li key={i} className="break-all">
                   {s.name} — {t(`zip.reason.${s.reason}`)}
@@ -642,7 +642,7 @@ export function ZipSummary({ report }: { report: ZipReport }) {
       {report.errors.length > 0 && (
         <div>
           <p className="font-semibold">{tn('zip.errors', report.errors.length)}</p>
-          <ul className="mono mt-1 max-h-32 overflow-auto text-[11px]">
+          <ul className="mono mt-1 max-h-32 overflow-auto text-2xs">
             {report.errors.map((e, i) => (
               <li key={i} className="break-all">
                 {e}
@@ -652,7 +652,7 @@ export function ZipSummary({ report }: { report: ZipReport }) {
         </div>
       )}
       {report.ignored > 0 && (
-        <p className="text-[12px] text-[color:var(--color-ink-2)]">
+        <p className="text-xs text-[color:var(--color-ink-2)]">
           {tn('zip.ignored', report.ignored)}
         </p>
       )}

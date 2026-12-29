@@ -31,12 +31,12 @@ function TablePreview({ block }: { block: BlockOut }) {
   }, [block.id, block.updated_at])
   if (error) return <ErrorNotice error={error} />
   if (!table) return <SkeletonLines lines={3} label={t('common.loading')} />
-  if (!table.grid) return <p className="whitespace-pre-wrap text-[13px]">{block.content}</p>
+  if (!table.grid) return <p className="whitespace-pre-wrap text-sm">{block.content}</p>
   const grid = table.grid
   const rowCells = (r: number) => grid.cells.filter((c) => c.r === r).sort((a, b) => a.c - b.c)
   return (
     <div className="overflow-auto">
-      <table className="w-full border-collapse text-[12px]">
+      <table className="w-full border-collapse text-xs">
         <caption className="sr-only">{t('team.tablePreview')}</caption>
         {grid.rows > 0 && (
           <thead>
@@ -174,7 +174,7 @@ export default function ProjectReader({
       {error != null && <ErrorNotice error={error} />}
       {!pages && !error && <SkeletonLines lines={4} label={t('common.loading')} />}
       {pages && !page && (
-        <p className="p-3 text-[13px]">
+        <p className="p-3 text-sm">
           {t(requested ? 'team.pageUnavailable' : 'project.emptyTitle')}
         </p>
       )}
@@ -189,7 +189,7 @@ export default function ProjectReader({
           </Module>
           <Module tab={t('team.savedContent')} quiet>
             {!blocks && !error && <SkeletonLines lines={4} label={t('common.loading')} />}
-            {blocks?.length === 0 && <p className="text-[13px]">{t('team.noBlocks')}</p>}
+            {blocks?.length === 0 && <p className="text-sm">{t('team.noBlocks')}</p>}
             <ol className="divide-y divide-[color:var(--color-rule)]">
               {blocks
                 ?.slice()
@@ -207,9 +207,7 @@ export default function ProjectReader({
                     {block.label === 'Table' ? (
                       <TablePreview block={block} />
                     ) : (
-                      <p className="whitespace-pre-wrap text-[13px] leading-relaxed">
-                        {block.content}
-                      </p>
+                      <p className="whitespace-pre-wrap text-sm leading-relaxed">{block.content}</p>
                     )}
                   </li>
                 ))}

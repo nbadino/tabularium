@@ -77,7 +77,7 @@ export default function NewLabelDialog({
       }
     >
       <div className="flex flex-col gap-3 p-3">
-        <p className="m-0 text-[12px] text-[color:var(--color-ink-2)]">{t('labels.newScope')}</p>
+        <p className="m-0 text-xs text-[color:var(--color-ink-2)]">{t('labels.newScope')}</p>
         <LabelFields
           draft={draft}
           onDraft={(patch) => setDraft((d) => ({ ...d, ...patch }))}

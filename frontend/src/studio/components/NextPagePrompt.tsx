@@ -23,12 +23,12 @@ export default function NextPagePrompt({
       {name != null ? (
         <div className="max-w-[46ch] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] p-4">
           <span className="lbl">{t('annotate.nextTask')}</span>
-          <div className="mono truncate text-[13px] font-semibold">{name}</div>
-          {reason && <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{reason}</p>}
+          <div className="mono truncate text-sm font-semibold">{name}</div>
+          {reason && <p className="mt-1 text-xs text-[color:var(--color-ink-2)]">{reason}</p>}
           <button type="button" className="btn btn-primary mt-3" onClick={onOpen}>
             {t('annotate.openNextTask')}
           </button>
-          <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
+          <p className="mt-2 text-2xs text-[color:var(--color-ink-3)]">
             {t('annotate.pickPageHint')}
           </p>
         </div>

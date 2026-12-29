@@ -768,18 +768,18 @@ export default function TrainingPage() {
           {autoActive && autoJob && (
             <section className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-4 py-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+                <span className="text-sm font-semibold text-[color:var(--color-ink)]">
                   {t('training.auto.activeBannerTitle')}
                 </span>
                 {autoBarMeta && (
-                  <span className="mono text-[12px] text-[color:var(--color-ink-2)]">
+                  <span className="mono text-xs text-[color:var(--color-ink-2)]">
                     {autoBarMeta}
                   </span>
                 )}
                 {autoReconnecting && (
                   <button
                     type="button"
-                    className="text-[12px] text-[color:var(--color-ink-2)] underline underline-offset-2 hover:text-[color:var(--color-ink)]"
+                    className="text-xs text-[color:var(--color-ink-2)] underline underline-offset-2 hover:text-[color:var(--color-ink)]"
                     onClick={() => void autoJobQuery.refetch()}
                   >
                     {t('training.auto.reconnectingRetry')}
@@ -829,7 +829,7 @@ export default function TrainingPage() {
           />
           {!status?.run && !provisioning && (
             <Module tab={t('training.monitor')} quiet>
-              <p className="mb-3 text-[13px]">{t('training.noRun')}</p>
+              <p className="mb-3 text-sm">{t('training.noRun')}</p>
               <button
                 type="button"
                 className="btn btn-primary"

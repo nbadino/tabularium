@@ -50,7 +50,7 @@ export default function PrefillEngineSelect({
         />
       </label>
       {(!inf.enabled || offline) && (
-        <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+        <p className="mt-1 text-2xs text-[color:var(--color-ink-2)]">
           {t('recognition.activeModelUnavailableHint')}{' '}
           <Link to="/models" className="font-semibold underline underline-offset-2">
             {t('recognition.configureInModels')}

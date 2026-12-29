@@ -97,7 +97,7 @@ export function NewProjectDialog({ files, onClose }: { files: File[]; onClose: (
             <ErrorNotice error={error} onDismiss={() => setError(null)} />
           </div>
         )}
-        <p className="mb-3 text-[13px] text-[color:var(--color-ink-2)]">
+        <p className="mb-3 text-sm text-[color:var(--color-ink-2)]">
           {files.length > 0 ? tn('projects.filesChosen', files.length) : t('workflow.createHint')}
         </p>
         <form onSubmit={create}>
@@ -157,7 +157,7 @@ export function NewProjectDialog({ files, onClose }: { files: File[]; onClose: (
                     {nativePicking && (
                       <span
                         role="status"
-                        className="mt-1 block text-[11px] text-[color:var(--color-ink-2)]"
+                        className="mt-1 block text-2xs text-[color:var(--color-ink-2)]"
                       >
                         {t('projects.picker.nativeWaiting')}
                       </span>

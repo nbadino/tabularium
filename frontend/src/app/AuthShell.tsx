@@ -53,9 +53,7 @@ export function AuthShell({
           >
             {heading ?? title}
           </h1>
-          {subtitle && (
-            <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{subtitle}</p>
-          )}
+          {subtitle && <p className="mt-1 text-xs text-[color:var(--color-ink-2)]">{subtitle}</p>}
           {children}
         </div>
       </div>

@@ -276,7 +276,7 @@ export default function IiifImportDialog({
 
   return (
     <Modal title={t('iiif.title')} onClose={onClose} closeOnBackdrop={!plan} footer={footer}>
-      <div className="space-y-4 p-3 text-[13px]">
+      <div className="space-y-4 p-3 text-sm">
         {!running && !job && (
           <form
             id="iiif-url"
@@ -308,17 +308,17 @@ export default function IiifImportDialog({
               <p className="text-[15px] font-semibold [overflow-wrap:anywhere]">{plan.label}</p>
               <p>{tn('iiif.pages', plan.pages)}</p>
               {plan.already_present > 0 && (
-                <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="text-xs text-[color:var(--color-ink-2)]">
                   {tn('iiif.present', plan.already_present)}
                 </p>
               )}
               {plan.without_image > 0 && (
-                <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="text-xs text-[color:var(--color-ink-2)]">
                   {tn('iiif.withoutImage', plan.without_image)}
                 </p>
               )}
             </div>
-            <dl className="space-y-2 border-y border-[color:var(--color-rule)] py-2 text-[12px]">
+            <dl className="space-y-2 border-y border-[color:var(--color-rule)] py-2 text-xs">
               {plan.attribution && (
                 <div>
                   <dt className="lbl">{t('iiif.attribution')}</dt>
@@ -379,9 +379,7 @@ export default function IiifImportDialog({
               })}
             </p>
             <Bar value={job?.total ? job.current / job.total : 0} label={t('iiif.progress')} />
-            <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
-              {t('iiif.background')}
-            </p>
+            <p className="mt-2 text-xs text-[color:var(--color-ink-2)]">{t('iiif.background')}</p>
           </div>
         )}
         {job?.report && <IiifSummary report={job.report} />}
@@ -416,7 +414,7 @@ export function IiifSummary({ report }: { report: IiifReport }) {
           <summary className="cursor-pointer font-semibold">
             {tn('iiif.failed', report.failed)}
           </summary>
-          <ul className="mono mt-1 max-h-32 overflow-auto text-[11px]">
+          <ul className="mono mt-1 max-h-32 overflow-auto text-2xs">
             {report.errors.map((e, i) => (
               <li key={i} className="break-all">
                 {e}

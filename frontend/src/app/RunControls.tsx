@@ -145,7 +145,7 @@ export function ActiveRunsIndicator() {
             >
               {t('recognition.indicatorRun', { id: run.id })}
             </Link>
-            <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+            <span className="mono text-2xs text-[color:var(--color-ink-3)]">
               {t('recognition.progress', { done: run.completed_pages, total: run.total_pages })}
               {run.paused ? ` · ${t('recognition.statusPaused')}` : ''}
             </span>

@@ -35,10 +35,10 @@ export default function StructureRepairsMenu({
       align="left"
       className="z-20"
     >
-      <p className="px-2 py-1 text-[11px] text-[color:var(--color-ink-3)]">
+      <p className="px-2 py-1 text-2xs text-[color:var(--color-ink-3)]">
         {t('table.structureRepairsIntro')}
       </p>
-      <ul className="max-h-64 max-w-[36rem] overflow-auto px-2 pb-1 text-[11px]">
+      <ul className="max-h-64 max-w-[36rem] overflow-auto px-2 pb-1 text-2xs">
         {repairs.map((r, i) => (
           <li key={i} className="mono py-0.5">
             {line(r)}

@@ -1215,7 +1215,7 @@ export function TableWorkspacePanel({
         tabIndex={-1}
         role="toolbar"
         aria-label={t('table.workspaceTools')}
-        className="flex min-h-9 flex-wrap items-center gap-1.5 border-b border-[color:var(--color-rule)] pb-1.5 text-[11px] text-[color:var(--color-ink-2)]"
+        className="flex min-h-9 flex-wrap items-center gap-1.5 border-b border-[color:var(--color-rule)] pb-1.5 text-2xs text-[color:var(--color-ink-2)]"
       >
         <span className="mono px-1 text-[color:var(--color-ink)]" title={t('table.sheetSelection')}>
           {selectionLabel(selection)}
@@ -1239,7 +1239,7 @@ export function TableWorkspacePanel({
             aria-pressed={activeVerified}
             onClick={() => commitModelChange(setVerified(grid, selection, !activeVerified))}
             title={activeVerified ? t('table.unverifyCell') : t('table.verifyCell')}
-            className={`btn btn-sm !px-1.5 !py-0.5 text-[11px] ${activeVerified ? '!border-[color:var(--color-ok)] !bg-[color:var(--color-ok)]/10 !text-[color:var(--color-ok)]' : ''}`}
+            className={`btn btn-sm !px-1.5 !py-0.5 text-2xs ${activeVerified ? '!border-[color:var(--color-ok)] !bg-[color:var(--color-ok)]/10 !text-[color:var(--color-ok)]' : ''}`}
           >
             ✓ {activeVerified ? t('table.cellVerifiedChip') : t('table.cellVerifyChip')}
           </button>
@@ -1257,7 +1257,7 @@ export function TableWorkspacePanel({
               )
             }
             title={t('table.verifyAllHint')}
-            className="btn btn-sm !px-1.5 !py-0.5 text-[11px]"
+            className="btn btn-sm !px-1.5 !py-0.5 text-2xs"
           >
             {t('table.verifyAll')}
           </button>
@@ -1301,7 +1301,7 @@ export function TableWorkspacePanel({
               </span>
               {activeFailedIndex >= 0 && (
                 <span
-                  className="mono text-[11px] font-normal opacity-80"
+                  className="mono text-2xs font-normal opacity-80"
                   data-testid="sum-stepper-index"
                 >
                   {activeFailedIndex + 1}/{failingChecks.length}
@@ -1318,7 +1318,7 @@ export function TableWorkspacePanel({
             >
               <IconChevron size={11} className="-rotate-90" />
             </button>
-            <kbd className="mono ml-0.5 border-l border-[color:var(--color-warn-rule)]/40 pl-1 text-[11px] font-normal">
+            <kbd className="mono ml-0.5 border-l border-[color:var(--color-warn-rule)]/40 pl-1 text-2xs font-normal">
               Alt S
             </kbd>
           </div>
@@ -1366,7 +1366,7 @@ export function TableWorkspacePanel({
             }
             className="z-20"
           >
-            <p className="px-2 py-1 text-[11px] text-[color:var(--color-ink-3)]">
+            <p className="px-2 py-1 text-2xs text-[color:var(--color-ink-3)]">
               {t('table.workspaceSummary', { rows: grid.rows, cols: grid.cols })}
               {grid.phantom_cols.length > 0
                 ? ` · ${t('table.phantomColumns', { n: grid.phantom_cols.length })}`
@@ -1414,7 +1414,7 @@ export function TableWorkspacePanel({
               </>
             )}
             <hr className="menu-sep" />
-            <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold text-[color:var(--color-ink-3)]">
+            <div className="px-2 pt-1 pb-0.5 text-2xs font-semibold text-[color:var(--color-ink-3)]">
               {t('table.rows')}
             </div>
             <button
@@ -1438,7 +1438,7 @@ export function TableWorkspacePanel({
             >
               {t('table.deleteRowAt')}
             </button>
-            <div className="px-2 pt-1.5 pb-0.5 text-[11px] font-semibold text-[color:var(--color-ink-3)]">
+            <div className="px-2 pt-1.5 pb-0.5 text-2xs font-semibold text-[color:var(--color-ink-3)]">
               {t('table.cols')}
             </div>
             <button
@@ -1454,6 +1454,25 @@ export function TableWorkspacePanel({
               onClick={() => void runTrackOp('insertColRight', selection)}
             >
               {t('table.insertColRight')}
+            </button>
+            <button
+              type="button"
+              className="menu-item flex items-center justify-between gap-2"
+              aria-pressed={grid.phantom_cols.includes(selection.startColumn)}
+              title={t('table.phantomTitle')}
+              onClick={() => {
+                const col = selection.startColumn
+                const isPhantom = grid.phantom_cols.includes(col)
+                const nextPhantomCols = isPhantom
+                  ? grid.phantom_cols.filter((c) => c !== col)
+                  : [...grid.phantom_cols, col].sort((a, b) => a - b)
+                commitModelChange({ ...grid, phantom_cols: nextPhantomCols })
+              }}
+            >
+              <span>{t('table.phantomColumn')}</span>
+              {grid.phantom_cols.includes(selection.startColumn) && (
+                <span aria-hidden="true">✓</span>
+              )}
             </button>
             <button
               type="button"
@@ -1487,7 +1506,7 @@ export function TableWorkspacePanel({
             </button>
             <hr className="menu-sep" />
             <div
-              className="px-2 pt-1 pb-0.5 text-[11px] font-semibold text-[color:var(--color-ink-3)]"
+              className="px-2 pt-1 pb-0.5 text-2xs font-semibold text-[color:var(--color-ink-3)]"
               title={t('table.quickActionsHint')}
             >
               {t('table.quickActions')}
@@ -1556,7 +1575,7 @@ export function TableWorkspacePanel({
       {activeProblems.length > 0 && (
         <div
           data-testid="active-sum-problems"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color:var(--color-warn-rule)]/50 bg-[color:var(--color-warn-wash)] px-2.5 py-1 text-[11px] text-[color:var(--color-warn)]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color:var(--color-warn-rule)]/50 bg-[color:var(--color-warn-wash)] px-2.5 py-1 text-2xs text-[color:var(--color-warn)]"
         >
           {activeProblems.map((k, i) => (
             <span
@@ -1588,7 +1607,7 @@ export function TableWorkspacePanel({
 
       {consensus && (
         <div
-          className="space-y-1 text-[11px] text-[color:var(--color-ink-2)]"
+          className="space-y-1 text-2xs text-[color:var(--color-ink-2)]"
           data-testid="consensus-bar"
         >
           <div className="flex flex-wrap items-center gap-3">
@@ -1726,7 +1745,7 @@ export function TableWorkspacePanel({
                       endColumn: active.c,
                     }),
                   })}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1 text-[11px]"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1 text-2xs"
                 >
                   <span className="mono font-semibold text-[color:var(--color-ink)]">
                     {selectionLabel({

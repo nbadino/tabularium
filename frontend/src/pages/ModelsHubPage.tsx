@@ -342,14 +342,14 @@ export default function ModelsHubPage() {
             </div>
           </div>
         ) : (
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="text-xs text-[color:var(--color-ink-2)]">
             {t('modelsHub.nothingInUseHint')}
           </p>
         )}
         {/* The active model is the instance's, with one key for everybody; saved
             models are the per-user alternative. */}
         {inUse && (
-          <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
+          <p className="mt-2 text-2xs text-[color:var(--color-ink-3)]">
             {t('modelsHub.sharedKeyNote')}
           </p>
         )}
@@ -385,15 +385,13 @@ export default function ModelsHubPage() {
                   onClick={() => go({ step: s.id })}
                   className={`flex w-full items-baseline gap-3 border-b-2 py-3 text-left disabled:cursor-not-allowed ${active ? 'border-[color:var(--color-ink)]' : 'border-transparent hover:border-[color:var(--color-rule)]'}`}
                 >
-                  <span aria-hidden className="text-[12px] text-[color:var(--color-ink-3)]">
+                  <span aria-hidden className="text-xs text-[color:var(--color-ink-3)]">
                     {s.n}
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-[12px] text-[color:var(--color-ink-2)]">
-                      {s.label}
-                    </span>
+                    <span className="block text-xs text-[color:var(--color-ink-2)]">{s.label}</span>
                     <span
-                      className={`block truncate text-[13px] ${active ? 'font-semibold' : s.enabled ? '' : 'text-[color:var(--color-ink-3)]'}`}
+                      className={`block truncate text-sm ${active ? 'font-semibold' : s.enabled ? '' : 'text-[color:var(--color-ink-3)]'}`}
                     >
                       {s.value ?? (active ? t('modelsHub.stepNow') : '—')}
                     </span>
@@ -442,7 +440,7 @@ export default function ModelsHubPage() {
 
         {step === 'configure' && model && dest && dest !== 'local' && (
           <div className="space-y-3">
-            <p className="max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="max-w-[80ch] text-xs text-[color:var(--color-ink-2)]">
               {t('modelsHub.remoteIntro', {
                 model: model.display_name,
                 provider: t(`recognition.provider.${dest}`),
@@ -502,7 +500,7 @@ export default function ModelsHubPage() {
 
       {variantPrompt && model && (
         <Modal title={t('modelsHub.localVariantTitle')} onClose={() => setVariantPrompt(false)}>
-          <p className="max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="max-w-[70ch] text-xs text-[color:var(--color-ink-2)]">
             {t('modelsHub.localVariantIntro', { model: model.display_name })}
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -515,11 +513,11 @@ export default function ModelsHubPage() {
                 onClick={() => void chooseVariant(choice.repo)}
               >
                 <span className="block font-semibold">{choice.variant}</span>
-                <span className="mono block text-[11px] text-[color:var(--color-ink-3)]">
+                <span className="mono block text-2xs text-[color:var(--color-ink-3)]">
                   {choice.repo}
                 </span>
                 {choice.fits === false && (
-                  <span className="block text-[11px] text-[color:var(--color-warn)]">
+                  <span className="block text-2xs text-[color:var(--color-warn)]">
                     {t('modelsHub.variantTooBig')}
                   </span>
                 )}

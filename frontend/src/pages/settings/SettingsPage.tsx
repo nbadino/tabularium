@@ -99,7 +99,7 @@ export default function SettingsPage() {
         className="pb-2"
         aux={
           version && (
-            <span className="mono text-[12px] text-[color:var(--color-ink-3)]">
+            <span className="mono text-xs text-[color:var(--color-ink-3)]">
               Tabularium v{version}
             </span>
           )

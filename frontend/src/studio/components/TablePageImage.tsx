@@ -384,7 +384,7 @@ export default function TablePageImage({
               aria-pressed={mode === 'crop'}
               title={t('table.tableCrop')}
               onClick={() => onModeChange('crop')}
-              className={`flex h-6 items-center justify-center gap-1 whitespace-nowrap border-r border-[color:var(--color-rule)] px-2 text-[11px] font-medium transition-colors ${
+              className={`flex h-6 items-center justify-center gap-1 whitespace-nowrap border-r border-[color:var(--color-rule)] px-2 text-2xs font-medium transition-colors ${
                 mode === 'crop'
                   ? 'bg-[color:var(--color-ink)] text-white'
                   : 'text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill-2)]'
@@ -398,7 +398,7 @@ export default function TablePageImage({
               aria-pressed={mode === 'page'}
               title={t('table.wholePage')}
               onClick={() => onModeChange('page')}
-              className={`flex h-6 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-medium transition-colors ${
+              className={`flex h-6 items-center justify-center gap-1 whitespace-nowrap px-2 text-2xs font-medium transition-colors ${
                 mode === 'page'
                   ? 'bg-[color:var(--color-ink)] text-white'
                   : 'text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill-2)]'

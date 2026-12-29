@@ -44,7 +44,7 @@ function DrawerShell({
       closeOnBackdrop
       showBackdrop
       closeLabel={t('trash.close')}
-      closeButtonClassName="flex items-center gap-1 px-2 py-1 text-[13px] font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
+      closeButtonClassName="flex items-center gap-1 px-2 py-1 text-sm font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
       closeButtonContent={
         <>
           <span aria-hidden="true">×</span>
@@ -53,10 +53,8 @@ function DrawerShell({
       }
       headerClassName="shrink-0 border-b border-[color:var(--color-rule)] px-6 pt-5 pb-4"
       titleClassName="text-[18px] font-semibold tracking-[-0.01em] text-[color:var(--color-ink)]"
-      headerAux={<span className="text-[13px] text-[color:var(--color-ink-2)]">{countLabel}</span>}
-      headerSub={
-        <p className="mt-2 text-[13px] text-[color:var(--color-ink-2)]">{retentionNote}</p>
-      }
+      headerAux={<span className="text-sm text-[color:var(--color-ink-2)]">{countLabel}</span>}
+      headerSub={<p className="mt-2 text-sm text-[color:var(--color-ink-2)]">{retentionNote}</p>}
       panelClassName="w-full max-w-[480px] border-l border-[color:var(--color-rule)] shadow-xl"
     >
       {bulkBar}
@@ -181,7 +179,7 @@ export function PageTrashDrawer({
               type="button"
               disabled={busyId !== null}
               onClick={() => void emptyAll()}
-              className="px-2 py-1 text-[13px] font-medium text-[color:var(--color-sig-text)] hover:underline disabled:opacity-50"
+              className="px-2 py-1 text-sm font-medium text-[color:var(--color-sig-text)] hover:underline disabled:opacity-50"
             >
               {t('trash.emptyTrash')}
             </button>
@@ -198,9 +196,7 @@ export function PageTrashDrawer({
           <Loading label={t('common.loading')} />
         </div>
       ) : items.length === 0 ? (
-        <p className="px-6 py-8 text-[13px] text-[color:var(--color-ink-2)]">
-          {t('trash.emptyPages')}
-        </p>
+        <p className="px-6 py-8 text-sm text-[color:var(--color-ink-2)]">{t('trash.emptyPages')}</p>
       ) : (
         <>
           {loadError != null && (
@@ -231,7 +227,7 @@ export function PageTrashDrawer({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="truncate font-mono text-[13px] text-[color:var(--color-ink)]">
+                      <span className="truncate font-mono text-sm text-[color:var(--color-ink)]">
                         {item.rel_path}
                       </span>
                       {urgent && (
@@ -353,7 +349,7 @@ export function ProjectTrashDrawer({
             <Loading label={t('common.loading')} />
           </div>
         ) : items.length === 0 ? (
-          <p className="px-6 py-8 text-[13px] text-[color:var(--color-ink-2)]">
+          <p className="px-6 py-8 text-sm text-[color:var(--color-ink-2)]">
             {t('trash.emptyProjects')}
           </p>
         ) : (
@@ -380,12 +376,12 @@ export function ProjectTrashDrawer({
                         {project.name}
                       </span>
                       {urgent && (
-                        <span className="shrink-0 bg-[color:var(--color-warn-wash)] px-1.5 py-0.5 text-[11px] font-medium text-[color:var(--color-warn)]">
+                        <span className="shrink-0 bg-[color:var(--color-warn-wash)] px-1.5 py-0.5 text-2xs font-medium text-[color:var(--color-warn)]">
                           {tn('trash.daysLeft', project.days_remaining)}
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 text-[13px] text-[color:var(--color-ink-2)]">
+                    <div className="mt-0.5 text-sm text-[color:var(--color-ink-2)]">
                       {metaParts.join(' · ')}
                     </div>
                     <div className="mt-3 flex items-center gap-3">
@@ -405,7 +401,7 @@ export function ProjectTrashDrawer({
                           setPurgeError(null)
                           setPurgingTarget(project)
                         }}
-                        className="px-2 py-1 text-[12px] font-medium text-[color:var(--color-sig-text)] hover:underline disabled:opacity-50"
+                        className="px-2 py-1 text-xs font-medium text-[color:var(--color-sig-text)] hover:underline disabled:opacity-50"
                       >
                         {t('trash.deletePermanently')}
                       </button>
@@ -450,7 +446,7 @@ export function ProjectTrashDrawer({
                 <ErrorNotice error={purgeError} onDismiss={() => setPurgeError(null)} />
               </div>
             )}
-            <p className="text-[13px]">
+            <p className="text-sm">
               {t('trash.confirmPurgeProjectBody', { name: purgingTarget.name })}
             </p>
             <div className="mt-3">

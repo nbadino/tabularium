@@ -166,9 +166,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
       }
     >
       <div className="space-y-3">
-        <p className="text-[12px] text-[color:var(--color-ink-2)]">
-          {t('cloud.control.modalBody')}
-        </p>
+        <p className="text-xs text-[color:var(--color-ink-2)]">{t('cloud.control.modalBody')}</p>
 
         <div>
           <span className="lbl !mb-1">{t('cloud.control.modalModelLabel')}</span>
@@ -180,22 +178,22 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
         </div>
 
         {template === 'paddleocr-vl' && (
-          <p className="border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] p-2 text-[12px] text-[color:var(--color-warn)]">
+          <p className="border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] p-2 text-xs text-[color:var(--color-warn)]">
             {t('cloud.control.modalPaddleCaveat')}
           </p>
         )}
         {template === 'monkeyocrv2' && (
-          <p className="border border-[color:var(--color-ok)] bg-[color:var(--color-ok-wash)] p-2 text-[12px] text-[color:var(--color-ok)]">
+          <p className="border border-[color:var(--color-ok)] bg-[color:var(--color-ok-wash)] p-2 text-xs text-[color:var(--color-ok)]">
             {t('cloud.control.modalMonkeyPerformance')}
           </p>
         )}
         {template === 'mineru' && (
-          <p className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-xs text-[color:var(--color-ink-2)]">
             {t('cloud.control.modalMineruCaveat')}
           </p>
         )}
 
-        <label className="flex cursor-pointer items-start gap-2 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-[12px]">
+        <label className="flex cursor-pointer items-start gap-2 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-xs">
           <input
             type="checkbox"
             checked={keepWarm}
@@ -219,7 +217,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
 
         {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
         {notice && (
-          <div className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]">
+          <div className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-xs">
             {notice}
           </div>
         )}
@@ -250,12 +248,12 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
                     : t('cloud.control.modalDeploy')}
               </button>
               {!status.endpoint && !customCheckpoint && (
-                <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
                   {t('cloud.control.modalDeployHint')}
                 </p>
               )}
               {customCheckpoint && (
-                <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
                   {t('cloud.control.modalPublishCheckpointHint')}
                 </p>
               )}
@@ -286,7 +284,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
             </Badge>
           )}
           {!status?.cli && (
-            <span className="text-[12px] text-[color:var(--color-warn)]">
+            <span className="text-xs text-[color:var(--color-warn)]">
               {t('cloud.control.modalCliMissing')}
             </span>
           )}
@@ -295,7 +293,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
         {status?.endpoint && (
           <div className="space-y-2 border border-[color:var(--color-rule)] p-3">
             <span className="lbl">{t('cloud.control.modalEndpoint')}</span>
-            <div className="mono overflow-x-auto text-[11px] text-[color:var(--color-ink)]">
+            <div className="mono overflow-x-auto text-2xs text-[color:var(--color-ink)]">
               {status.endpoint.replace(/\/$/, '') + '/v1'}
             </div>
             <button
@@ -319,17 +317,17 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
 
         {status?.task && status.task.log.length > 0 && (
           <Module tab={t('cloud.control.modalLog')} quiet flush>
-            <pre className="mono max-h-48 overflow-auto p-2 text-[11px] leading-relaxed">
+            <pre className="mono max-h-48 overflow-auto p-2 text-2xs leading-relaxed">
               {status.task.log.join('\n')}
             </pre>
           </Module>
         )}
 
         <details>
-          <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
+          <summary className="cursor-pointer text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
             {t('cloud.control.modalSetupTitle')}
           </summary>
-          <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="mt-2 text-xs text-[color:var(--color-ink-2)]">
             {t('cloud.control.modalSetupBody')}
           </p>
         </details>

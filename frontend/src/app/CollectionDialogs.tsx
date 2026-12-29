@@ -67,7 +67,7 @@ export function CollectionNameDialog({
           />
         </Field>
         {error && (
-          <p role="alert" className="mt-2 text-[12px] text-[color:var(--color-sig-text)]">
+          <p role="alert" className="mt-2 text-xs text-[color:var(--color-sig-text)]">
             {error}
           </p>
         )}
@@ -120,7 +120,7 @@ export function DeleteCollectionDialog({
         </>
       }
     >
-      <fieldset className="space-y-3 p-3 text-[13px]">
+      <fieldset className="space-y-3 p-3 text-sm">
         <legend className="mb-2">{tn('collections.deleteQuestion', collection.pages)}</legend>
         <label className="flex items-start gap-2">
           <input
@@ -131,7 +131,7 @@ export function DeleteCollectionDialog({
           />
           <span>
             <b className="font-semibold">{t('collections.unassignOption')}</b>
-            <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+            <span className="block text-xs text-[color:var(--color-ink-2)]">
               {t('collections.unassignHint')}
             </span>
           </span>
@@ -148,7 +148,7 @@ export function DeleteCollectionDialog({
               <b className="font-semibold text-[color:var(--color-sig-text)]">
                 {t('collections.deleteOption')}
               </b>
-              <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+              <span className="block text-xs text-[color:var(--color-ink-2)]">
                 {t('collections.deleteHint')}
               </span>
             </span>
