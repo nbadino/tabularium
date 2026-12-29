@@ -8,7 +8,11 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BlockOut, PageItem } from '../lib/types'
-import { useAnnotationState } from './useAnnotationState'
+import {
+  BLOCK_CLIPBOARD_STORAGE_KEY,
+  clearBlockClipboard,
+  useAnnotationState,
+} from './useAnnotationState'
 import {
   SHORTCUTS_STORAGE_KEY,
   StudioShortcutsProvider,
@@ -67,6 +71,7 @@ function blockOut(id: number): BlockOut {
 
 beforeEach(() => {
   localStorage.removeItem(SHORTCUTS_STORAGE_KEY)
+  clearBlockClipboard()
   apiPut.mockReset()
   apiPut.mockResolvedValue({ items: [blockOut(101)] })
 })
@@ -74,6 +79,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   localStorage.removeItem(SHORTCUTS_STORAGE_KEY)
+  clearBlockClipboard()
 })
 
 describe('useAnnotationState — flush and page change', () => {
@@ -1018,6 +1024,207 @@ describe('useAnnotationState — atomic batch mutations', () => {
     act(() => result.current.undo())
     expect(result.current.blocks.find((b) => b.id === b1)?.label).toBe('Text')
     expect(result.current.blocks.find((b) => b.id === b2)?.label).toBe('Marginalia')
+  })
+})
+
+describe('useAnnotationState — block clipboard copy, paste, and duplicate', () => {
+  it('copies blocks across pages with coordinate scaling, clamps to smaller destination page, and undoes in one step', () => {
+    const page1 = { ...page(1), width: 1000, height: 1400 }
+    const page2 = { ...page(2), width: 600, height: 800 }
+
+    // Page 1 works at ratio 0.5 (display 500x700)
+    const { result, unmount } = renderHook(() => useAnnotationState(page1, 0.5, []))
+    expect(result.current.hasClipboardBlocks).toBe(false)
+
+    act(() => {
+      result.current.reset([
+        {
+          id: 'b1',
+          serverId: 11,
+          label: 'Table',
+          kind: 'rect',
+          // Display coords at ratio 0.5 -> page coords (100, 200)..(300, 400)
+          points: [
+            { x: 50, y: 100 },
+            { x: 150, y: 200 },
+          ],
+          content: 'Ship register',
+          orderIdx: 1,
+          confirmed: true,
+        },
+        {
+          id: 'b2',
+          serverId: 12,
+          label: 'Text',
+          kind: 'polygon',
+          // Display coords at ratio 0.5 -> page coords (800, 1100)..(950, 1250)
+          points: [
+            { x: 400, y: 550 },
+            { x: 475, y: 550 },
+            { x: 475, y: 625 },
+            { x: 400, y: 625 },
+          ],
+          content: 'Bottom-right note',
+          orderIdx: 2,
+          confirmed: true,
+        },
+      ])
+    })
+
+    act(() => {
+      expect(result.current.copyBlocks(['b1', 'b2'])).toBe(2)
+    })
+    expect(result.current.hasClipboardBlocks).toBe(true)
+    expect(sessionStorage.getItem(BLOCK_CLIPBOARD_STORAGE_KEY)).toBeTruthy()
+    unmount()
+
+    // Switch to Page 2 at ratio 1.0 (display 600x800): clipboard persists via sessionStorage
+    const { result: res2 } = renderHook(() => useAnnotationState(page2, 1.0, []))
+    expect(res2.current.hasClipboardBlocks).toBe(true)
+
+    let pastedIds: string[] = []
+    act(() => {
+      pastedIds = res2.current.pasteBlocks({ w: 600, h: 800 })
+    })
+
+    expect(pastedIds).toHaveLength(2)
+    expect(res2.current.blocks).toHaveLength(2)
+    expect(res2.current.selectedIds).toEqual(pastedIds)
+
+    const [p1, p2] = res2.current.blocks
+    expect(p1.id).not.toBe('b1')
+    expect(p1.serverId).toBeNull()
+    expect(p1.confirmed).toBe(false)
+    expect(p1.label).toBe('Table')
+    expect(p1.content).toBe('Ship register')
+    expect(p1.orderIdx).toBe(1)
+    // Scaled from page coords (100,200)..(300,400) at ratio 1.0 with 0 cross-page offset
+    expect(p1.points).toEqual([
+      { x: 100, y: 200 },
+      { x: 300, y: 400 },
+    ])
+
+    // Second block (800..950, 1100..1250) shifted cleanly inside 600x800 without clipping off-canvas
+    expect(p2.serverId).toBeNull()
+    expect(p2.confirmed).toBe(false)
+    expect(p2.kind).toBe('polygon')
+    expect(p2.orderIdx).toBe(2)
+    for (const pt of p2.points) {
+      expect(pt.x).toBeGreaterThanOrEqual(0)
+      expect(pt.x).toBeLessThanOrEqual(600)
+      expect(pt.y).toBeGreaterThanOrEqual(0)
+      expect(pt.y).toBeLessThanOrEqual(800)
+    }
+    expect(p2.points[0]).toEqual({ x: 450, y: 650 })
+    expect(p2.points[2]).toEqual({ x: 600, y: 800 })
+
+    // Single Ctrl+Z undoes the entire pasted batch
+    act(() => {
+      res2.current.undo()
+    })
+    expect(res2.current.blocks).toHaveLength(0)
+  })
+
+  it('duplicates blocks in place with bounded offset, preserves clipboard, and undoes in one step', () => {
+    const p = { ...page(1), width: 200, height: 200 }
+    const { result } = renderHook(() => useAnnotationState(p, 1, []))
+
+    act(() => {
+      result.current.reset([
+        {
+          id: 'near-edge',
+          serverId: 5,
+          label: 'Text',
+          kind: 'rect',
+          // 10px from right and bottom edge: +16px offset must clamp to stay inside 200x200
+          points: [
+            { x: 130, y: 150 },
+            { x: 190, y: 190 },
+          ],
+          content: 'Corner block',
+          orderIdx: 1,
+          confirmed: true,
+        },
+      ])
+    })
+
+    let duplicated: string[] = []
+    act(() => {
+      duplicated = result.current.duplicateBlocks(['near-edge'], { w: 200, h: 200 })
+    })
+
+    expect(duplicated).toHaveLength(1)
+    expect(result.current.hasClipboardBlocks).toBe(false)
+    expect(result.current.blocks).toHaveLength(2)
+    expect(result.current.selectedIds).toEqual(duplicated)
+
+    const clone = result.current.blocks[1]
+    expect(clone.serverId).toBeNull()
+    expect(clone.confirmed).toBe(false)
+    expect(clone.orderIdx).toBe(2)
+    expect(clone.content).toBe('Corner block')
+    // Shifted by +10,+10 (clamped against 200x200) preserving 60x40 dimensions
+    expect(clone.points).toEqual([
+      { x: 140, y: 160 },
+      { x: 200, y: 200 },
+    ])
+
+    // Same-page paste cascades with bounded offset
+    act(() => {
+      expect(result.current.copyBlocks(['near-edge'])).toBe(1)
+    })
+    act(() => {
+      result.current.pasteBlocks({ w: 200, h: 200 })
+    })
+    expect(result.current.blocks).toHaveLength(3)
+
+    // Undo reverts the paste step, then undo reverts the duplicate step
+    act(() => result.current.undo())
+    expect(result.current.blocks).toHaveLength(2)
+    act(() => result.current.undo())
+    expect(result.current.blocks).toHaveLength(1)
+  })
+
+  it('falls back to in-memory clipboard when sessionStorage contains malformed JSON or throws', () => {
+    sessionStorage.setItem(BLOCK_CLIPBOARD_STORAGE_KEY, '{not valid json')
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    expect(result.current.hasClipboardBlocks).toBe(false)
+
+    act(() => {
+      result.current.addBlock({
+        kind: 'rect',
+        label: 'Text',
+        points: [
+          { x: 10, y: 10 },
+          { x: 60, y: 40 },
+        ],
+      })
+    })
+    const blockId = result.current.blocks[0].id
+
+    const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    const getSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError')
+    })
+
+    try {
+      act(() => {
+        expect(result.current.copyBlocks([blockId])).toBe(1)
+      })
+      expect(result.current.hasClipboardBlocks).toBe(true)
+
+      let pasted: string[] = []
+      act(() => {
+        pasted = result.current.pasteBlocks({ w: 1000, h: 1400 })
+      })
+      expect(pasted).toHaveLength(1)
+      expect(result.current.blocks).toHaveLength(2)
+    } finally {
+      setSpy.mockRestore()
+      getSpy.mockRestore()
+    }
   })
 })
 

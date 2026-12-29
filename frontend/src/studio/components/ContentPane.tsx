@@ -15,21 +15,10 @@
 
 import type { RefObject } from 'react'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import {
-  IconCheck,
-  IconDown,
-  IconKeyboard,
-  IconMerge,
-  IconMinus,
-  IconPlus,
-  IconTrash,
-  IconUp,
-} from '../../app/icons'
-import { useLiveAnnounce } from '../../app/LiveAnnouncer'
+import { IconDown, IconKeyboard, IconMinus, IconPlus, IconTrash, IconUp } from '../../app/icons'
 import { Menu, Modal, Module, Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
-import type { Pt } from '../../lib/coords'
 import { API_BASE } from '../../lib/endpoints'
 import { useFlipList, useHeightTransition } from '../../lib/motion'
 import type { BlockComment, BlockTag, BlockTagType, LabelDef, TableGrid } from '../../lib/types'
@@ -38,13 +27,7 @@ import {
   matchesAltShortcut,
   useVirtualKeyboard,
 } from '../../lib/virtualKeyboard'
-import type {
-  DisplayBlock,
-  LivePrefillOutput,
-  PrefillDraft,
-  SplitAxis,
-  UpdateBlockOptions,
-} from '../types'
+import type { DisplayBlock, LivePrefillOutput, PrefillDraft } from '../types'
 import {
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
@@ -53,7 +36,6 @@ import {
 } from '../useDisplaySettings'
 import type { BlockTagCreateInput } from '../usePageBlocks'
 import BlockComments from './BlockComments'
-import BlockGeometryControls from './BlockGeometryControls'
 import ConventionsChecklist from './ConventionsChecklist'
 import LabelsEditor from './LabelsEditor'
 import LiveStream from './LiveStream'
@@ -642,7 +624,6 @@ interface BlockRowProps {
   canMoveUp: boolean
   canMoveDown: boolean
   selected: boolean
-  isPrimarySelected: boolean
   color?: string
   labels: LabelDef[]
   onLabel: (id: string, label: string) => void
@@ -659,12 +640,6 @@ interface BlockRowProps {
   canMerge: boolean
   onMergeBlocks?: () => void
   onMove?: (id: string, dir: -1 | 1) => void
-  onUpdateBlock?: (id: string, points: Pt[], opts?: UpdateBlockOptions) => void
-  splitAxis?: SplitAxis
-  onSplitAxisChange?: (axis: SplitAxis) => void
-  onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
-  onAnnounce?: (message: string) => void
-  canvasImageSize?: { w: number; h: number } | null
   pageId?: number | null
   pageTitle?: string
   pageImageUrl?: string | null
@@ -697,7 +672,6 @@ const BlockRow = memo(function BlockRow({
   canMoveUp,
   canMoveDown,
   selected,
-  isPrimarySelected,
   color,
   labels,
   onLabel,
@@ -710,12 +684,6 @@ const BlockRow = memo(function BlockRow({
   canMerge,
   onMergeBlocks,
   onMove,
-  onUpdateBlock,
-  splitAxis,
-  onSplitAxisChange,
-  onSplitBlock,
-  onAnnounce,
-  canvasImageSize,
   pageId,
   pageTitle,
   pageImageUrl,
@@ -887,21 +855,6 @@ const BlockRow = memo(function BlockRow({
           onDeleteTag={onDeleteTag ? (tagId) => onDeleteTag(block.id, tagId) : undefined}
         />
       )}
-      {isPrimarySelected &&
-        onUpdateBlock &&
-        canvasImageSize &&
-        canvasImageSize.w > 0 &&
-        canvasImageSize.h > 0 && (
-          <BlockGeometryControls
-            block={block}
-            imageNatural={canvasImageSize}
-            onUpdateBlock={onUpdateBlock}
-            onAnnounce={onAnnounce}
-            splitAxis={splitAxis}
-            onSplitAxisChange={onSplitAxisChange}
-            onSplitBlock={onSplitBlock}
-          />
-        )}
     </RowShell>
   )
 })
@@ -922,13 +875,10 @@ interface ContentPaneProps {
     opts?: { toggle?: boolean; range?: boolean; orderedIds?: string[] },
   ) => void
   canMerge?: boolean
-  selectionHasTable?: boolean
   onMergeBlocks?: () => void
   onContent: (id: string, content: string) => void
   onLabel: (id: string, label: string) => void
-  onBulkLabel?: (ids: string[], label: string) => void
   onConfirmed: (id: string, confirmed: boolean) => void
-  onBulkConfirmed?: (ids: string[], confirmed: boolean) => void
   onDelete: (id: string) => void
   onDeleteBlocks?: (ids: string[]) => void
   onSaveTable: (serverId: number, grid: TableGrid) => Promise<string>
@@ -962,14 +912,6 @@ interface ContentPaneProps {
   onDraftReject: (serverId: number) => void
   /** Reading order: governed by the rows, not by a second list. */
   onMove?: (id: string, dir: -1 | 1) => void
-  /** Geometry updates routed through `onUpdateBlock` (display coordinates). */
-  onUpdateBlock?: (id: string, points: Pt[], opts?: UpdateBlockOptions) => void
-  /** Split orientation and split action shared with `StudioCanvas`. */
-  splitAxis?: SplitAxis
-  onSplitAxisChange?: (axis: SplitAxis) => void
-  onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
-  /** Preview canvas dimensions for clamping block geometry edits. */
-  canvasImageSize?: { w: number; h: number } | null
   onReorderReset?: () => void
   colorFor?: (label: string) => string
   /** It serves only to open the project's rules: nothing is annotated here. */
@@ -1035,13 +977,10 @@ export default function ContentPane({
   selectedIds,
   onSelect,
   canMerge = false,
-  selectionHasTable = false,
   onMergeBlocks,
   onContent,
   onLabel,
-  onBulkLabel,
   onConfirmed,
-  onBulkConfirmed,
   onDelete,
   onDeleteBlocks,
   onSaveTable,
@@ -1061,11 +1000,6 @@ export default function ContentPane({
   onConfirmAllDrafts,
   onDraftReject,
   onMove,
-  onUpdateBlock,
-  splitAxis,
-  onSplitAxisChange,
-  onSplitBlock,
-  canvasImageSize,
   onReorderReset,
   colorFor,
   projectId,
@@ -1088,7 +1022,6 @@ export default function ContentPane({
   onDeleteComment,
 }: ContentPaneProps) {
   const { t, tn } = useI18n()
-  const announce = useLiveAnnounce()
   const display = useDisplaySettings()
   const activeFontSize = fontSize ?? display.settings.fontSize
   const setFontSize = (next: number) => {
@@ -1112,7 +1045,6 @@ export default function ContentPane({
   const [keyboardDialogOpen, setKeyboardDialogOpen] = useState(false)
   const { keyboard, saveKeyboard } = useVirtualKeyboard(projectId)
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({})
-  const [announcement, setAnnouncement] = useState('')
 
   const isCommentsOpen = (blockId: string, count: number, isSelected: boolean) =>
     openComments[blockId] ?? (isSelected && count > 0)
@@ -1232,18 +1164,6 @@ export default function ContentPane({
   const selectedBlocks = sortedBlocks.filter((b) => selectedSet.has(b.id))
   const isMultiSelect = selectedBlocks.length >= 2
   const bulkSelectedIds = selectedBlocks.map((b) => b.id)
-  const bulkUniqueLabels = new Set(selectedBlocks.map((b) => b.label))
-  const bulkSharedLabel = bulkUniqueLabels.size === 1 ? selectedBlocks[0].label : ''
-  const bulkAllConfirmed = isMultiSelect && selectedBlocks.every((b) => b.confirmed)
-  const bulkClassOptions = [
-    ...(bulkSharedLabel
-      ? []
-      : [{ value: '', label: t('annotate.bulkClassMixed'), disabled: true }]),
-    ...labels.map((l) => ({
-      value: l.name,
-      label: labelName(l.name),
-    })),
-  ]
   const bulkDeleteRef = useRef(() => {})
   bulkDeleteRef.current = () => {
     if (onDeleteBlocks) onDeleteBlocks(bulkSelectedIds)
@@ -1400,96 +1320,6 @@ export default function ContentPane({
         </>
       }
     >
-      {isMultiSelect && (
-        <div
-          role="toolbar"
-          aria-label={t('annotate.bulkActions')}
-          data-testid="content-bulk-bar"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-1.5"
-        >
-          <span className="mono text-2xs font-medium text-[color:var(--color-ink-2)]">
-            {t('annotate.bulkActions')} ·{' '}
-            {t('annotate.selectedCount', { n: selectedBlocks.length })}
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {labels.length > 0 && (
-              <Select
-                value={bulkSharedLabel}
-                onChange={(nextLabel) => {
-                  if (!nextLabel) return
-                  if (onBulkLabel) {
-                    onBulkLabel(bulkSelectedIds, nextLabel)
-                  } else {
-                    for (const id of bulkSelectedIds) onLabel(id, nextLabel)
-                  }
-                  announce(
-                    t('canvas.announceBlocksLabelChanged', {
-                      label: labelName(nextLabel),
-                      n: bulkSelectedIds.length,
-                    }),
-                  )
-                }}
-                ariaLabel={t('annotate.bulkClassAria')}
-                title={t('annotate.bulkClassAria')}
-                className="fld !h-7 !w-auto !py-0 text-xs"
-                options={bulkClassOptions}
-              />
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                const nextConfirmed = !bulkAllConfirmed
-                if (onBulkConfirmed) {
-                  onBulkConfirmed(bulkSelectedIds, nextConfirmed)
-                } else {
-                  for (const id of bulkSelectedIds) onConfirmed(id, nextConfirmed)
-                }
-                announce(
-                  t(
-                    nextConfirmed
-                      ? 'canvas.announceBlocksConfirmed'
-                      : 'canvas.announceBlocksUnconfirmed',
-                    { n: bulkSelectedIds.length },
-                  ),
-                )
-              }}
-              aria-pressed={bulkAllConfirmed}
-              className="btn btn-sm"
-            >
-              <IconCheck size={12} />
-              <span>
-                {bulkAllConfirmed ? t('annotate.bulkUnconfirm') : t('annotate.bulkConfirm')}
-              </span>
-            </button>
-            {onMergeBlocks && (
-              <button
-                type="button"
-                onClick={() => {
-                  onMergeBlocks()
-                  announce(t('canvas.announceBlocksMerged', { n: bulkSelectedIds.length }))
-                }}
-                disabled={!canMerge}
-                title={selectionHasTable ? t('annotate.mergeNoTable') : t('annotate.merge')}
-                className="btn btn-sm"
-              >
-                <IconMerge size={12} />
-                <span>{t('annotate.mergeCount', { n: bulkSelectedIds.length })}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={deleteSelection}
-              aria-label={t('annotate.bulkDeleteAria', { n: bulkSelectedIds.length })}
-              title={t('annotate.bulkDeleteAria', { n: bulkSelectedIds.length })}
-              className="btn btn-sm text-[color:var(--color-sig-text)]"
-            >
-              <IconTrash size={12} />
-              <span>{t('common.delete')}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
       {consensus?.summary}
 
       {rulesInlineOpen && projectId != null && (
@@ -1565,7 +1395,6 @@ export default function ContentPane({
                   canMoveUp={i > 0}
                   canMoveDown={i < sortedBlocks.length - 1}
                   selected={selected}
-                  isPrimarySelected={selectedId === block.id}
                   color={colorFor?.(block.label)}
                   labels={labels}
                   onLabel={onLabel}
@@ -1578,12 +1407,6 @@ export default function ContentPane({
                   canMerge={canMerge}
                   onMergeBlocks={onMergeBlocks}
                   onMove={onMove}
-                  onUpdateBlock={onUpdateBlock}
-                  splitAxis={selectedId === block.id ? splitAxis : undefined}
-                  onSplitAxisChange={onSplitAxisChange}
-                  onSplitBlock={onSplitBlock}
-                  onAnnounce={setAnnouncement}
-                  canvasImageSize={canvasImageSize}
                   pageId={pageId}
                   pageTitle={pageTitle}
                   pageImageUrl={pageImageUrl}
@@ -1738,10 +1561,6 @@ export default function ContentPane({
           onClose={() => setKeyboardDialogOpen(false)}
         />
       )}
-
-      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-        {announcement}
-      </div>
     </Module>
   )
 }

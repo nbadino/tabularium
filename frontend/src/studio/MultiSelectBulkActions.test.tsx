@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import type React from 'react'
 import { useImperativeHandle } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ import { setLocale } from '../i18n'
 import type { LabelDef, PageItem } from '../lib/types'
 import { DeleteToast } from './components/CanvasNotices'
 import ContentPane from './components/ContentPane'
+import SelectionActionBar from './components/SelectionActionBar'
 import StudioCanvas from './StudioCanvas'
 import type { DisplayBlock } from './types'
 import { useTableGrids } from './useTableGrids'
@@ -214,13 +215,14 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('StudioCanvas floating SelectionActionBar & multi-select keyboard/drag', () => {
-  it('renders SelectionActionBar for 2+ selected blocks, hides Merge for Table, and announces bulk actions', () => {
-    const onSelect = vi.fn()
+describe('Docked SelectionActionBar & StudioCanvas multi-select keyboard/drag', () => {
+  it('renders docked SelectionActionBar for 2+ selected blocks, hides Merge for Table, and announces bulk actions', () => {
+    const onDeselect = vi.fn()
     const onBulkLabel = vi.fn()
     const onBulkConfirmed = vi.fn()
-    const onMergeBlocks = vi.fn()
-    const onDeleteBlocks = vi.fn()
+    const onMerge = vi.fn()
+    const onDelete = vi.fn()
+    const onAnnounce = vi.fn()
     const blocks = [
       makeBlock('b1', 1, 'Text', 10, 10, false),
       makeBlock('b2', 2, 'Text', 10, 70, false),
@@ -228,26 +230,17 @@ describe('StudioCanvas floating SelectionActionBar & multi-select keyboard/drag'
     ]
 
     const { rerender } = render(
-      <StudioCanvas
-        imageUrl="/scan.jpg"
-        imageNatural={{ w: 1000, h: 1400 }}
-        blocks={blocks}
-        selectedId="b1"
-        selectedIds={['b1']}
-        tool="select"
+      <SelectionActionBar
+        variant="docked"
+        selectedBlocks={[blocks[0]]}
         labels={LABELS}
-        activeLabel="Text"
-        showFlow={false}
-        colorFor={() => '#4b5d16'}
-        onSelect={onSelect}
-        onAddBlock={vi.fn()}
-        onUpdateBlock={vi.fn()}
-        onDeleteBlock={vi.fn()}
-        onDeleteBlocks={onDeleteBlocks}
+        canMerge={false}
         onBulkLabel={onBulkLabel}
         onBulkConfirmed={onBulkConfirmed}
-        canMerge={false}
-        onMergeBlocks={onMergeBlocks}
+        onMerge={onMerge}
+        onDelete={onDelete}
+        onDeselect={onDeselect}
+        onAnnounce={onAnnounce}
       />,
     )
 
@@ -256,31 +249,23 @@ describe('StudioCanvas floating SelectionActionBar & multi-select keyboard/drag'
 
     // Shown for 2 non-table blocks (includes Merge)
     rerender(
-      <StudioCanvas
-        imageUrl="/scan.jpg"
-        imageNatural={{ w: 1000, h: 1400 }}
-        blocks={blocks}
-        selectedId="b2"
-        selectedIds={['b1', 'b2']}
-        tool="select"
+      <SelectionActionBar
+        variant="docked"
+        selectedBlocks={[blocks[0], blocks[1]]}
         labels={LABELS}
-        activeLabel="Text"
-        showFlow={false}
-        colorFor={() => '#4b5d16'}
-        onSelect={onSelect}
-        onAddBlock={vi.fn()}
-        onUpdateBlock={vi.fn()}
-        onDeleteBlock={vi.fn()}
-        onDeleteBlocks={onDeleteBlocks}
+        canMerge={true}
         onBulkLabel={onBulkLabel}
         onBulkConfirmed={onBulkConfirmed}
-        canMerge={true}
-        onMergeBlocks={onMergeBlocks}
+        onMerge={onMerge}
+        onDelete={onDelete}
+        onDeselect={onDeselect}
+        onAnnounce={onAnnounce}
       />,
     )
 
     const bar = screen.getByTestId('selection-action-bar')
     expect(bar).toHaveTextContent('2 selected')
+    expect(bar.className).not.toContain('float-layer')
     expect(screen.getByRole('button', { name: 'Merge' })).toBeEnabled()
 
     // Bulk class change via Select
@@ -288,47 +273,38 @@ describe('StudioCanvas floating SelectionActionBar & multi-select keyboard/drag'
     fireEvent.click(classTrigger)
     fireEvent.click(screen.getByRole('option', { name: 'Header' }))
     expect(onBulkLabel).toHaveBeenCalledWith(['b1', 'b2'], 'Header')
-    expect(screen.getByRole('status').textContent).toContain('Changed class to Header for 2 blocks')
+    expect(onAnnounce).toHaveBeenLastCalledWith('Changed class to Header for 2 blocks')
 
     // Bulk confirm
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(onBulkConfirmed).toHaveBeenCalledWith(['b1', 'b2'], true)
-    expect(screen.getByRole('status').textContent).toContain('Confirmed 2 blocks')
+    expect(onAnnounce).toHaveBeenLastCalledWith('Confirmed 2 blocks')
 
     // Bulk delete & deselect
     fireEvent.click(screen.getByRole('button', { name: 'Delete 2 selected blocks' }))
-    expect(onDeleteBlocks).toHaveBeenCalledWith(['b1', 'b2'])
+    expect(onDelete).toHaveBeenCalledWith(['b1', 'b2'])
     fireEvent.click(screen.getByRole('button', { name: 'Deselect' }))
-    expect(onSelect).toHaveBeenCalledWith(null)
+    expect(onDeselect).toHaveBeenCalledTimes(1)
 
     // When a Table is part of selection, Merge is hidden
     rerender(
-      <StudioCanvas
-        imageUrl="/scan.jpg"
-        imageNatural={{ w: 1000, h: 1400 }}
-        blocks={blocks}
-        selectedId="b3"
-        selectedIds={['b1', 'b3']}
-        tool="select"
+      <SelectionActionBar
+        variant="docked"
+        selectedBlocks={[blocks[0], blocks[2]]}
         labels={LABELS}
-        activeLabel="Text"
-        showFlow={false}
-        colorFor={() => '#4b5d16'}
-        onSelect={onSelect}
-        onAddBlock={vi.fn()}
-        onUpdateBlock={vi.fn()}
-        onDeleteBlock={vi.fn()}
-        onDeleteBlocks={onDeleteBlocks}
+        canMerge={false}
         onBulkLabel={onBulkLabel}
         onBulkConfirmed={onBulkConfirmed}
-        canMerge={false}
-        onMergeBlocks={onMergeBlocks}
+        onMerge={onMerge}
+        onDelete={onDelete}
+        onDeselect={onDeselect}
+        onAnnounce={onAnnounce}
       />,
     )
     expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull()
   })
 
-  it('applies Delete (not Backspace) and union-clamped arrow nudges to all selectedIds', () => {
+  it('applies Delete (not Backspace) and union-clamped arrow nudges to all selectedIds without rendering a floating bar', () => {
     const onDeleteBlocks = vi.fn()
     const onDeleteBlock = vi.fn()
     const onMoveBlocks = vi.fn()
@@ -343,7 +319,6 @@ describe('StudioCanvas floating SelectionActionBar & multi-select keyboard/drag'
         selectedId="b2"
         selectedIds={['b1', 'b2']}
         tool="select"
-        labels={LABELS}
         activeLabel="Text"
         showFlow={false}
         colorFor={() => '#4b5d16'}
@@ -356,6 +331,7 @@ describe('StudioCanvas floating SelectionActionBar & multi-select keyboard/drag'
       />,
     )
 
+    expect(screen.queryByTestId('selection-action-bar')).toBeNull()
     const lighttable = container.querySelector('.lighttable') as HTMLElement
 
     // Shift+ArrowRight requests +20, clamped to +10 by union bbox right edge (190 -> 200)
@@ -378,69 +354,6 @@ describe('StudioCanvas floating SelectionActionBar & multi-select keyboard/drag'
     expect(onDeleteBlocks).toHaveBeenCalledWith(['b1', 'b2'])
   })
 
-  it('moves multi-selected blocks via single-pointer SelectionActionBar buttons with union clamping and polite announcement', () => {
-    const onMoveBlocks = vi.fn()
-    const onUpdateBlock = vi.fn()
-    // Image bounds 200x200; b1 at x=10..90, b2 at x=110..190 (union max +dx is +10)
-    const blocks = [makeBlock('b1', 1, 'Text', 10, 10), makeBlock('b2', 2, 'Text', 110, 70)]
-
-    const { rerender } = render(
-      <StudioCanvas
-        imageUrl="/scan.jpg"
-        imageNatural={{ w: 200, h: 200 }}
-        blocks={blocks}
-        selectedId="b2"
-        selectedIds={['b1', 'b2']}
-        tool="select"
-        labels={LABELS}
-        activeLabel="Text"
-        showFlow={false}
-        colorFor={() => '#4b5d16'}
-        onSelect={vi.fn()}
-        onAddBlock={vi.fn()}
-        onUpdateBlock={onUpdateBlock}
-        onMoveBlocks={onMoveBlocks}
-        onDeleteBlock={vi.fn()}
-      />,
-    )
-
-    // Toggle step from 8px -> 20px, then click Move right -> clamped to +10
-    fireEvent.click(screen.getByRole('button', { name: /Move step: 8px/i }))
-    fireEvent.click(screen.getByRole('button', { name: 'Move selected blocks right' }))
-    expect(onMoveBlocks).toHaveBeenLastCalledWith(['b1', 'b2'], 10, 0)
-    expect(screen.getByRole('status').textContent).toContain('Moved 2 blocks by 10, 0')
-
-    // Fallback to onUpdateBlock when onMoveBlocks is omitted
-    rerender(
-      <StudioCanvas
-        imageUrl="/scan.jpg"
-        imageNatural={{ w: 200, h: 200 }}
-        blocks={blocks}
-        selectedId="b2"
-        selectedIds={['b1', 'b2']}
-        tool="select"
-        labels={LABELS}
-        activeLabel="Text"
-        showFlow={false}
-        colorFor={() => '#4b5d16'}
-        onSelect={vi.fn()}
-        onAddBlock={vi.fn()}
-        onUpdateBlock={onUpdateBlock}
-        onDeleteBlock={vi.fn()}
-      />,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Move selected blocks down' }))
-    expect(onUpdateBlock).toHaveBeenCalledWith('b1', [
-      { x: 10, y: 30 },
-      { x: 90, y: 70 },
-    ])
-    expect(onUpdateBlock).toHaveBeenCalledWith('b2', [
-      { x: 110, y: 90 },
-      { x: 190, y: 130 },
-    ])
-    expect(screen.getByRole('status').textContent).toContain('Moved 2 blocks by 0, 20')
-  })
-
   it('synchronizes sibling Konva nodes during group drag and commits one union-clamped move', () => {
     const onMoveBlocks = vi.fn()
     const blocks = [makeBlock('b1', 1, 'Text', 10, 10), makeBlock('b2', 2, 'Text', 110, 70)]
@@ -458,7 +371,6 @@ describe('StudioCanvas floating SelectionActionBar & multi-select keyboard/drag'
         selectedId="b2"
         selectedIds={['b1', 'b2']}
         tool="select"
-        labels={LABELS}
         activeLabel="Text"
         showFlow={false}
         colorFor={() => '#4b5d16'}
@@ -497,10 +409,8 @@ describe('StudioCanvas floating SelectionActionBar & multi-select keyboard/drag'
   })
 })
 
-describe('ContentPane bulk actions bar and multi-select Delete key', () => {
-  it('mirrors bulk Class, Confirm, Merge, and Delete controls and deletes all selectedIds on Delete key', () => {
-    const onBulkLabel = vi.fn()
-    const onBulkConfirmed = vi.fn()
+describe('ContentPane multi-select Delete key without duplicate bulk bar', () => {
+  it('omits content-bulk-bar and deletes all selectedIds on Delete key', () => {
     const onDeleteBlocks = vi.fn()
     const onMergeBlocks = vi.fn()
     const blocks = [
@@ -521,9 +431,7 @@ describe('ContentPane bulk actions bar and multi-select Delete key', () => {
           onMergeBlocks={onMergeBlocks}
           onContent={vi.fn()}
           onLabel={vi.fn()}
-          onBulkLabel={onBulkLabel}
           onConfirmed={vi.fn()}
-          onBulkConfirmed={onBulkConfirmed}
           onDelete={vi.fn()}
           onDeleteBlocks={onDeleteBlocks}
           onSaveTable={vi.fn()}
@@ -537,36 +445,14 @@ describe('ContentPane bulk actions bar and multi-select Delete key', () => {
       </LiveAnnouncer>,
     )
 
-    const bulkBar = screen.getByTestId('content-bulk-bar')
-    expect(bulkBar).toHaveTextContent('2 selected')
-
-    // Bulk class change
-    fireEvent.click(
-      within(bulkBar).getByRole('combobox', { name: 'Change class for selected blocks' }),
-    )
-    const bulkListbox = screen.getByRole('listbox', { name: 'Change class for selected blocks' })
-    fireEvent.click(within(bulkListbox).getByRole('option', { name: 'Header' }))
-    expect(onBulkLabel).toHaveBeenCalledWith(['b1', 'b2'], 'Header')
-
-    // Bulk confirm
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
-    expect(onBulkConfirmed).toHaveBeenCalledWith(['b1', 'b2'], true)
-
-    // Bulk delete button
-    fireEvent.click(screen.getByRole('button', { name: 'Delete 2 selected blocks' }))
-    expect(onDeleteBlocks).toHaveBeenCalledWith(['b1', 'b2'])
+    expect(screen.queryByTestId('content-bulk-bar')).toBeNull()
 
     // Keyboard Delete on a selected row's order button deletes all selected blocks
-    onDeleteBlocks.mockClear()
     const row1Btn = document.querySelector(
       '#content-row-b1 button[aria-pressed]',
     ) as HTMLButtonElement
     fireEvent.keyDown(row1Btn, { key: 'Delete' })
     expect(onDeleteBlocks).toHaveBeenCalledWith(['b1', 'b2'])
-
-    // LiveAnnouncer received polite announcement
-    const politeRegion = document.querySelector('[data-live-announcer="polite"]')
-    expect(politeRegion?.textContent).toContain('Confirmed 2 blocks')
   })
 })
 

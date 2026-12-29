@@ -322,6 +322,18 @@ const StudioHeader = memo(function StudioHeader({
                   muted: false,
                 },
                 {
+                  id: 'copyPaste',
+                  keys: 'Ctrl+C / Ctrl+V',
+                  desc: t('studio.shortcutCopyPaste'),
+                  muted: false,
+                },
+                {
+                  id: 'duplicate',
+                  keys: 'Ctrl+D',
+                  desc: t('studio.shortcutDuplicate'),
+                  muted: false,
+                },
+                {
                   id: 'verify',
                   keys: 'Ctrl+Enter',
                   desc: t('studio.shortcutVerify'),
