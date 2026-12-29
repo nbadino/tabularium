@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 
 import pytest
@@ -22,12 +21,10 @@ def _checkpoint(parent: Path, name: str = "checkpoint") -> Path:
 
 
 @pytest.fixture(autouse=True)
-def _clean_installed_model():
-    """Keep the shared test data root clean: this suite installs a real model directory."""
+def _clean_installed_model(tmp_path: Path, monkeypatch):
+    """Isolate MODELS_DIR per test so worker reuse never collides with other suites."""
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path / "models")
     yield
-    target = config.MODELS_DIR / ADAPTER
-    if target.exists():
-        shutil.rmtree(target, ignore_errors=True)
 
 
 def test_import_installs_a_checkpoint(tmp_path: Path) -> None:

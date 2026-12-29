@@ -261,7 +261,7 @@ def replace(
     # --- Transactional apply -------------------------------------------------
     updated_revisions: dict[int, int] = {}
     with annotationstore.writing() as writer:
-        rows = index.candidates_for_replace(
+        candidate_rows = index.candidates_for_replace(
             project_id,
             collection_id=payload.collection_id,
             status=payload.status,
@@ -272,7 +272,7 @@ def replace(
         pending: list[
             tuple[dict[str, Any], dict | None, str | None, dict | None, list[dict], int, int]
         ] = []
-        for row in rows:
+        for row in candidate_rows:
             grid = row["grid"]
             content = str(row["content"] or "")
             if grid is not None:
@@ -385,15 +385,15 @@ def replace(
                 )
 
         total_replacements = 0
-        for row, grid, new_content, new_grid, _, _, rcount in pending:
+        for row, _grid, updated_content, updated_grid, _, _, rcount in pending:
             block_id = int(row["block_id"])
-            if new_grid is not None:
-                writer.upsert_table(block_id, new_grid)
-            elif new_content is not None:
+            if updated_grid is not None:
+                writer.upsert_table(block_id, updated_grid)
+            elif updated_content is not None:
                 blockssvc.rebase_block_tags_if_changed(
-                    writer, block_id, str(row["content"] or ""), new_content
+                    writer, block_id, str(row["content"] or ""), updated_content
                 )
-                writer.update_fields(block_id, {"content": new_content})
+                writer.update_fields(block_id, {"content": updated_content})
             writer.mark_edited(block_id)
             total_replacements += rcount
 
