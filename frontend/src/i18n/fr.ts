@@ -162,6 +162,7 @@ export const fr: Dict = {
     invert: 'Inverser les couleurs',
     overlays: 'Cadres des blocs',
     overlayOpacity: 'Opacité des cadres',
+    autoCenterSelection: 'Centrer le bloc sélectionné',
     peekHint: 'Maintenir O pour voir la numérisation brute',
     fontSizeAria: 'Taille du texte de transcription',
     fontSizeDecrease: 'Réduire la taille du texte',
@@ -2893,8 +2894,7 @@ export const fr: Dict = {
       'Le scan porte exactement ces nombres et la somme y est fausse aussi : la cellule reste telle qu’imprimée et la somme ne compte plus comme une erreur. Si vous modifiez l’un de ses nombres, elle est à revérifier.',
     loadFailed: 'La grille n’a pas pu être chargée depuis le serveur.',
     saveFailed: 'Échec de l’enregistrement.',
-    saveFailedWith:
-      'Échec de l’enregistrement : {msg}. Attendez que l’autosave enregistre le bloc, puis réessayez.',
+    discardAndClose: 'Abandonner et fermer',
     mergeConflict:
       'La zone sélectionnée contient des cellules déjà fusionnées. Passez à «Sélectionner une cellule», séparez-les, puis réessayez la fusion.',
     notMerged: 'La cellule sélectionnée n’est pas fusionnée : il n’y a rien à séparer.',
@@ -2960,6 +2960,8 @@ export const fr: Dict = {
     fit: 'Ajuster',
     fitTitle: 'Ramène la page au cadrage initial',
     zoom100Title: 'Taille réelle (100 %)',
+    focusBlock: 'Centrer le bloc',
+    focusBlockTitle: 'Cadrer le bloc sélectionné (Alt+Maj+F)',
     viewportControls: 'Contrôles de vue',
     panControls: 'Déplacer la vue',
     panLeft: 'Déplacer la vue à gauche',
@@ -2989,6 +2991,7 @@ export const fr: Dict = {
     announceSplitGuide: 'Guide de division à {pct} %',
     announceZoom: 'Zoom {pct} %',
     announceFit: 'Page ajustée ({pct} %)',
+    announceFocusBlock: 'Bloc sélectionné cadré',
     announcePanLeft: 'Vue déplacée à gauche',
     announcePanRight: 'Vue déplacée à droite',
     announcePanUp: 'Vue déplacée vers le haut',
@@ -3570,6 +3573,8 @@ export const fr: Dict = {
     cancellingNote:
       'Annulation en cours : le benchmark s’arrêtera après la page en cours et fermera le serveur local éventuel.',
     cancelledNote: 'Benchmark annulé. Les modèles déjà terminés restent visibles ci-dessous.',
+    endpointUrl: 'URL du point de terminaison',
+    servedModel: 'Nom du modèle servi',
     order: 'Ordre (↓)',
     tables: 'Tableaux ok',
     seconds: 'Secondes',

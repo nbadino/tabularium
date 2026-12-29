@@ -158,6 +158,7 @@ export const it = {
     invert: 'Inverti colori',
     overlays: 'Riquadri blocchi',
     overlayOpacity: 'Opacità riquadri',
+    autoCenterSelection: 'Centra blocco selezionato',
     peekHint: 'Tieni premuto O per vedere la scansione originale',
     fontSizeAria: 'Dimensione testo trascrizione',
     fontSizeDecrease: 'Riduci dimensione testo',
@@ -2867,8 +2868,7 @@ export const it = {
       'La scansione riporta proprio questi numeri e la somma non torna nemmeno lì: la cella resta com’è stampata e la somma smette di contare come errore. Se cambi uno dei suoi numeri torna da controllare.',
     loadFailed: 'Griglia non caricata dal server.',
     saveFailed: 'Salvataggio non riuscito.',
-    saveFailedWith:
-      'Salvataggio non riuscito: {msg}. Attendi che l’autosave registri il blocco, poi riprova.',
+    discardAndClose: 'Scarta e chiudi',
     mergeConflict:
       'L’area selezionata contiene celle già unite. Passa a «Seleziona cella», separale, poi riprova l’unione.',
     notMerged: 'La cella selezionata non è unita: non c’è nulla da separare.',
@@ -2931,6 +2931,8 @@ export const it = {
     fit: 'Adatta',
     fitTitle: 'Riporta la pagina all’inquadratura iniziale',
     zoom100Title: 'Dimensione reale (100%)',
+    focusBlock: 'Centra blocco',
+    focusBlockTitle: 'Inquadra il blocco selezionato (Alt+Shift+F)',
     viewportControls: 'Controlli vista',
     panControls: 'Sposta vista',
     panLeft: 'Sposta vista a sinistra',
@@ -2960,6 +2962,7 @@ export const it = {
     announceSplitGuide: 'Guida di divisione al {pct}%',
     announceZoom: 'Zoom {pct}%',
     announceFit: 'Pagina adattata ({pct}%)',
+    announceFocusBlock: 'Blocco selezionato inquadrato',
     announcePanLeft: 'Vista spostata a sinistra',
     announcePanRight: 'Vista spostata a destra',
     announcePanUp: 'Vista spostata in alto',
@@ -3536,6 +3539,8 @@ export const it = {
     cancellingNote:
       'Annullamento in corso: il benchmark si fermerà al termine della pagina corrente e chiuderà l’eventuale server locale.',
     cancelledNote: 'Benchmark annullato. I modelli già completati restano visibili qui sotto.',
+    endpointUrl: 'URL endpoint',
+    servedModel: 'Nome modello servito',
     order: 'Ordine (↓)',
     tables: 'Tabelle ok',
     seconds: 'Secondi',

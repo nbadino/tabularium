@@ -31,7 +31,7 @@ from ..schemas import (
 )
 from ..services import auth as authsvc
 from ..services import collections as collectionsvc
-from ..services import images, review_queue, table_checks
+from ..services import images, live, review_queue, table_checks
 from ..services import page_work as worksvc
 from ..services import pages as pagesvc
 from ..services import trash as trashsvc
@@ -352,27 +352,26 @@ def update_page(
             raise AppError(409, "protected_transition")
     _get_page_or_404(page_id)
     pagestore.update_fields(page_id, updates)
-    if True:
-        row = _get_page_or_404(page_id)
-        return PageOut(
-            id=row["id"],
-            project_id=row["project_id"],
-            rel_path=row["rel_path"],
-            abs_path=row["abs_path"],
-            source_kind=row["source_kind"],
-            pdf_page=row["pdf_page"],
-            width=row["width"],
-            height=row["height"],
-            issue_date=row["issue_date"],
-            issue_no=row["issue_no"],
-            page_no=row["page_no"],
-            page_type=row["page_type"],
-            status=row["status"],
-            created_at=row["created_at"],
-            annotation_revision=row["annotation_revision"],
-            collection_id=row["collection_id"],
-            sort_order=row["sort_order"],
-        )
+    row = _get_page_or_404(page_id)
+    return PageOut(
+        id=row["id"],
+        project_id=row["project_id"],
+        rel_path=row["rel_path"],
+        abs_path=row["abs_path"],
+        source_kind=row["source_kind"],
+        pdf_page=row["pdf_page"],
+        width=row["width"],
+        height=row["height"],
+        issue_date=row["issue_date"],
+        issue_no=row["issue_no"],
+        page_no=row["page_no"],
+        page_type=row["page_type"],
+        status=row["status"],
+        created_at=row["created_at"],
+        annotation_revision=row["annotation_revision"],
+        collection_id=row["collection_id"],
+        sort_order=row["sort_order"],
+    )
 
 
 @router.post("/api/projects/{project_id}/pages/reorder", response_model=PageReorderOut)
@@ -422,9 +421,9 @@ def approve_page(
         if key in readiness
     }
     if accepted:
-        from .blocks import _notify_live
-
-        _notify_live(page_id, accepted.get("annotation_revision"), "approval", user)
+        live.notify_annotations_changed(
+            page_id, accepted.get("annotation_revision"), "approval", user
+        )
     return readiness
 
 
@@ -454,10 +453,8 @@ def approve_pages_bulk(
         actor=user,
     )
     accepted_revisions = report.pop("accepted_revisions")
-    from .blocks import _notify_live
-
     for pid, revision in accepted_revisions.items():
-        _notify_live(pid, revision, "approval", user)
+        live.notify_annotations_changed(pid, revision, "approval", user)
     return report
 
 

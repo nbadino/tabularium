@@ -4,12 +4,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Modal } from '../../app/ui'
 import type { TableChecksOut, TableGrid } from '../../lib/types'
 import type { GridConsensus } from '../consensus'
 import type { ImageFocus } from './TablePageImage'
 
 const mockSelect = vi.fn<(r: number, c: number) => boolean>()
+const mockInsertText = vi.fn<(text: string) => boolean>()
 let mockEditing = false
 let lastImageFocus: ImageFocus | null = null
 
@@ -47,7 +49,10 @@ vi.mock('./UniverSheet', () => ({
         },
         isEditing: () => mockEditing,
         commit: async () => {},
-        insertText: () => true,
+        insertText: (text: string) => {
+          mockInsertText(text)
+          return true
+        },
       })
       return () => latestRef.current.onControllerChange?.(null)
     }, [])
@@ -208,6 +213,7 @@ function setupFetchMock(
 beforeEach(() => {
   clearVirtualKeyboardCache()
   mockSelect.mockReset()
+  mockInsertText.mockReset()
   mockEditing = false
   lastImageFocus = null
 })
@@ -414,29 +420,405 @@ describe('TableWorkspacePanel sum stepper, focus band, and Structure track menu'
     expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-rows', '4')
 
     // Insert row below: rows 4 -> 5
-    await user.click(insertRowBelow)
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /aggiungi una riga|add a row|ajouter une ligne/i,
+      }),
+    )
     expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-rows', '5')
 
     // Insert col left: cols 3 -> 4
-    await user.click(insertColLeft)
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /inserisci una colonna a sinistra|insert column left|insérer une colonne à gauche/i,
+      }),
+    )
     expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-cols', '4')
 
     // Insert col right: cols 4 -> 5
-    await user.click(insertColRight)
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /aggiungi una colonna|add a column|ajouter une colonne/i,
+      }),
+    )
     expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-cols', '5')
 
     // Delete row opens confirmation dialog; accepting removes row (5 -> 4)
-    await user.click(deleteRow)
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /togli una riga|remove a row|retirer une ligne/i,
+      }),
+    )
     const dialog1 = await screen.findByRole('dialog')
     const confirmBtn1 = dialog1.querySelector('button.btn-danger') as HTMLButtonElement
     await user.click(confirmBtn1)
     await waitFor(() => expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-rows', '4'))
 
     // Delete col opens confirmation dialog; accepting removes col (5 -> 4)
-    await user.click(deleteCol)
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /togli una colonna|remove a column|retirer une colonne/i,
+      }),
+    )
     const dialog2 = await screen.findByRole('dialog')
     const confirmBtn2 = dialog2.querySelector('button.btn-danger') as HTMLButtonElement
     await user.click(confirmBtn2)
     await waitFor(() => expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-cols', '4'))
+  })
+})
+
+describe('TableWorkspacePanel error recovery and nested dialog shortcut guards', () => {
+  it('renders ErrorNotice with Retry when table load fails and recovers on click', async () => {
+    const user = userEvent.setup()
+    const grid = makeSampleGrid()
+    let tableAttempts = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/tables/checks')) {
+        return new Response(JSON.stringify(makeChecks()), { status: 200 })
+      }
+      if (url.includes('/consensus')) {
+        return new Response(
+          JSON.stringify({ run_id: null, models: [], cells: [], extra_rows: [] }),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/table-headers')) {
+        return new Response(JSON.stringify({ items: [] }), { status: 200 })
+      }
+      if (url.includes('/virtual-keyboard')) {
+        return new Response(JSON.stringify({ ...DEFAULT_PROJECT_KEYBOARD, is_default: true }), {
+          status: 200,
+        })
+      }
+      if (url.includes('/table')) {
+        tableAttempts += 1
+        if (tableAttempts === 1) {
+          return new Response(JSON.stringify({ detail: 'Database temporarily unavailable' }), {
+            status: 503,
+            statusText: 'Service Unavailable',
+          })
+        }
+        return new Response(JSON.stringify({ grid }), { status: 200 })
+      }
+      return new Response(JSON.stringify({}), { status: 200 })
+    })
+
+    render(
+      <ConfirmProvider>
+        <TableWorkspacePanel
+          serverId={10}
+          projectId={3}
+          pageImageUrl={null}
+          pageId={null}
+          pageImageSize={null}
+          onSaveTable={vi.fn().mockResolvedValue('')}
+        />
+      </ConfirmProvider>,
+    )
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toBeInTheDocument()
+    const retryBtn = screen.getByRole('button', { name: /riprova|retry|réessayer/i })
+    await user.click(retryBtn)
+
+    await screen.findByTestId('mock-univer')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(tableAttempts).toBe(2)
+  })
+
+  it('displays inline ErrorNotice with Retry on save failure and clears on retry without showing Discard during normal editing', async () => {
+    const user = userEvent.setup()
+    setupFetchMock()
+    const onSaveTable = vi
+      .fn<(id: number, grid: TableGrid) => Promise<string>>()
+      .mockRejectedValueOnce(new Error('Transient save error'))
+      .mockResolvedValueOnce('<table></table>')
+
+    render(
+      <ConfirmProvider>
+        <TableWorkspacePanel
+          serverId={10}
+          projectId={3}
+          pageImageUrl={null}
+          pageId={null}
+          pageImageSize={null}
+          onSaveTable={onSaveTable}
+        />
+      </ConfirmProvider>,
+    )
+
+    await screen.findByTestId('mock-univer')
+    // Mutate grid via Structure -> Insert row above, then trigger Save immediately
+    const structureSummary = screen
+      .getByText(/struttura|structure/i)
+      .closest('summary') as HTMLElement
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /inserisci una riga sopra|insert row above|insérer une ligne au-dessus/i,
+      }),
+    )
+    const saveBtn = screen.getByRole('button', { name: /^(salva|save|enregistrer)$/i })
+    await user.click(saveBtn)
+
+    const saveErrorWrap = await screen.findByTestId('table-save-error')
+    expect(saveErrorWrap).toBeInTheDocument()
+    // Discard and close must remain hidden during normal editing
+    expect(
+      screen.queryByRole('button', {
+        name: /scarta e chiudi|discard and close|abandonner et fermer/i,
+      }),
+    ).not.toBeInTheDocument()
+
+    const retryBtn = screen.getByRole('button', { name: /riprova|retry|réessayer/i })
+    await user.click(retryBtn)
+
+    await waitFor(() => expect(screen.queryByTestId('table-save-error')).not.toBeInTheDocument())
+    expect(onSaveTable).toHaveBeenCalledTimes(2)
+  })
+
+  it('focuses save ErrorNotice and reveals Discard and close on host modal close-flush failure', async () => {
+    const user = userEvent.setup()
+    setupFetchMock()
+    const onSaveTable = vi
+      .fn<(id: number, grid: TableGrid) => Promise<string>>()
+      .mockRejectedValue(new Error('Offline on close'))
+
+    function ModalHarness() {
+      const [open, setOpen] = useState(true)
+      const [closeFailureCount, setCloseFailureCount] = useState(0)
+      const flushRef = useRef<(() => Promise<void>) | null>(null)
+      const close = useCallback(() => {
+        void (async () => {
+          try {
+            await flushRef.current?.()
+            setCloseFailureCount(0)
+            setOpen(false)
+          } catch {
+            setCloseFailureCount((c) => c + 1)
+          }
+        })()
+      }, [])
+      const discardAndClose = useCallback(() => {
+        setCloseFailureCount(0)
+        setOpen(false)
+      }, [])
+
+      return (
+        <ConfirmProvider>
+          {open ? (
+            <Modal title="Table" onClose={close} closeOnBackdrop={false} closeOnEscape>
+              <TableWorkspacePanel
+                serverId={10}
+                projectId={3}
+                pageImageUrl={null}
+                pageId={null}
+                pageImageSize={null}
+                onSaveTable={onSaveTable}
+                flushRef={flushRef}
+                closeFailureCount={closeFailureCount}
+                onDiscardAndClose={discardAndClose}
+              />
+            </Modal>
+          ) : (
+            <div data-testid="modal-closed" />
+          )}
+        </ConfirmProvider>
+      )
+    }
+
+    render(<ModalHarness />)
+    await screen.findByTestId('mock-univer')
+
+    // Make the grid dirty via Structure -> Insert row above
+    const structureSummary = screen
+      .getByText(/struttura|structure/i)
+      .closest('summary') as HTMLElement
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /inserisci una riga sopra|insert row above|insérer une ligne au-dessus/i,
+      }),
+    )
+
+    // Attempt to close the host modal via its close button
+    const modalCloseBtn = document.querySelector('[data-modal-close="true"]') as HTMLButtonElement
+    expect(modalCloseBtn).not.toBeNull()
+    await user.click(modalCloseBtn)
+
+    // Modal stays open, focus moves to save error notice, and Discard and close appears
+    const saveErrorWrap = await screen.findByTestId('table-save-error')
+    await waitFor(() => expect(saveErrorWrap).toHaveFocus())
+    expect(screen.queryByTestId('modal-closed')).not.toBeInTheDocument()
+
+    const discardBtn = screen.getByRole('button', {
+      name: /scarta e chiudi|discard and close|abandonner et fermer/i,
+    })
+    expect(discardBtn).toBeInTheDocument()
+    const saveCallsBeforeDiscard = onSaveTable.mock.calls.length
+
+    await user.click(discardBtn)
+    await screen.findByTestId('modal-closed')
+    // Discarding clears dirty state so unmount does not trigger another save
+    expect(onSaveTable).toHaveBeenCalledTimes(saveCallsBeforeDiscard)
+  })
+
+  it('blocks Alt shortcuts while child dialogs or confirmations are open, while allowing them inside a host modal', async () => {
+    const user = userEvent.setup()
+    const consensus: GridConsensus = {
+      run_id: 1,
+      models: [
+        { key: 'm1', name: 'Model A' },
+        { key: 'm2', name: 'Model B' },
+      ],
+      cells: [
+        { r: 1, c: 1, values: { m1: '10', m2: '11' }, score: 0.5, kind: 'digits', conventions: [] },
+        { r: 2, c: 1, values: { m1: '15', m2: '16' }, score: 0.5, kind: 'digits', conventions: [] },
+      ],
+      extra_rows: [],
+    }
+    const keyboard = {
+      groups: [
+        {
+          id: 'test',
+          label: 'Test',
+          keys: [{ label: '§', value: '§', shortcut: 'Alt+A' }],
+        },
+      ],
+      is_default: false,
+    }
+    const grid = makeSampleGrid()
+    const checks = makeChecks()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/tables/checks')) {
+        return new Response(JSON.stringify(checks), { status: 200 })
+      }
+      if (url.includes('/consensus')) {
+        return new Response(JSON.stringify(consensus), { status: 200 })
+      }
+      if (url.includes('/table-headers')) {
+        return new Response(JSON.stringify({ items: [] }), { status: 200 })
+      }
+      if (url.includes('/virtual-keyboard')) {
+        return new Response(JSON.stringify(keyboard), { status: 200 })
+      }
+      if (url.includes('/table')) {
+        return new Response(JSON.stringify({ grid }), { status: 200 })
+      }
+      return new Response(JSON.stringify({}), { status: 200 })
+    })
+
+    render(
+      <ConfirmProvider>
+        <div role="dialog" aria-label="Host table modal">
+          <TableWorkspacePanel
+            serverId={10}
+            projectId={3}
+            pageImageUrl={null}
+            pageId={5}
+            pageImageSize={null}
+            onSaveTable={vi.fn().mockResolvedValue('')}
+          />
+        </div>
+      </ConfirmProvider>,
+    )
+
+    await screen.findByTestId('consensus-bar', {}, { timeout: 2000 })
+    await screen.findByTestId('sum-stepper', {}, { timeout: 2000 })
+
+    // Inside host modal (only enclosing dialog open), Alt shortcuts still work
+    fireEvent.keyDown(window, { altKey: true, code: 'KeyN', key: 'n' })
+    expect(mockSelect).toHaveBeenLastCalledWith(1, 1)
+    fireEvent.keyDown(window, { altKey: true, code: 'KeyS', key: 's' })
+    expect(mockSelect).toHaveBeenLastCalledWith(3, 2)
+    fireEvent.keyDown(window, { altKey: true, code: 'KeyA', key: 'a' })
+    expect(mockInsertText).toHaveBeenLastCalledWith('§')
+
+    const fireAllAltShortcuts = () => {
+      mockSelect.mockClear()
+      mockInsertText.mockClear()
+      fireEvent.keyDown(window, { altKey: true, code: 'KeyN', key: 'n' })
+      fireEvent.keyDown(window, { altKey: true, code: 'KeyV', key: 'v' })
+      fireEvent.keyDown(window, { altKey: true, code: 'Digit1', key: '1' })
+      fireEvent.keyDown(window, { altKey: true, code: 'KeyS', key: 's' })
+      fireEvent.keyDown(window, { altKey: true, code: 'KeyA', key: 'a' })
+      expect(mockSelect).not.toHaveBeenCalled()
+      expect(mockInsertText).not.toHaveBeenCalled()
+    }
+
+    const closeTopDialog = async () => {
+      const dialogs = screen.getAllByRole('dialog')
+      const top = dialogs[dialogs.length - 1]
+      const closeBtn =
+        top.querySelector<HTMLButtonElement>('[data-modal-close="true"]') ??
+        top.querySelector<HTMLButtonElement>('button.btn:not(.btn-danger)')
+      expect(closeBtn).not.toBeNull()
+      await user.click(closeBtn!)
+      await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1))
+    }
+
+    // 1. SplitColumnDialog
+    const structureSummary = screen
+      .getByText(/struttura|structure/i)
+      .closest('summary') as HTMLElement
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /separa la colonna|split the column|scinder la colonne/i,
+      }),
+    )
+    expect(screen.getAllByRole('dialog')).toHaveLength(2)
+    fireAllAltShortcuts()
+    await closeTopDialog()
+
+    // 2. KnownHeaderDialog
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /sostituisci con intestazione nota|replace with known header|remplacer par un en-tête connu/i,
+      }),
+    )
+    expect(screen.getAllByRole('dialog')).toHaveLength(2)
+    fireAllAltShortcuts()
+    await closeTopDialog()
+
+    // 3. VirtualKeyboardDialog
+    await user.click(
+      screen.getByRole('button', {
+        name: /tastiera|keyboard|clavier/i,
+      }),
+    )
+    await user.click(
+      screen.getByRole('button', {
+        name: /personalizza|customize|personnaliser/i,
+      }),
+    )
+    expect(screen.getAllByRole('dialog')).toHaveLength(2)
+    fireAllAltShortcuts()
+    await closeTopDialog()
+
+    // 4. Confirmation modal (Remove row)
+    await user.click(structureSummary)
+    await user.click(
+      screen.getByRole('button', {
+        name: /togli una riga|remove a row|retirer une ligne/i,
+      }),
+    )
+    expect(screen.getAllByRole('dialog')).toHaveLength(2)
+    fireAllAltShortcuts()
+    await closeTopDialog()
+
+    // After closing child dialogs, Alt shortcuts work again
+    fireEvent.keyDown(window, { altKey: true, code: 'KeyS', key: 's' })
+    expect(mockSelect).toHaveBeenCalled()
+    fireEvent.keyDown(window, { altKey: true, code: 'KeyA', key: 'a' })
+    expect(mockInsertText).toHaveBeenCalledWith('§')
   })
 })

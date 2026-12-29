@@ -220,24 +220,40 @@ describe('Layout', () => {
     expect(main).toHaveAttribute('id', 'contenuto')
     expect(main).toHaveAttribute('tabindex', '-1')
     expect(container.firstElementChild).toHaveClass('min-h-screen')
-    expect(container.firstElementChild).not.toHaveClass('app-shell-canvas')
+    expect(container.firstElementChild).not.toHaveClass(
+      'app-shell-canvas',
+      'h-screen',
+      'overflow-hidden',
+    )
     expect(header).toHaveClass('app-header-sticky')
     expect(outletWrapper).toHaveClass('workspace-page')
     expect(outletWrapper).not.toHaveClass('h-full')
     expect(document.title).toBe('Progetti — Tabularium')
   })
 
-  it('applies app-shell-canvas on /projects/3/studio and omits sticky header and workspace-page container', () => {
-    const { container } = renderAt('/projects/3/studio')
-    const main = screen.getByRole('main')
-    const header = screen.getByRole('banner')
-    const outletWrapper = screen.getByTestId('where').parentElement
-    expect(container.firstElementChild).toHaveClass('app-shell-canvas')
-    expect(main).toHaveClass('app-main-canvas')
-    expect(header).not.toHaveClass('app-header-sticky')
-    expect(outletWrapper).toHaveClass('h-full')
-    expect(outletWrapper).not.toHaveClass('workspace-page')
+  it('applies app-shell-canvas on English Studio and Table routes, omits sticky header, and clears --sticky-header-h', () => {
+    document.documentElement.style.setProperty('--sticky-header-h', '88px')
+    const studio = renderAt('/projects/3/studio')
+    const studioOutlet = screen.getByTestId('where').parentElement
+    expect(studio.container.firstElementChild).toHaveClass('app-shell-canvas')
+    expect(screen.getByRole('banner')).not.toHaveClass('app-header-sticky')
+    expect(screen.getByRole('main')).toHaveClass('app-main-canvas')
+    expect(studioOutlet).toHaveClass('h-full')
+    expect(studioOutlet).not.toHaveClass('workspace-page')
+    expect(document.documentElement.style.getPropertyValue('--sticky-header-h')).toBe('')
     expect(document.title).toBe('Studio — Tabularium')
+    studio.unmount()
+
+    document.documentElement.style.setProperty('--sticky-header-h', '88px')
+    const table = renderAt('/table/9')
+    const tableOutlet = screen.getByTestId('where').parentElement
+    expect(table.container.firstElementChild).toHaveClass('app-shell-canvas')
+    expect(screen.getByRole('banner')).not.toHaveClass('app-header-sticky')
+    expect(screen.getByRole('main')).toHaveClass('app-main-canvas')
+    expect(tableOutlet).toHaveClass('h-full')
+    expect(tableOutlet).not.toHaveClass('workspace-page')
+    expect(document.documentElement.style.getPropertyValue('--sticky-header-h')).toBe('')
+    expect(document.title).toBe('Tabella — Tabularium')
   })
 
   it('matches canvas shell mode and non-fallback document titles across every canonical route', () => {

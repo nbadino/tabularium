@@ -42,6 +42,8 @@ export const queryKeys = {
   projectZipJobs: (projectId: number) => ['project-zip-jobs', projectId] as const,
   projectIiifJobs: (projectId: number) => ['project-iiif-jobs', projectId] as const,
   benchmarkStatus: (projectId: number) => ['benchmark-status', projectId] as const,
+  benchmarkModels: ['benchmark', 'models'] as const,
+  benchmarkProfiles: ['benchmark', 'profiles'] as const,
   trainingPrepareLog: (projectId: number, runId: string) =>
     ['training-prepare-log', projectId, runId] as const,
   vastTunnelProbe: (localUrl: string, servedName: string, adapter: string) =>

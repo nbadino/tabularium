@@ -11,7 +11,7 @@ from ..errors import AppError
 from ..services import auth as authsvc
 from ..services import consensus as consensussvc
 from ..services import consensus_decisions as decisionsvc
-from ..services import model_keys
+from ..services import live, model_keys
 from ..services.i18n import parse_lang
 from .deps import AdminUser, CurrentUser, ResourceRead, ResourceWrite
 
@@ -162,7 +162,9 @@ def adopt_output(
         actor=user,
     )
     for page in out["written"]:
-        _notify_live(page["page_id"], page["annotation_revision"], user)
+        live.notify_annotations_changed(
+            page["page_id"], page["annotation_revision"], "consensus", user
+        )
     return out
 
 
@@ -182,27 +184,8 @@ def adopt_block(
         payload.index,
         actor=user,
     )
-    _notify_live(payload.page_id, out["annotation_revision"], user)
+    live.notify_annotations_changed(payload.page_id, out["annotation_revision"], "consensus", user)
     return out
-
-
-def _notify_live(page_id: int, revision: int, user: dict) -> None:
-    # A Studio open on the page reloads; a lost event must not fail the write.
-    try:
-        from ..services import live  # noqa: PLC0415
-
-        live.hub.publish(
-            page_id,
-            {
-                "type": "annotations_changed",
-                "page_id": page_id,
-                "revision": revision,
-                "action": "consensus",
-                "author": {"id": user.get("id"), "username": user.get("username")},
-            },
-        )
-    except Exception:  # noqa: BLE001
-        pass
 
 
 @router.get("/api/projects/{project_id}/consensus-runs/{run_id}/pages")

@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { hasOpenDialog, isEditableTarget, shouldIgnoreShortcut } from './shortcutGuard'
+import {
+  hasNestedDialog,
+  hasOpenDialog,
+  isEditableTarget,
+  shouldIgnoreShortcut,
+} from './shortcutGuard'
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -73,5 +78,35 @@ describe('shortcutGuard', () => {
         allowEditable: true,
       }),
     ).toBe(true)
+  })
+
+  it('hasNestedDialog ignores the container own enclosing dialog but detects any other dialog', () => {
+    const standalone = document.createElement('div')
+    document.body.appendChild(standalone)
+    expect(hasNestedDialog(standalone)).toBe(false)
+    expect(hasNestedDialog(null)).toBe(false)
+
+    // Standalone container with a confirmation dialog open
+    const confirmDialog = document.createElement('div')
+    confirmDialog.setAttribute('role', 'dialog')
+    document.body.appendChild(confirmDialog)
+    expect(hasNestedDialog(standalone)).toBe(true)
+    expect(hasNestedDialog(null)).toBe(true)
+    confirmDialog.remove()
+
+    // Container mounted inside its own host modal dialog
+    const hostDialog = document.createElement('div')
+    hostDialog.setAttribute('role', 'dialog')
+    const innerWorkspace = document.createElement('div')
+    hostDialog.appendChild(innerWorkspace)
+    document.body.appendChild(hostDialog)
+    expect(hasNestedDialog(innerWorkspace)).toBe(false)
+    expect(hasNestedDialog(hostDialog)).toBe(false)
+
+    // Opening a child dialog above the host modal returns true
+    const childDialog = document.createElement('div')
+    childDialog.setAttribute('role', 'dialog')
+    document.body.appendChild(childDialog)
+    expect(hasNestedDialog(innerWorkspace)).toBe(true)
   })
 })

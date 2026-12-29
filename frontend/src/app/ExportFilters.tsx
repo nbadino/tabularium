@@ -1,3 +1,4 @@
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { TAG_TYPES } from '../lib/standoff'
@@ -42,6 +43,12 @@ export interface ExportFilterParams {
   includePageHeaders: boolean
 }
 
+export function formatExportSize(bytes: number, locale: string): string {
+  const mb = bytes / (1024 * 1024)
+  if (mb >= 1) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(mb)} MB`
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(Math.max(1, bytes / 1024))} KB`
+}
+
 export function appendExportFilterParams(query: URLSearchParams, state: ExportFilterParams): void {
   if (state.pageSelectionMode === 'custom' && state.selectedPageIds.length > 0) {
     query.set('page_ids', state.selectedPageIds.join(','))
@@ -60,6 +67,131 @@ export function appendExportFilterParams(query: URLSearchParams, state: ExportFi
     if (!state.pageBreaks) query.set('page_breaks', 'false')
     if (state.lineBreaks) query.set('line_breaks', 'true')
     if (!state.includePageHeaders) query.set('include_page_headers', 'false')
+  }
+}
+
+export function useExportFilters(matchingPages: ExportPageOption[]) {
+  const [pageSelectionMode, setPageSelectionMode] = useState<'all' | 'custom'>('all')
+  const [selectedPageIds, setSelectedPageIds] = useState<Set<number>>(() => new Set())
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [availableLabels, setLabels] = useState<readonly string[]>(EXPORT_REGION_LABELS)
+  const availableLabelsRef = useRef<readonly string[]>(EXPORT_REGION_LABELS)
+  const [selectedLabels, setSelectedLabels] = useState<Set<string>>(
+    () => new Set(EXPORT_REGION_LABELS),
+  )
+  const [tagMode, setTagMode] = useState<TagMode>('all')
+  const [selectedTagTypes, setSelectedTagTypes] = useState<Set<BlockTagType>>(
+    () => new Set(TAG_TYPES),
+  )
+  const [pageBreaks, setPageBreaks] = useState(true)
+  const [lineBreaks, setLineBreaks] = useState(false)
+  const [includePageHeaders, setIncludePageHeaders] = useState(true)
+
+  /** Replaces the classes on offer: everything is selected but what was already left out. */
+  const setAvailableLabels = useCallback((nextLabels: readonly string[]) => {
+    const prevLabels = availableLabelsRef.current
+    availableLabelsRef.current = nextLabels
+    setLabels(nextLabels)
+    setSelectedLabels((prev) => {
+      const prevExcluded = new Set(prevLabels.filter((label) => !prev.has(label)))
+      const nextSelected = new Set(nextLabels.filter((label) => !prevExcluded.has(label)))
+      return nextSelected.size > 0 ? nextSelected : new Set(nextLabels)
+    })
+  }, [])
+
+  const matchingSelectedIds = useMemo(
+    () => matchingPages.filter((p) => selectedPageIds.has(p.id)).map((p) => p.id),
+    [matchingPages, selectedPageIds],
+  )
+
+  const activeTagCount =
+    tagMode === 'none' ? 0 : tagMode === 'all' ? TAG_TYPES.length : selectedTagTypes.size
+
+  const handlePageModeChange = (next: 'all' | 'custom') => {
+    setPageSelectionMode(next)
+    if (next === 'custom' && matchingSelectedIds.length === 0) {
+      setSelectedPageIds(new Set(matchingPages.map((p) => p.id)))
+    }
+    if (next === 'all') setPickerOpen(false)
+  }
+
+  const togglePage = (id: number) => {
+    setSelectedPageIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleLabel = (label: string) => {
+    setSelectedLabels((prev) => {
+      const next = new Set(prev)
+      if (next.has(label)) {
+        if (availableLabels.filter((l) => next.has(l)).length > 1) next.delete(label)
+      } else {
+        next.add(label)
+      }
+      return next
+    })
+  }
+
+  const toggleTagType = (tagType: BlockTagType) => {
+    setSelectedTagTypes((prev) => {
+      const next = new Set(prev)
+      if (next.has(tagType)) next.delete(tagType)
+      else next.add(tagType)
+      return next
+    })
+  }
+
+  const togglePicker = () => setPickerOpen((open) => !open)
+
+  const selectAllPages = () => setSelectedPageIds(new Set(matchingPages.map((p) => p.id)))
+
+  const clearPages = () => setSelectedPageIds(new Set())
+
+  const appendFilterParams = (query: URLSearchParams, isDocx: boolean, canFilterTags = true) => {
+    appendExportFilterParams(query, {
+      pageSelectionMode,
+      selectedPageIds: matchingSelectedIds,
+      excludedLabels: availableLabels.filter((l) => !selectedLabels.has(l)),
+      tagMode,
+      supportsInlineTags: canFilterTags,
+      selectedTagTypes: TAG_TYPES.filter((tt) => selectedTagTypes.has(tt)),
+      isDocx,
+      pageBreaks,
+      lineBreaks,
+      includePageHeaders,
+    })
+  }
+
+  return {
+    pageSelectionMode,
+    selectedPageIds,
+    pickerOpen,
+    availableLabels,
+    setAvailableLabels,
+    selectedLabels,
+    tagMode,
+    selectedTagTypes,
+    pageBreaks,
+    lineBreaks,
+    includePageHeaders,
+    matchingSelectedIds,
+    activeTagCount,
+    handlePageModeChange,
+    togglePage,
+    toggleLabel,
+    toggleTagType,
+    togglePicker,
+    selectAllPages,
+    clearPages,
+    setTagMode,
+    setPageBreaks,
+    setLineBreaks,
+    setIncludePageHeaders,
+    appendFilterParams,
   }
 }
 

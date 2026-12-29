@@ -696,16 +696,6 @@ class BlockListOut(BaseModel):
 
 
 # --- Page revisions (persistent history) --------------------------------------
-PageRevisionTrigger = Literal[
-    "autosave",
-    "delete_block",
-    "clear",
-    "submit",
-    "review",
-    "approve",
-    "restore",
-    "bulk_replace",
-]
 
 
 class PageRevisionSummary(BaseModel):

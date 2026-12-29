@@ -169,23 +169,6 @@ class AnnotationWriter:
             (page_id, expected),
         ).rowcount
 
-    def update_block(
-        self,
-        block_id: int,
-        *,
-        label: str,
-        kind: str,
-        points: list,
-        content: str,
-        order_idx: int | None,
-        confirmed: bool,
-    ) -> None:
-        self.conn.execute(
-            "UPDATE blocks SET label=?, kind=?, points=?, content=?, "
-            "order_idx=?, confirmed=?, updated_at=datetime('now') WHERE id=?",
-            (label, kind, json.dumps(points), content, order_idx, 1 if confirmed else 0, block_id),
-        )
-
     def update_blocks(self, updates: list[dict[str, Any]]) -> None:
         """Batch-update blocks whose persisted fields (including content) changed."""
         if not updates:
