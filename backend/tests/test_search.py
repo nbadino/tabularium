@@ -877,3 +877,128 @@ def test_search_rejects_invalid_filter_params(project, params):
     with TestClient(app) as client:
         r = client.get(f"/api/projects/{pid}/search", params={"q": "commercio", **params})
     assert r.status_code == 422, r.text
+
+
+def test_replace_records_pre_and_post_page_revisions_and_restores_cleanly(project):
+    pid, page1 = project
+    with connect() as conn:
+        page2 = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height) VALUES (?, 'p2.png', ?, 1000, 2000)",
+            (pid, f"/s/{pid}/p2.png"),
+        ).lastrowid
+    b1 = _block(page1, "Camera di comrnercio")
+    b2 = _block(page2, "Ufficio del comrnercio")
+
+    # Pre-seed an existing snapshot for page2 at revision 0 to verify it is preserved without duplication.
+    from app.services import revisions as revisionssvc
+
+    with connect() as conn:
+        revisionssvc.record_snapshot(conn, page2, revision=0, actor=None, trigger="autosave")
+
+    out = _replace(
+        pid,
+        {
+            "find": "comrnercio",
+            "replace": "commercio",
+            "dry_run": False,
+            "expected_revisions": {str(page1): 0, str(page2): 0},
+        },
+    )
+    assert out["blocks"] == 2 and out["pages"] == 2
+
+    with connect() as conn:
+        p1_revs = conn.execute(
+            "SELECT id, revision, trigger, snapshot_json FROM page_revisions WHERE page_id=? ORDER BY id ASC",
+            (page1,),
+        ).fetchall()
+        p2_revs = conn.execute(
+            "SELECT id, revision, trigger, snapshot_json FROM page_revisions WHERE page_id=? ORDER BY id ASC",
+            (page2,),
+        ).fetchall()
+
+    # Both pages have exactly 2 rows: pre-replace (rev 0) and post-replace milestone (rev 1, bulk_replace)
+    assert [(r["revision"], r["trigger"]) for r in p1_revs] == [
+        (0, "autosave"),
+        (1, "bulk_replace"),
+    ]
+    assert [(r["revision"], r["trigger"]) for r in p2_revs] == [
+        (0, "autosave"),
+        (1, "bulk_replace"),
+    ]
+    assert json.loads(p1_revs[0]["snapshot_json"])["blocks"][0]["content"] == "Camera di comrnercio"
+    assert json.loads(p1_revs[1]["snapshot_json"])["blocks"][0]["content"] == "Camera di commercio"
+
+    # Restoring page1's pre-replace snapshot reverts the bulk edit.
+    with TestClient(app) as client:
+        res = client.post(
+            f"/api/pages/{page1}/revisions/{p1_revs[0]['id']}/restore",
+            json={"expected_revision": 1},
+        )
+    assert res.status_code == 200, res.text
+    with connect() as conn:
+        assert (
+            conn.execute("SELECT content FROM blocks WHERE id=?", (b1,)).fetchone()[0]
+            == "Camera di comrnercio"
+        )
+        assert (
+            conn.execute("SELECT content FROM blocks WHERE id=?", (b2,)).fetchone()[0]
+            == "Ufficio del commercio"
+        )
+
+
+def test_replace_conflict_reports_all_conflicting_pages_and_leaves_no_orphan_revisions(project):
+    pid, page1 = project
+    with connect() as conn:
+        page2 = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, pdf_page, width, height) "
+            "VALUES (?, '000001_registro_1542.pdf', ?, 13, 1000, 2000)",
+            (pid, f"/s/{pid}/registro_1542.pdf"),
+        ).lastrowid
+        page3 = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, page_no, width, height) "
+            "VALUES (?, '000002_catasto_1544.tif', ?, '4r', 1000, 2000)",
+            (pid, f"/s/{pid}/catasto_1544.tif"),
+        ).lastrowid
+    _block(page1, "fiorini 1")
+    _block(page2, "fiorini 2")
+    _block(page3, "fiorini 3")
+
+    # Simulate concurrent edits on both page2 and page3.
+    with connect() as conn:
+        conn.execute("UPDATE pages SET annotation_revision = 3 WHERE id=?", (page2,))
+        conn.execute("UPDATE pages SET annotation_revision = 9 WHERE id=?", (page3,))
+
+    out = _replace(
+        pid,
+        {
+            "find": "fiorini",
+            "replace": "ducati",
+            "dry_run": False,
+            "expected_revisions": {str(page1): 0, str(page2): 0, str(page3): 1},
+        },
+        status=409,
+    )
+    assert out["code"] == "search_replace_conflict"
+    assert isinstance(out["detail"], dict)
+    assert out["detail"]["conflicting_pages"] == [
+        {
+            "page_id": page2,
+            "label": "registro_1542.pdf · p. 14",
+            "expected_revision": 0,
+            "current_revision": 3,
+        },
+        {
+            "page_id": page3,
+            "label": "catasto_1544.tif · 4r",
+            "expected_revision": 1,
+            "current_revision": 9,
+        },
+    ]
+
+    # Zero orphan revisions should exist on any affected page (including non-conflicting page1).
+    with connect() as conn:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM page_revisions WHERE page_id IN (?, ?, ?)",
+            (page1, page2, page3),
+        ).fetchone()[0]
+    assert count == 0

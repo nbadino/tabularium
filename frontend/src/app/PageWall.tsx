@@ -8,8 +8,9 @@ import { Link } from 'react-router'
 import { useI18n } from '../i18n'
 import { API_BASE } from '../lib/endpoints'
 import { pageLabel, pageShortLabel } from '../lib/pageLabel'
-import type { PageItem } from '../lib/types'
+import type { PageItem, PageTagItem } from '../lib/types'
 import { STATUS_RANK, STATUS_TONE, statusLabel } from '../lib/vocab'
+import { PageTagBadge } from './PageTagComponents'
 import { projectPath } from './projectPaths'
 import { Badge, Field, LoadingGrid } from './ui'
 
@@ -60,6 +61,7 @@ function PageCell({
   onDropTargetChange,
   onReorder,
   thumbVersion,
+  tagsById,
 }: {
   page: PageItem
   position: number
@@ -71,6 +73,7 @@ function PageCell({
   onDropTargetChange: (target: DropTarget | null) => void
   onReorder?: (req: PageReorderRequest) => void
   thumbVersion?: number
+  tagsById?: Map<number, PageTagItem>
 }) {
   const { t } = useI18n()
   const checked = selection?.selected.has(page.id) ?? false
@@ -233,6 +236,14 @@ function PageCell({
                 {work.reviewer_name ? ` → ${work.reviewer_name}` : ''}
               </span>
             )}
+            {tagsById && page.tag_ids && page.tag_ids.length > 0 && (
+              <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                {page.tag_ids.map((tid) => {
+                  const tag = tagsById.get(tid)
+                  return tag ? <PageTagBadge key={tid} tag={tag} /> : null
+                })}
+              </div>
+            )}
           </div>
         </Link>
       </div>
@@ -249,6 +260,7 @@ export function PageWall({
   filtered = false,
   onReorder,
   thumbVersions,
+  tagsById,
 }: {
   pages: PageItem[]
   loading: boolean
@@ -256,12 +268,14 @@ export function PageWall({
   hideSearch?: boolean
   /** 1-based global position per page id; falls back to index in `pages`. */
   positionById?: Map<number, number>
-  /** True when an external search or status/assignee filter is active. */
+  /** True when an external search or status/assignee/tag filter is active. */
   filtered?: boolean
   /** Called when pages are dragged onto the left or right edge of a card. */
   onReorder?: (req: PageReorderRequest) => void
   /** Per-page cache-busting version stamps for refreshed thumbnails. */
   thumbVersions?: Record<number, number>
+  /** Project tags indexed by ID for rendering color-coded tag badges on cards. */
+  tagsById?: Map<number, PageTagItem>
 }) {
   const { t } = useI18n()
   const [filter, setFilter] = useState('')
@@ -389,6 +403,7 @@ export function PageWall({
               onDropTargetChange={setDropTarget}
               onReorder={onReorder}
               thumbVersion={thumbVersions?.[p.id]}
+              tagsById={tagsById}
             />
           ))}
         </ul>

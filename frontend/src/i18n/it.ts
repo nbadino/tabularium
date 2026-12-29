@@ -145,6 +145,7 @@ export const it = {
       review: 'Revisionata',
       approve: 'Approvata',
       restore: 'Ripristinata',
+      bulk_replace: 'Sostituzione in blocco',
     },
   },
 
@@ -401,6 +402,30 @@ export const it = {
       other: 'Applicate {replacements} sostituzioni in {count} blocchi su {pages} pag.',
     },
     tableBadge: 'Tabella',
+    stalePreviewNotice:
+      'I parametri sono cambiati rispetto all’ultima anteprima. Aggiorna l’anteprima prima di applicare.',
+    refreshPreview: 'Aggiorna anteprima',
+    confirmApplyTitle: {
+      one: 'Applicare 1 sostituzione?',
+      other: 'Applicare {count} sostituzioni?',
+    },
+    confirmApplyMessage: {
+      one: 'Verrà aggiornato 1 blocco su {pages}. Prima della modifica verrà salvata un’istantanea di revisione per ogni pagina coinvolta, così potrai ripristinarla dalla cronologia della pagina.',
+      other:
+        'Verranno aggiornati {count} blocchi su {pages}. Prima della modifica verrà salvata un’istantanea di revisione per ogni pagina coinvolta, così potrai ripristinarla dalla cronologia della pagina.',
+    },
+    confirmApplyAction: 'Applica sostituzioni',
+    confirmDeleteTitle: {
+      one: 'Eliminare 1 corrispondenza?',
+      other: 'Eliminare {count} corrispondenze?',
+    },
+    confirmDeleteMessage: {
+      one: 'Il campo di sostituzione è vuoto: il testo trovato verrà eliminato.\n\nVerrà aggiornato 1 blocco su {pages}. Prima della modifica verrà salvata un’istantanea di revisione per ogni pagina coinvolta, così potrai ripristinarla dalla cronologia della pagina.',
+      other:
+        'Il campo di sostituzione è vuoto: il testo trovato verrà eliminato.\n\nVerranno aggiornati {count} blocchi su {pages}. Prima della modifica verrà salvata un’istantanea di revisione per ogni pagina coinvolta, così potrai ripristinarla dalla cronologia della pagina.',
+    },
+    confirmDeleteAction: 'Elimina testo trovato',
+    conflictPagesLabel: 'Pagine in conflitto:',
   },
 
   deposit: {
@@ -1825,9 +1850,13 @@ export const it = {
       contentFilters: 'Filtri contenuto',
       regionTypes: 'Tipi di regione',
       inlineTags: 'Tag inline',
+      inlineTagsUnsupported:
+        'I tag inline sono supportati solo negli export PAGE-XML, TEI-XML e Word (.docx).',
       tagModeAll: 'Tutti',
       tagModeSelected: 'Selezionati',
       tagModeNone: 'Nessuno',
+      noMatchingPages: 'Nessuna pagina corrisponde ai filtri attuali.',
+      cancelDownload: 'Annulla download',
       docxLayout: 'Impaginazione Word',
       docxPageBreaks: 'Interruzione di pagina tra scansioni',
       docxLineBreaks: 'Mantieni le interruzioni di riga',
@@ -4701,6 +4730,9 @@ export const it = {
       collection_delete_owner: 'solo il proprietario del progetto può eliminare le pagine',
       collection_filter_invalid: 'filtro collezione non valido: un id oppure «none»',
       collection_name_taken: 'esiste già una collezione «{name}» in questo progetto',
+      page_tag_filter_invalid: 'filtro etichette non valido',
+      page_tag_name_taken: "esiste già un'etichetta «{name}» in questo progetto",
+      page_tag_not_found: 'etichetta non trovata',
       collection_not_found: 'collezione non trovata',
       collection_pages_busy:
         'un riconoscimento sta ancora lavorando su queste pagine: attendi che finisca',
@@ -5011,6 +5043,12 @@ export const it = {
     save: 'Salva tastiera',
     saving: 'Salvataggio…',
     cancel: 'Annulla',
+    unsavedChanges: 'Modifiche non salvate',
+    discardConfirmTitle: 'Scartare le modifiche alla tastiera?',
+    discardConfirmMessage:
+      'Hai modifiche non salvate alla tastiera virtuale del progetto. Chiudendo ora verranno perse.',
+    discardConfirmAccept: 'Scarta modifiche',
+    discardConfirmCancel: 'Continua a modificare',
     readOnlyHint:
       'Accesso in sola lettura: puoi usare ed esportare questa tastiera, ma solo editor e proprietari possono modificarla.',
     keyCount: '{count} / {max} tasti',
@@ -5020,6 +5058,10 @@ export const it = {
     newGroupPlaceholder: 'Nome del nuovo gruppo…',
     addGroup: 'Aggiungi gruppo',
     renameGroupAria: 'Nome del gruppo',
+    directionAria: 'Direzione del gruppo',
+    directionLtr: 'LTR',
+    directionRtl: 'RTL',
+    rtlBadge: 'RTL',
     moveGroupUp: 'Sposta gruppo su',
     moveGroupDown: 'Sposta gruppo giù',
     deleteGroup: 'Elimina gruppo',
@@ -5177,6 +5219,47 @@ export const it = {
     summaryRemaining: { one: '1 rimanente', other: '{count} rimanenti' },
     summaryFailed: { one: '1 errore', other: '{count} errori' },
     dismiss: 'Chiudi',
+  },
+
+  pageTags: {
+    label: 'Etichette',
+    colTags: 'Etichette',
+    filterAria: 'Filtra per etichette',
+    addFirst: 'Aggiungi etichetta',
+    manage: 'Gestisci etichette',
+    clear: 'Azzera etichette',
+    bulkButton: 'Etichette',
+    bulkApply: 'Applica',
+    bulkEmpty: 'Nessuna etichetta in questo progetto.',
+    bulkUpdated: {
+      one: 'Etichette aggiornate su 1 pagina.',
+      other: 'Etichette aggiornate su {count} pagine.',
+    },
+    noMatchingPages: 'Nessuna pagina corrisponde alle etichette selezionate.',
+    dialogTitle: 'Gestisci etichette',
+    nameLabel: 'Nome etichetta',
+    namePlaceholder: 'es. Manoscritto, Due colonne…',
+    colorLabel: 'Colore',
+    create: 'Crea etichetta',
+    save: 'Salva',
+    cancel: 'Annulla',
+    edit: 'Modifica',
+    delete: 'Elimina',
+    deleteConfirm: 'Eliminare «{name}»?',
+    deleteConfirmDetail: {
+      one: 'Rimossa da 1 pagina. Nessuna pagina viene eliminata.',
+      other: 'Rimossa da {count} pagine. Nessuna pagina viene eliminata.',
+    },
+    emptyList: 'Nessuna etichetta creata finora.',
+    pagesCount: { one: '1 pagina', other: '{count} pagine' },
+    colorSlate: 'Ardesia',
+    colorOchre: 'Ocra',
+    colorStone: 'Pietra',
+    colorAmber: 'Ambra',
+    colorCrimson: 'Cremisi',
+    colorSage: 'Salvia',
+    colorTeal: 'Ottanio',
+    colorPlum: 'Prugna',
   },
 }
 

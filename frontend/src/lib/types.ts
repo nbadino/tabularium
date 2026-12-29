@@ -174,6 +174,31 @@ export interface PageItem {
   collection_id?: number | null
   /** Persistent 1-based manual page order within the project. */
   sort_order?: number | null
+  /** IDs of project-scoped color tags assigned to this page. */
+  tag_ids?: number[]
+}
+
+export type PageTagColor =
+  'slate' | 'ochre' | 'stone' | 'amber' | 'crimson' | 'sage' | 'teal' | 'plum'
+
+export interface PageTagItem {
+  id: number
+  project_id: number
+  name: string
+  color: PageTagColor
+  pages: number
+  created_at: string
+  updated_at: string
+}
+
+export interface PageTagListResponse {
+  items: PageTagItem[]
+}
+
+export interface PageTagBulkResponse {
+  pages: number
+  added: number
+  removed: number
 }
 
 export interface PageOrderItem {
@@ -425,7 +450,14 @@ export interface BlockListOut {
 }
 
 export type PageRevisionTrigger =
-  'autosave' | 'delete_block' | 'clear' | 'submit' | 'review' | 'approve' | 'restore'
+  | 'autosave'
+  | 'delete_block'
+  | 'clear'
+  | 'submit'
+  | 'review'
+  | 'approve'
+  | 'restore'
+  | 'bulk_replace'
 
 export interface PageRevisionSummary {
   block_count: number
@@ -908,9 +940,12 @@ export interface VirtualKeyboardKey {
   shortcut?: string | null
 }
 
+export type VirtualKeyboardDirection = 'ltr' | 'rtl'
+
 export interface VirtualKeyboardGroup {
   id: string
   name: string
+  dir?: VirtualKeyboardDirection | null
   keys: VirtualKeyboardKey[]
 }
 
