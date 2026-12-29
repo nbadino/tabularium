@@ -143,6 +143,10 @@ Notable changes to Tabularium. The format follows
   (`POST /api/projects/{id}/import-upload/check`). A folder import does the same check first.
 
 ### Changed
+- **Gemini 4 Carbon** works under the Gemini adapter: give its id (`gemini-4-carbon`) with a
+  pay-as-you-go OpenCode or Google endpoint. On Google's own API a saved `gemini-4-argon`, retired
+  on 15 December 2026, becomes Carbon. OpenCode Go does not include Carbon and keeps Argon, which
+  stays the default.
 - **Indra OCR moves to `indra-ocr` 1.3.1 and the `v1.2.0` models**: on 16 approved Lloyd's pages
   the table cells read entirely right go from 7% to 25%. Math as LaTeX is on by default, as in the
   vendor's package; a saved setting keeps its value. The models must be downloaded again (a folder

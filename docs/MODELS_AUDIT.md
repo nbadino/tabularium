@@ -267,6 +267,10 @@ Default path: the official `glmocr` SDK in self-hosted mode (`scripts/cloud/glmo
 
 ### Gemini 4 Argon (`gemini-argon`, hosted)
 
+> 2026-12-29: Google retired Argon on 2026-12-15 for `gemini-4-carbon` (same schema and rates).
+> OpenCode Go still lists only `gemini-4-argon` and refuses Carbon; pay-as-you-go OpenCode lists
+> both. Argon stays the default, and becomes Carbon on `generativelanguage.googleapis.com`.
+
 | Aspect | Official value | Tabularium now | Gap | Source URL |
 |---|---|---|---|---|
 | Model id | Google: `gemini-4-argon`. OpenCode Go/Zen catalogs list only `gemini-4-argon` (live `GET https://opencode.ai/inference/go/v1/models`, 2026-11-03) | default `gemini-4-argon-contributor` (model_adapters.py:2085; opencode_gateway.py:22-23) | **gap**: the id is absent from the current public catalog and docs; the code says it was verified live in Oct 2026 | https://aistudio.google.com/docs/models/gemini-4-argon ; https://opencode.ai/docs/go/ ; https://opencode.ai/docs/zen/ |

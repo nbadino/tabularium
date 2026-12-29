@@ -463,10 +463,10 @@ class VllmClient:
         # Default MonkeyOCRv2: existing callers (tests included) build `VllmClient` without an
         # adapter and expect the historical behaviour.
         self.adapter: ModelAdapter = adapter or MonkeyOCRv2ParsingAdapter()
-        # A model id the gateway's catalog has since renamed (saved before the audit).
-        from .opencode_gateway import LEGACY_MODELS
+        # A model id the endpoint has since renamed or retired.
+        from .opencode_gateway import current_model
 
-        self.model = LEGACY_MODELS.get(self.model, self.model)
+        self.model = current_model(self.model, self.url)
         # Equivalent of `MOCR2_MAX_PIXELS`: it holds for every call to the model. 0 or negative
         # = no cap, like not setting the official env var.
         cap = max_pixels
@@ -2653,6 +2653,7 @@ def _adapter_for_endpoint(model: str, url: str) -> str | None:
         ("ocria-1", "llamaindex-ocria-1"),
         ("llamaindex", "llamaindex-ocria-1"),
         ("gemini-4-argon", "gemini-argon"),
+        ("gemini-4-carbon", "gemini-argon"),
         ("argon", "gemini-argon"),
         ("monkeyocr", "monkeyocrv2-parsing"),
     )
