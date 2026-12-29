@@ -4112,7 +4112,7 @@ export const fr: Dict = {
         gpuTitle: 'GPU',
         gpuStarting: 'En démarrage',
         gpuStartingBody:
-          'Instance {id} en démarrage : en général 1 à 5 minutes. Vous pouvez quitter la page, la location continue.',
+          'Instance {id} en démarrage : en général 3 à 10 minutes. Le serveur est ensuite préparé, encore 5 à 15 minutes la première fois. Vous pouvez quitter la page, la location continue.',
         gpuFailedBody:
           'Cet hôte n’arrive pas à démarrer le GPU, mais l’instance reste facturée : supprimez-la et louez une autre offre. Erreur de Vast.ai : {detail}',
         gpuTodo: 'À choisir',
@@ -4127,7 +4127,7 @@ export const fr: Dict = {
         checking: 'Vérification…',
         serverTodo: 'À préparer',
         preparingBody:
-          'Installation sur le GPU : 5 à 15 minutes la première fois. Elle continue si vous fermez ou rechargez la page ; au retour, Tabularium reprend le suivi.',
+          'Installation sur le GPU : 5 à 15 minutes la première fois. À la fin, le démarrage du serveur peut rester sans nouvelles quelques minutes : c’est normal. Elle continue si vous fermez ou rechargez la page ; au retour, Tabularium reprend le suivi.',
         serverReadyBody: 'Le serveur du modèle est installé et à l’écoute sur le GPU.',
         serverBody:
           'Tabularium se connecte en SSH, installe runtime et poids et démarre le serveur du modèle. Aucune commande à copier.',
@@ -4204,7 +4204,7 @@ export const fr: Dict = {
       rent: 'Louer',
       rentConfirm: 'Louer {gpu} à {price} ? Cette action crée un coût sur Vast.ai.',
       rentTitle: 'Louer un GPU',
-      rentStarted: 'Location démarrée. Rechargez les instances dans quelques secondes.',
+      rentStarted: 'Location démarrée : Tabularium suit le démarrage tout seul.',
       rentError: 'Erreur de location : {error}',
 
       tabVast: 'Vast.ai',
@@ -4251,7 +4251,7 @@ export const fr: Dict = {
       checkpointUploadError: 'Échec du transfert du checkpoint : {error}',
       attachingKey: 'Autorisation de cette instance avec la clé SSH dédiée…',
       provisionStarted:
-        'Installation lancée : environnement et poids en téléchargement, quelques minutes.',
+        'Installation lancée : environnement et poids en téléchargement, 5 à 15 minutes la première fois.',
       provisionError: 'Préparation échouée : {error}',
       provisionReady: 'Serveur prêt : ouverture du tunnel.',
       provisionStatusError:

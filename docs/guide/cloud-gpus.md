@@ -82,6 +82,9 @@ confirmation). The instance starts without an `onstart` hook: Tabularium
 prepares it afterwards over SSH, polling every 8 seconds until the provider
 publishes the SSH host and port.
 
+Expect 3–10 minutes for the instance to start, then 5–15 minutes the first time a
+model is prepared on it.
+
 ### Step 3: Prepare and connect
 
 **Prepare and connect** on the instance:
