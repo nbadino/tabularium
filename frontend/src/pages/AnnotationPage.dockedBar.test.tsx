@@ -205,6 +205,13 @@ describe('AnnotationPage consolidated docked Studio bar', () => {
     const docked = screen.getByTestId('studio-docked-bar')
     expect(within(docked).getByTestId('selection-action-bar')).toHaveTextContent('2 selected')
 
+    // Group move works from the docked bar and announces politely.
+    const xBefore = seen.canvas.blocks.map((b: { points: { x: number }[] }) => b.points[0].x)
+    fireEvent.click(within(docked).getByRole('button', { name: /right/i }))
+    const xAfter = seen.canvas.blocks.map((b: { points: { x: number }[] }) => b.points[0].x)
+    expect(xAfter).toEqual(xBefore.map((x: number) => x + 8))
+    expect(document.querySelector('[data-live-announcer="polite"]')?.textContent).toMatch(/moved/i)
+
     // Bulk confirm works and announces politely.
     fireEvent.click(within(docked).getByRole('button', { name: 'Confirm' }))
     expect(document.querySelector('[data-live-announcer="polite"]')?.textContent).toContain(

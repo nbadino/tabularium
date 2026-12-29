@@ -922,6 +922,30 @@ const StudioCanvas = memo(function StudioCanvas({
     if (container) container.style.cursor = ''
   }, [interactionTool, stageRef, vp.isPanning])
 
+  const handleMoveSelectedBlocks = useCallback(
+    (dx: number, dy: number) => {
+      if (!isMultiSelect) return
+      const translated = translateBlocksPoints(selectedBlocks, dx, dy, imageNatural)
+      if (!translated) return
+      const ids = selectedBlocks.map((b) => b.id)
+      if (onMoveBlocks) {
+        onMoveBlocks(ids, translated.dx, translated.dy)
+      } else {
+        for (const [bid, nextPoints] of translated.pointsById) {
+          onUpdateBlock(bid, nextPoints)
+        }
+      }
+      announce(
+        t('canvas.announceBlocksMoved', {
+          n: ids.length,
+          dx: Math.round(translated.dx),
+          dy: Math.round(translated.dy),
+        }),
+      )
+    },
+    [announce, imageNatural, isMultiSelect, onMoveBlocks, onUpdateBlock, selectedBlocks, t],
+  )
+
   const onCanvasKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (!interactive || isInteractiveTarget(e.target)) return
@@ -978,22 +1002,23 @@ const StudioCanvas = memo(function StudioCanvas({
         }
       }
       if (
-        e.key === 'Tab' &&
+        (e.key === '[' || e.key === ']') &&
         isEditingPolygon &&
         selectedBlock &&
         interactionTool === 'select' &&
-        !e.ctrlKey &&
         !e.metaKey &&
-        !e.altKey
+        // Italian and French layouts type brackets with Option (alt) or AltGr (ctrl+alt).
+        (!e.ctrlKey || e.altKey)
       ) {
         e.preventDefault()
+        const isPrev = e.key === '['
         const count = selectedBlock.points.length
         const nextIdx =
           effectiveActiveVertexIndex === null
-            ? e.shiftKey
+            ? isPrev
               ? count - 1
               : 0
-            : (effectiveActiveVertexIndex + (e.shiftKey ? -1 : 1) + count) % count
+            : (effectiveActiveVertexIndex + (isPrev ? -1 : 1) + count) % count
         setActiveVertexIndex(nextIdx)
         const pt = selectedBlock.points[nextIdx]
         announce(
@@ -1022,24 +1047,7 @@ const StudioCanvas = memo(function StudioCanvas({
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
         if (isMultiSelect) {
           if (e.altKey) return
-          const translated = translateBlocksPoints(selectedBlocks, dx, dy, imageNatural)
-          if (translated) {
-            const ids = selectedBlocks.map((b) => b.id)
-            if (onMoveBlocks) {
-              onMoveBlocks(ids, translated.dx, translated.dy)
-            } else {
-              for (const [bid, nextPoints] of translated.pointsById) {
-                onUpdateBlock(bid, nextPoints)
-              }
-            }
-            announce(
-              t('canvas.announceBlocksMoved', {
-                n: ids.length,
-                dx: Math.round(translated.dx),
-                dy: Math.round(translated.dy),
-              }),
-            )
-          }
+          handleMoveSelectedBlocks(dx, dy)
           return
         }
         if (selectedBlock) {
@@ -1095,18 +1103,17 @@ const StudioCanvas = memo(function StudioCanvas({
     [
       announce,
       effectiveActiveVertexIndex,
+      handleMoveSelectedBlocks,
       imageNatural,
       interactionTool,
       interactive,
       isEditingPolygon,
       isMultiSelect,
       keyboardSplitCoord,
-      onMoveBlocks,
       onSplitBlock,
       onUpdateBlock,
       onViewportKeyDown,
       selectedBlock,
-      selectedBlocks,
       splitAxis,
       splitPreview,
       t,

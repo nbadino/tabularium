@@ -61,9 +61,22 @@ def evaluation_status(
     project_id: int,
     _auth: ResourceRead,
 ) -> dict:
-    """Evaluation state (idle/running/done/error); `report` is set when done."""
+    """Evaluation state (idle/running/cancelling/done/cancelled/error); `report` is set when done."""
     from ..api.projects import _get_project_or_404  # noqa: PLC0415
 
     with connect() as conn:
         _get_project_or_404(conn, project_id)
     return evmod.evaluation_status(project_id)
+
+
+@router.post("/api/projects/{project_id}/evaluate/cancel")
+def cancel_evaluation(
+    project_id: int,
+    _auth: ResourceWrite,
+) -> dict:
+    """Cooperatively cancel an active evaluation job."""
+    from ..api.projects import _get_project_or_404  # noqa: PLC0415
+
+    with connect() as conn:
+        _get_project_or_404(conn, project_id)
+    return evmod.cancel_evaluation(project_id)

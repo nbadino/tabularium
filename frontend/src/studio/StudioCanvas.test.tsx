@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import type { DisplayBlock } from './types'
@@ -171,7 +171,7 @@ describe('StudioCanvas accessibility', () => {
     expect(status.textContent).toMatch(/fitted|adattata|ajustée/i)
   })
 
-  it('cycles polygon vertices with Tab, nudges active vertex with arrows, deletes with Del, and clears focus on first Escape', () => {
+  it('cycles polygon vertices with [ and ], leaves Tab unhandled, nudges active vertex with arrows, deletes with Del, and clears focus on first Escape', () => {
     const polyBlock: DisplayBlock = {
       id: 'p1',
       serverId: 2,
@@ -193,9 +193,54 @@ describe('StudioCanvas accessibility', () => {
     })
     const lighttable = container.querySelector('.lighttable') as HTMLElement
 
-    // Tab focuses vertex 1 of 4 and announces it via the live region (no floating overlay on canvas).
-    fireEvent.keyDown(lighttable, { key: 'Tab' })
-    expect(screen.getByRole('status').textContent).toMatch(/1.*4/)
+    const status = screen.getByRole('status')
+    // Tab and Shift+Tab must not be prevented when a polygon is selected (WCAG 2.1.2).
+    const tabBefore = createEvent.keyDown(lighttable, { key: 'Tab' })
+    fireEvent(lighttable, tabBefore)
+    expect(tabBefore.defaultPrevented).toBe(false)
+
+    const shiftTabBefore = createEvent.keyDown(lighttable, { key: 'Tab', shiftKey: true })
+    fireEvent(lighttable, shiftTabBefore)
+    expect(shiftTabBefore.defaultPrevented).toBe(false)
+    expect(status.textContent).not.toMatch(/1.*4/)
+
+    // ] focuses vertex 1 of 4 and announces it (no floating overlay on canvas).
+    fireEvent.keyDown(lighttable, { key: ']' })
+    expect(status.textContent).toMatch(/1.*4/)
+
+    // ] advances to vertex 2, [ steps back to vertex 1, and [ wraps to vertex 4 (also with shiftKey for international layouts).
+    fireEvent.keyDown(lighttable, { key: ']' })
+    expect(status.textContent).toMatch(/2.*4/)
+
+    fireEvent.keyDown(lighttable, { key: '[' })
+    expect(status.textContent).toMatch(/1.*4/)
+
+    fireEvent.keyDown(lighttable, { key: '[', shiftKey: true })
+    expect(status.textContent).toMatch(/4.*4/)
+
+    fireEvent.keyDown(lighttable, { key: ']' })
+    expect(status.textContent).toMatch(/1.*4/)
+
+    // Italian and French layouts type brackets with Option (macOS) or AltGr (Windows, Linux).
+    fireEvent.keyDown(lighttable, { key: ']', altKey: true })
+    expect(status.textContent).toMatch(/2.*4/)
+    fireEvent.keyDown(lighttable, { key: '[', altKey: true, ctrlKey: true })
+    expect(status.textContent).toMatch(/1.*4/)
+
+    // Browser shortcuts such as Cmd+[ are left alone.
+    fireEvent.keyDown(lighttable, { key: ']', metaKey: true })
+    fireEvent.keyDown(lighttable, { key: ']', ctrlKey: true })
+    expect(status.textContent).toMatch(/1.*4/)
+
+    // Tab and Shift+Tab must still not be prevented while a vertex is active.
+    const tabWhileActive = createEvent.keyDown(lighttable, { key: 'Tab' })
+    fireEvent(lighttable, tabWhileActive)
+    expect(tabWhileActive.defaultPrevented).toBe(false)
+
+    const shiftTabWhileActive = createEvent.keyDown(lighttable, { key: 'Tab', shiftKey: true })
+    fireEvent(lighttable, shiftTabWhileActive)
+    expect(shiftTabWhileActive.defaultPrevented).toBe(false)
+    expect(status.textContent).toMatch(/1.*4/)
     expect(screen.queryByRole('group', { name: /vertex|vertice|sommet/i })).toBeNull()
 
     // ArrowRight nudges only vertex 0 by 4px; Shift+ArrowDown nudges by 20px.

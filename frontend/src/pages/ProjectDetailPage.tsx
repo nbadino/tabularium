@@ -19,6 +19,12 @@ import { IconCheck, IconEnv, IconScan, IconTrash, IconUsers } from '../app/icons
 import { useInference } from '../app/inference'
 import { useLiveAnnounce } from '../app/LiveAnnouncer'
 import MovePositionDialog from '../app/MovePositionDialog'
+import {
+  BulkTagsMenu,
+  ManageTagsDialog,
+  PageTagBadge,
+  PageTagFilterStrip,
+} from '../app/PageTagComponents'
 import type { PageReorderRequest } from '../app/PageWall'
 import { PAGES_MIME, PageWall } from '../app/PageWall'
 import { takeUpload } from '../app/pendingUpload'
@@ -57,6 +63,9 @@ import type {
   CollectionItem,
   PageItem,
   PageReorderResponse,
+  PageTagColor,
+  PageTagItem,
+  PageTagListResponse,
   PrefillEngines,
   Project,
   RecognitionRun,
@@ -213,6 +222,11 @@ export default function ProjectDetailPage() {
   const [movePosIds, setMovePosIds] = useState<number[] | null>(null)
   const [movePosError, setMovePosError] = useState<unknown>(null)
   const [reorderBusy, setReorderBusy] = useState(false)
+  const [projectTags, setProjectTags] = useState<PageTagItem[]>([])
+  const [activeTagIds, setActiveTagIds] = useState<Set<number>>(() => new Set())
+  const [manageTagsOpen, setManageTagsOpen] = useState(false)
+  const [tagBusy, setTagBusy] = useState(false)
+  const [tagNotice, setTagNotice] = useState<string | null>(null)
   const setParam = (key: string, value: string | null, legacyKey?: string) => {
     const next = new URLSearchParams(params)
     if (legacyKey) next.delete(legacyKey)
@@ -428,6 +442,8 @@ export default function ProjectDetailPage() {
     setSelected(new Set())
     selectionAnchorRef.current = null
     setAssigneeFilter('')
+    setActiveTagIds(new Set())
+    setTagNotice(null)
     bulkAssign.resetResult()
     apiGet<Project>(`/projects/${projectId}`, { signal: controller.signal })
       .then((p) => {
@@ -450,6 +466,13 @@ export default function ProjectDetailPage() {
       })
       .finally(() => {
         if (alive && !controller.signal.aborted) setPagesLoading(false)
+      })
+    apiGet<PageTagListResponse>(`/projects/${projectId}/tags`, { signal: controller.signal })
+      .then((res) => {
+        if (alive && !controller.signal.aborted) setProjectTags(res?.items ?? [])
+      })
+      .catch((e) => {
+        if (alive && !isAbort(e)) setProjectTags([])
       })
     apiGet<PrefillEngines>('/system/prefill-engines', { signal: controller.signal })
       .then((e) => {
@@ -1084,12 +1107,126 @@ export default function ProjectDetailPage() {
           : inCollection
     return byAssignee
   }, [orderedPages, collectionFilter, assigneeFilter])
-  const filteredPages = useMemo(() => {
+  const tagsById = useMemo(() => new Map(projectTags.map((tag) => [tag.id, tag])), [projectTags])
+  const nonTagFilteredPages = useMemo(() => {
     const query = pageQuery.trim().toLocaleLowerCase()
     return query
       ? scopedPages.filter((page) => pageLabel(page).toLocaleLowerCase().includes(query))
       : scopedPages
   }, [scopedPages, pageQuery])
+  const tagCountById = useMemo(() => {
+    const counts = new Map<number, number>()
+    for (const tag of projectTags) counts.set(tag.id, 0)
+    for (const page of nonTagFilteredPages) {
+      for (const tid of page.tag_ids ?? []) {
+        counts.set(tid, (counts.get(tid) ?? 0) + 1)
+      }
+    }
+    return counts
+  }, [projectTags, nonTagFilteredPages])
+  const filteredPages = useMemo(() => {
+    if (activeTagIds.size === 0) return nonTagFilteredPages
+    const required = [...activeTagIds]
+    return nonTagFilteredPages.filter((page) => {
+      const assigned = page.tag_ids
+      if (!assigned || assigned.length === 0) return false
+      return required.every((tid) => assigned.includes(tid))
+    })
+  }, [nonTagFilteredPages, activeTagIds])
+  const selectedPages = useMemo(() => pages.filter((p) => selected.has(p.id)), [pages, selected])
+
+  const refreshTags = async () => {
+    try {
+      const res = await apiGet<PageTagListResponse>(`/projects/${projectId}/tags`)
+      setProjectTags(res?.items ?? [])
+    } catch {
+      /* ignore transient tag refresh errors */
+    }
+  }
+
+  const toggleTagFilter = (tagId: number) => {
+    setActiveTagIds((cur) => {
+      const next = new Set(cur)
+      if (next.has(tagId)) next.delete(tagId)
+      else next.add(tagId)
+      return next
+    })
+    setPageLimit(50)
+  }
+
+  const clearTagFilters = () => {
+    setActiveTagIds(new Set())
+    setPageLimit(50)
+  }
+
+  const createPageTag = async (name: string, color: PageTagColor) => {
+    const created = await apiPost<PageTagItem>(`/projects/${projectId}/tags`, { name, color })
+    setProjectTags((cur) =>
+      [...cur, created].sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+      ),
+    )
+  }
+
+  const updatePageTag = async (tagId: number, name: string, color: PageTagColor) => {
+    const updated = await apiPatch<PageTagItem>(`/projects/${projectId}/tags/${tagId}`, {
+      name,
+      color,
+    })
+    setProjectTags((cur) =>
+      cur
+        .map((tag) => (tag.id === tagId ? updated : tag))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
+    )
+  }
+
+  const deletePageTag = async (tagId: number) => {
+    await apiDelete(`/projects/${projectId}/tags/${tagId}`)
+    setProjectTags((cur) => cur.filter((tag) => tag.id !== tagId))
+    setActiveTagIds((cur) => {
+      if (!cur.has(tagId)) return cur
+      const next = new Set(cur)
+      next.delete(tagId)
+      return next
+    })
+    setPages((cur) =>
+      cur.map((p) =>
+        p.tag_ids?.includes(tagId) ? { ...p, tag_ids: p.tag_ids.filter((id) => id !== tagId) } : p,
+      ),
+    )
+  }
+
+  const bulkAssignTags = async (addTagIds: number[], removeTagIds: number[]) => {
+    const pageIds = [...selected]
+    if (!pageIds.length || tagBusy) return
+    setTagBusy(true)
+    setError(null)
+    try {
+      await apiPost(`/projects/${projectId}/pages/tags`, {
+        page_ids: pageIds,
+        add_tag_ids: addTagIds,
+        remove_tag_ids: removeTagIds,
+      })
+      const idSet = new Set(pageIds)
+      const removeSet = new Set(removeTagIds)
+      const tagOrder = new Map(projectTags.map((tag, idx) => [tag.id, idx]))
+      setPages((cur) =>
+        cur.map((p) => {
+          if (!idSet.has(p.id)) return p
+          const next = new Set((p.tag_ids ?? []).filter((tid) => !removeSet.has(tid)))
+          for (const tid of addTagIds) next.add(tid)
+          const sorted = [...next].sort((a, b) => (tagOrder.get(a) ?? a) - (tagOrder.get(b) ?? b))
+          return { ...p, tag_ids: sorted }
+        }),
+      )
+      setTagNotice(tn('pageTags.bulkUpdated', pageIds.length))
+      await refreshTags()
+    } catch (e) {
+      setError(e)
+    } finally {
+      setTagBusy(false)
+    }
+  }
 
   const selectCollection = (filter: CollectionFilter) => {
     setSelected(new Set())
@@ -1963,6 +2100,15 @@ export default function ProjectDetailPage() {
           onClose={() => setDeleteDialog(null)}
         />
       )}
+      {manageTagsOpen && (
+        <ManageTagsDialog
+          tags={projectTags}
+          onCreate={createPageTag}
+          onUpdate={updatePageTag}
+          onDelete={deletePageTag}
+          onClose={() => setManageTagsOpen(false)}
+        />
+      )}
 
       <div
         className={
@@ -2081,6 +2227,18 @@ export default function ProjectDetailPage() {
             </div>
           )}
 
+          {pages.length > 0 && (
+            <PageTagFilterStrip
+              tags={projectTags}
+              activeTagIds={activeTagIds}
+              countByTagId={tagCountById}
+              canEdit={canEdit}
+              onToggleTag={toggleTagFilter}
+              onClearTags={clearTagFilters}
+              onManageTags={() => setManageTagsOpen(true)}
+            />
+          )}
+
           {canEdit && pages.length > 0 && selected.size > 0 && (
             <div
               data-testid="selection-bar"
@@ -2114,6 +2272,13 @@ export default function ProjectDetailPage() {
                     + {tn('collections.createWithSelection', selected.size)}
                   </button>
                 </Menu>
+                <BulkTagsMenu
+                  tags={projectTags}
+                  selectedPages={selectedPages}
+                  busy={tagBusy}
+                  onApply={bulkAssignTags}
+                  onManageTags={() => setManageTagsOpen(true)}
+                />
                 <button
                   type="button"
                   className="btn btn-sm border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]"
@@ -2254,6 +2419,11 @@ export default function ProjectDetailPage() {
               {moveNotice}
             </p>
           )}
+          {tagNotice && selected.size === 0 && (
+            <p role="status" className="mb-3 text-[12px] text-[color:var(--color-ok)]">
+              {tagNotice}
+            </p>
+          )}
           <BulkWorkResultBanner
             className="mb-3"
             notice={bulkAssign.notice}
@@ -2272,8 +2442,9 @@ export default function ProjectDetailPage() {
                 loading={false}
                 hideSearch
                 positionById={positionById}
-                filtered={Boolean(pageQuery.trim() || assigneeFilter)}
+                filtered={Boolean(pageQuery.trim() || assigneeFilter || activeTagIds.size > 0)}
                 onReorder={canEdit ? (req) => void reorderPages(req) : undefined}
+                tagsById={tagsById}
                 selection={
                   canEdit
                     ? {
@@ -2285,11 +2456,22 @@ export default function ProjectDetailPage() {
                 }
               />
             ) : (
-              <p className="py-6 text-[13px] text-[color:var(--color-ink-2)]">
-                {t(
-                  pageQuery.trim() ? 'recognition.noFilteredPages' : 'collections.emptyCollection',
+              <div className="flex flex-col items-start gap-2 py-6 text-[13px] text-[color:var(--color-ink-2)]">
+                <p>
+                  {activeTagIds.size > 0
+                    ? t('pageTags.noMatchingPages')
+                    : t(
+                        pageQuery.trim()
+                          ? 'recognition.noFilteredPages'
+                          : 'collections.emptyCollection',
+                      )}
+                </p>
+                {activeTagIds.size > 0 && (
+                  <button type="button" className="btn btn-sm" onClick={clearTagFilters}>
+                    {t('pageTags.clear')}
+                  </button>
                 )}
-              </p>
+              </div>
             ))}
 
           {view === 'table' && pages.length > 0 && (
@@ -2334,6 +2516,7 @@ export default function ProjectDetailPage() {
                           </Th>
                           <Th className={`${th} w-36`}>{t('project.colType')}</Th>
                           <Th className={`${th} w-32`}>{t('project.colStatus')}</Th>
+                          <Th className={`${th} w-44`}>{t('pageTags.colTags')}</Th>
                           {showWorkUi && <Th className={`${th} w-44`}>{t('work.colWork')}</Th>}
                           <Th className={`${th} w-32`}>{t('project.colAction')}</Th>
                         </tr>
@@ -2461,6 +2644,20 @@ export default function ProjectDetailPage() {
                                   ariaLabel={t('project.statusOf', { path: label })}
                                   className="fld !py-0.5 !text-[12px]"
                                 />
+                              </td>
+                              <td className={td}>
+                                {p.tag_ids && p.tag_ids.length > 0 ? (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {p.tag_ids.map((tid) => {
+                                      const tag = tagsById.get(tid)
+                                      return tag ? <PageTagBadge key={tid} tag={tag} /> : null
+                                    })}
+                                  </div>
+                                ) : (
+                                  <span className="text-[11px] text-[color:var(--color-ink-3)]">
+                                    —
+                                  </span>
+                                )}
                               </td>
                               {showWorkUi && (
                                 <td className={td}>

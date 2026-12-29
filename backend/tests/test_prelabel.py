@@ -16,7 +16,7 @@ class FakeEngine:
     def detect(self, image):
         return [
             {"bbox": [10.0, 20.0, 100.0, 60.0], "text": "HISTORIC SHIPPING INDEX", "score": 0.91},
-            {"bbox": [10.0, 70.0, 400.0, 110.0], "text": "Maritime intelligence.", "score": 0.85},
+            {"bbox": [10.0, 120.0, 400.0, 160.0], "text": "Maritime intelligence.", "score": 0.85},
             {"bbox": [200.0, 120.0, 500.0, 160.0], "text": "low quality", "score": 0.40},
             {
                 "bbox": [10.0, 130.0, 60.0, 135.0],
@@ -233,7 +233,7 @@ def test_ocr_prelabel_promotes_register_to_table(tmp_path: Path, monkeypatch):
                     "text": "HISTORIC SHIPPING INDEX",
                     "score": 0.9,
                 },
-                {"bbox": [60.0, 70.0, 400.0, 110.0], "text": "May 20, 1940.", "score": 0.9},
+                {"bbox": [60.0, 120.0, 400.0, 160.0], "text": "May 20, 1940.", "score": 0.9},
             ]
             for r in range(15):
                 y = 400.0 + r * 40.0
@@ -637,3 +637,45 @@ def test_destructive_prefill_needs_an_explicit_confirmation(tmp_path, monkeypatc
         for mode in ("replace", "replace_all"):
             r = client.post(f"/api/projects/{pid}/prelabel", json={"page_ids": [1], "mode": mode})
             assert r.status_code == 409, r.text
+
+
+def test_ocr_prelabel_merges_adjacent_lines_into_paragraphs(tmp_path: Path, monkeypatch):
+    from app.services import ocr as ocrmod
+
+    class FakeParagraphEngine:
+        name = "rapidocr"
+        available = True
+
+        def detect(self, image):
+            return [
+                {"bbox": [40.0, 20.0, 340.0, 40.0], "text": "First paragraph line 1", "score": 0.9},
+                {"bbox": [40.0, 48.0, 320.0, 68.0], "text": "First paragraph line 2", "score": 0.8},
+                # Distinct column at the same vertical position must stay separate.
+                {"bbox": [420.0, 20.0, 720.0, 40.0], "text": "Second column line 1", "score": 0.9},
+                {"bbox": [420.0, 48.0, 700.0, 68.0], "text": "Second column line 2", "score": 0.9},
+            ]
+
+    monkeypatch.setattr(ocrmod, "OcrEngine", FakeParagraphEngine)
+    with TestClient(app) as client:
+        pid, page_id = _get_page(client, tmp_path / "merge-lines")
+        r = client.post(
+            f"/api/projects/{pid}/prelabel",
+            json={
+                "page_ids": [page_id],
+                "mode": "replace",
+                "confirm": True,
+                "confidence": 0.5,
+                "table_promote": False,
+            },
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["results"][0]["detected"] == 4
+        assert r.json()["results"][0]["inserted"] == 2
+        blocks = client.get(f"/api/pages/{page_id}/annotations").json()["items"]
+        blocks.sort(key=lambda b: b["order_idx"])
+        assert [b["content"] for b in blocks] == [
+            "First paragraph line 1\nFirst paragraph line 2",
+            "Second column line 1\nSecond column line 2",
+        ]
+        assert blocks[0]["points"] == [[40.0, 20.0], [340.0, 68.0]]
+        assert blocks[1]["points"] == [[420.0, 20.0], [720.0, 68.0]]

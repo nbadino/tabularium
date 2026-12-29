@@ -27,6 +27,7 @@ import {
   defaultCenterRectPoints,
   insertPolygonVertex,
   removePolygonVertex,
+  translateBlocksPoints,
 } from '../studio/canvasGeometry'
 import BlockGeometryControls from '../studio/components/BlockGeometryControls'
 import {
@@ -512,6 +513,22 @@ function AnnotationStudio() {
     canvasActionsRef.current?.finishPolygon()
   }, [])
 
+  const onMoveSelectedBlocks = useCallback(
+    (dx: number, dy: number) => {
+      const moved = translateBlocksPoints(selectedBlocks, dx, dy, previewSize)
+      if (!moved) return
+      onMoveBlocks(effectiveSelectedIds, moved.dx, moved.dy)
+      announce(
+        t('canvas.announceBlocksMoved', {
+          n: selectedBlocks.length,
+          dx: Math.round(moved.dx),
+          dy: Math.round(moved.dy),
+        }),
+      )
+    },
+    [announce, effectiveSelectedIds, onMoveBlocks, previewSize, selectedBlocks, t],
+  )
+
   const onDeselectBlocks = useCallback(() => {
     ann.selectBlock(null)
   }, [ann.selectBlock])
@@ -716,6 +733,7 @@ function AnnotationStudio() {
                     selectedBlocks={selectedBlocks}
                     labels={labels}
                     canMerge={ann.canMerge}
+                    onMove={onMoveSelectedBlocks}
                     onBulkLabel={ann.setBlocksLabel}
                     onBulkConfirmed={ann.setBlocksConfirmed}
                     onMerge={onMergeBlocks}

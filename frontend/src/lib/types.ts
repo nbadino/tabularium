@@ -174,6 +174,31 @@ export interface PageItem {
   collection_id?: number | null
   /** Persistent 1-based manual page order within the project. */
   sort_order?: number | null
+  /** IDs of project-scoped color tags assigned to this page. */
+  tag_ids?: number[]
+}
+
+export type PageTagColor =
+  'slate' | 'ochre' | 'stone' | 'amber' | 'crimson' | 'sage' | 'teal' | 'plum'
+
+export interface PageTagItem {
+  id: number
+  project_id: number
+  name: string
+  color: PageTagColor
+  pages: number
+  created_at: string
+  updated_at: string
+}
+
+export interface PageTagListResponse {
+  items: PageTagItem[]
+}
+
+export interface PageTagBulkResponse {
+  pages: number
+  added: number
+  removed: number
 }
 
 export interface PageOrderItem {
@@ -1409,7 +1434,7 @@ export interface BenchmarkReport {
 }
 
 export interface BenchStatus {
-  state: 'idle' | 'running' | 'done' | 'error'
+  state: 'idle' | 'running' | 'cancelling' | 'done' | 'cancelled' | 'error'
   index?: number
   total?: number
   current_adapter?: string
