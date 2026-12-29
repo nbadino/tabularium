@@ -2812,7 +2812,7 @@ export const en: Dict = {
       'The scan shows exactly these numbers and the sum is wrong there too: the cell stays as printed and the sum no longer counts as an error. Change any of its numbers and it needs checking again.',
     loadFailed: 'Grid could not be loaded from the server.',
     saveFailed: 'Save failed.',
-    saveFailedWith: 'Save failed: {msg}. Wait for the autosave to register the block, then retry.',
+    discardAndClose: 'Discard and close',
     mergeConflict:
       'The selected area contains already merged cells. Switch to “Select cell”, separate them, then try the merge again.',
     notMerged: 'The selected cell is not merged: there is nothing to separate.',
