@@ -180,10 +180,7 @@ export default function DisplayControlsPopover({
 
                 <div className={settings.showOverlays ? '' : 'opacity-50'}>
                   <div className="flex items-center justify-between">
-                    <label
-                      htmlFor={opacityId}
-                      className="text-xs text-[color:var(--color-ink)]"
-                    >
+                    <label htmlFor={opacityId} className="text-xs text-[color:var(--color-ink)]">
                       {t('display.overlayOpacity')}
                     </label>
                     <span className="mono text-2xs text-[color:var(--color-ink-2)]">

@@ -395,17 +395,10 @@ export function ExportContentFilters({
       {inlineTagsSupported ? (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span
-              id={inlineTagsId}
-              className="text-xs font-medium text-[color:var(--color-ink-2)]"
-            >
+            <span id={inlineTagsId} className="text-xs font-medium text-[color:var(--color-ink-2)]">
               {t('project.export.inlineTags')}
             </span>
-            <div
-              role="group"
-              aria-labelledby={inlineTagsId}
-              className="segmented"
-            >
+            <div role="group" aria-labelledby={inlineTagsId} className="segmented">
               {(
                 [
                   ['all', 'project.export.tagModeAll'],
