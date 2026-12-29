@@ -4,8 +4,10 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { t } from '../i18n'
 import { TestQueryProvider } from '../test/queryWrapper'
 import Layout from './Layout'
+import { CANONICAL_ROUTES, samplePathForPattern } from './routes'
 
 vi.mock('../lib/api', () => ({ apiGet: vi.fn(() => new Promise(() => {})) }))
 const inferenceState = vi.hoisted(() => ({
@@ -205,26 +207,65 @@ describe('Layout', () => {
       return {}
     })
 
-    renderAt('/progetti')
+    renderAt('/projects')
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(/non raggiungibile|unreachable/i)
   })
 
   it('gives main#contenuto tabIndex=-1, uses min-h-screen on standard routes, and updates document.title', () => {
-    const { container } = renderAt('/progetti')
+    const { container } = renderAt('/projects')
     const main = screen.getByRole('main')
+    const header = screen.getByRole('banner')
+    const outletWrapper = screen.getByTestId('where').parentElement
     expect(main).toHaveAttribute('id', 'contenuto')
     expect(main).toHaveAttribute('tabindex', '-1')
     expect(container.firstElementChild).toHaveClass('min-h-screen')
-    expect(container.firstElementChild).not.toHaveClass('h-screen', 'overflow-hidden')
+    expect(container.firstElementChild).not.toHaveClass('app-shell-canvas')
+    expect(header).toHaveClass('app-header-sticky')
+    expect(outletWrapper).toHaveClass('workspace-page')
+    expect(outletWrapper).not.toHaveClass('h-full')
     expect(document.title).toBe('Progetti — Tabularium')
   })
 
-  it('applies app-shell-canvas only on full-canvas workspace routes', () => {
-    const { container } = renderAt('/progetti/3/studio')
+  it('applies app-shell-canvas on /projects/3/studio and omits sticky header and workspace-page container', () => {
+    const { container } = renderAt('/projects/3/studio')
+    const main = screen.getByRole('main')
+    const header = screen.getByRole('banner')
+    const outletWrapper = screen.getByTestId('where').parentElement
     expect(container.firstElementChild).toHaveClass('app-shell-canvas')
-    expect(screen.getByRole('main')).toHaveClass('app-main-canvas')
+    expect(main).toHaveClass('app-main-canvas')
+    expect(header).not.toHaveClass('app-header-sticky')
+    expect(outletWrapper).toHaveClass('h-full')
+    expect(outletWrapper).not.toHaveClass('workspace-page')
     expect(document.title).toBe('Studio — Tabularium')
+  })
+
+  it('matches canvas shell mode and non-fallback document titles across every canonical route', () => {
+    const notFoundTitle = t('notFound.title')
+    for (const route of CANONICAL_ROUTES) {
+      const path = samplePathForPattern(route.pattern)
+      const { container, unmount } = renderAt(path)
+      const main = screen.getByRole('main')
+      const header = screen.getByRole('banner')
+      const outletWrapper = screen.getByTestId('where').parentElement
+
+      if (route.canvasWorkspace) {
+        expect(container.firstElementChild).toHaveClass('app-shell-canvas')
+        expect(main).toHaveClass('app-main-canvas')
+        expect(header).not.toHaveClass('app-header-sticky')
+        expect(outletWrapper).toHaveClass('h-full')
+        expect(outletWrapper).not.toHaveClass('workspace-page')
+      } else {
+        expect(container.firstElementChild).not.toHaveClass('app-shell-canvas')
+        expect(main).not.toHaveClass('app-main-canvas')
+        expect(header).toHaveClass('app-header-sticky')
+        expect(outletWrapper).toHaveClass('workspace-page')
+        expect(outletWrapper).not.toHaveClass('h-full')
+      }
+
+      expect(document.title).not.toContain(notFoundTitle)
+      unmount()
+    }
   })
 
   it('syncs --sticky-header-h via ResizeObserver, gates duplicate writes, and cleans up', () => {

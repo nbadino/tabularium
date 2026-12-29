@@ -77,7 +77,7 @@ hide:
           <ol class="tb-steps">
             <li><button type="button" data-cell="pages"><b>Import the pages</b><span>Images, PDFs, ZIP archives, IIIF manifests, or PAGE/ALTO/METS XML. Folders become collections.</span></button></li>
             <li><button type="button" data-cell="read"><b>Recognize</b><span>The chosen model reads the selected pages. Sessions run in the background and survive closing the browser.</span></button></li>
-            <li><button type="button" data-cell="review" class="is-active"><b>Review</b><span>Polygons, reading order, text, merged cells, and RTL scripts. Results stay drafts until verified.</span></button></li>
+            <li><button type="button" data-cell="review" class="is-active" aria-current="step"><b>Review</b><span>Polygons, reading order, text, merged cells, and RTL scripts. Results stay drafts until verified.</span></button></li>
             <li><button type="button" data-cell="export"><b>Export or deposit</b><span>Searchable PDF, Markdown, text, CSV, JSON, assembled tables, or Zenodo Frictionless packages.</span></button></li>
           </ol>
         </div>
