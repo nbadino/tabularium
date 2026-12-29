@@ -46,6 +46,36 @@ jobs:
       - name: Dockerfile lint (hadolint)
         run: pre-commit run hadolint --all-files
 
+  backend-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/*.txt
+      - name: Install dependencies
+        run: |
+          # `opencv-python` (from the OCR engine) loads libGL/libglib: without
+          # them `import cv2` fails on a headless runner.
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgl1 libglib2.0-0
+          pip install -c backend/constraints.txt -r backend/requirements.txt -r backend/requirements-dev.txt
+      - name: Lint & format (Ruff)
+        run: |
+          python -m ruff check backend scripts clients
+          python -m ruff format --check backend scripts clients
+      - name: Typecheck (mypy)
+        run: |
+          python -m mypy backend/app
+          python -m mypy clients/python scripts
+      # The generated manifest is the cheap proof that a model is complete across
+      # the whole application, not only in the file a pull request touched.
+      - name: Model surface invariants
+        run: python scripts/surfaces.py --check
+
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -72,22 +102,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libgl1 libglib2.0-0
           pip install -c constraints.txt -r requirements.txt -r requirements-dev.txt
-      - name: Lint & format (Ruff)
-        working-directory: .
-        run: |
-          python -m ruff check backend scripts clients
-          python -m ruff format --check backend scripts clients
-      - name: Typecheck (mypy)
-        working-directory: .
-        run: |
-          python -m mypy backend/app
-          python -m mypy clients/python scripts
       - name: Test
-        run: python -m pytest tests -q
-      # The generated manifest is the cheap proof that a model is complete across
-      # the whole application, not only in the file a pull request touched.
-      - name: Model surface invariants
-        run: python ../scripts/surfaces.py --check
+        run: python -m pytest tests -n auto --dist loadfile -q
 
   frontend:
     runs-on: ubuntu-latest

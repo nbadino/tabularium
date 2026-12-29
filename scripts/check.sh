@@ -123,7 +123,7 @@ fi
 run_hygiene
 
 step "backend tests"
-(cd "$ROOT/backend" && "$PY" -m pytest -q)
+(cd "$ROOT/backend" && "$PY" -m pytest tests -n auto --dist loadfile -q)
 
 step "python typecheck (mypy)"
 (cd "$ROOT" && "$PY" -m mypy backend/app && "$PY" -m mypy clients/python scripts)
