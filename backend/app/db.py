@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "39"
+SCHEMA_VERSION = "42"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -80,6 +80,86 @@ CREATE TABLE IF NOT EXISTS tables (
     grid_json  TEXT    NOT NULL DEFAULT '{}',
     updated_at TEXT    NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS cell_values (
+    block_id         INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+    r                INTEGER NOT NULL,
+    c                INTEGER NOT NULL,
+    value            TEXT    NOT NULL,
+    text_at_decision TEXT    NOT NULL,
+    user_id          INTEGER,
+    decided_at       TEXT    NOT NULL,
+    PRIMARY KEY (block_id, r, c)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cell_values_block ON cell_values(block_id);
+
+CREATE TABLE IF NOT EXISTS quality_audits (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id         INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    series_key         TEXT    NOT NULL,
+    columns_json       TEXT    NOT NULL,
+    scope_json         TEXT    NOT NULL,
+    seed               INTEGER NOT NULL,
+    size               INTEGER NOT NULL,
+    population         INTEGER NOT NULL,
+    strata_counts_json TEXT    NOT NULL DEFAULT '{}',
+    created_by         INTEGER,
+    created_at         TEXT    NOT NULL,
+    closed_at          TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_quality_audits_project ON quality_audits(project_id);
+
+CREATE TABLE IF NOT EXISTS quality_audit_cells (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    audit_id     INTEGER NOT NULL REFERENCES quality_audits(id) ON DELETE CASCADE,
+    stratum      TEXT    NOT NULL,
+    block_id     INTEGER NOT NULL,
+    page_id      INTEGER NOT NULL,
+    r            INTEGER NOT NULL,
+    c            INTEGER NOT NULL,
+    column_name  TEXT    NOT NULL,
+    issue_date   TEXT,
+    text_at_draw TEXT    NOT NULL,
+    reading      TEXT,
+    illegible    INTEGER NOT NULL DEFAULT 0,
+    verdict      TEXT,
+    reader_id    INTEGER,
+    read_at      TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_audit ON quality_audit_cells(audit_id);
+CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_page ON quality_audit_cells(page_id);
+
+CREATE TABLE IF NOT EXISTS project_entities (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id     INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    kind           TEXT    NOT NULL,
+    canonical_name TEXT    NOT NULL,
+    external_id    TEXT,
+    authority      TEXT,
+    notes          TEXT,
+    created_by     INTEGER,
+    created_at     TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_entities_project ON project_entities(project_id);
+
+CREATE TABLE IF NOT EXISTS entity_mentions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    column_name  TEXT    NOT NULL,
+    mention_norm TEXT    NOT NULL,
+    mention_raw  TEXT    NOT NULL,
+    entity_id    INTEGER REFERENCES project_entities(id) ON DELETE SET NULL,
+    status       TEXT    NOT NULL,
+    decided_by   INTEGER,
+    decided_at   TEXT    NOT NULL,
+    UNIQUE(project_id, column_name, mention_norm)
+);
+
+CREATE INDEX IF NOT EXISTS idx_entity_mentions_project ON entity_mentions(project_id);
 
 CREATE TABLE IF NOT EXISTS page_reviews (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -880,6 +960,94 @@ _MIGRATIONS: list[tuple[str, str]] = [
         );
         CREATE INDEX IF NOT EXISTS idx_page_tag_assignments_tag
             ON page_tag_assignments(tag_id, page_id);
+    """,
+    ),
+    # Value layer manual cell overrides (stored only with the transcription text they were decided on).
+    (
+        "40",
+        """
+        CREATE TABLE IF NOT EXISTS cell_values (
+            block_id         INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+            r                INTEGER NOT NULL,
+            c                INTEGER NOT NULL,
+            value            TEXT    NOT NULL,
+            text_at_decision TEXT    NOT NULL,
+            user_id          INTEGER,
+            decided_at       TEXT    NOT NULL,
+            PRIMARY KEY (block_id, r, c)
+        );
+        CREATE INDEX IF NOT EXISTS idx_cell_values_block ON cell_values(block_id);
+    """,
+    ),
+    # Quality audit samples and blind readings (no FK cascade on block_id/page_id so evidence survives deletion).
+    (
+        "41",
+        """
+        CREATE TABLE IF NOT EXISTS quality_audits (
+            id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id         INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            series_key         TEXT    NOT NULL,
+            columns_json       TEXT    NOT NULL,
+            scope_json         TEXT    NOT NULL,
+            seed               INTEGER NOT NULL,
+            size               INTEGER NOT NULL,
+            population         INTEGER NOT NULL,
+            strata_counts_json TEXT    NOT NULL DEFAULT '{}',
+            created_by         INTEGER,
+            created_at         TEXT    NOT NULL,
+            closed_at          TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_quality_audits_project ON quality_audits(project_id);
+        CREATE TABLE IF NOT EXISTS quality_audit_cells (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            audit_id     INTEGER NOT NULL REFERENCES quality_audits(id) ON DELETE CASCADE,
+            stratum      TEXT    NOT NULL,
+            block_id     INTEGER NOT NULL,
+            page_id      INTEGER NOT NULL,
+            r            INTEGER NOT NULL,
+            c            INTEGER NOT NULL,
+            column_name  TEXT    NOT NULL,
+            issue_date   TEXT,
+            text_at_draw TEXT    NOT NULL,
+            reading      TEXT,
+            illegible    INTEGER NOT NULL DEFAULT 0,
+            verdict      TEXT,
+            reader_id    INTEGER,
+            read_at      TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_audit ON quality_audit_cells(audit_id);
+        CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_page ON quality_audit_cells(page_id);
+    """,
+    ),
+    # Entity layer: project-scoped canonical entities and explicit mention links (no auto-confirmation).
+    (
+        "42",
+        """
+        CREATE TABLE IF NOT EXISTS project_entities (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id     INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            kind           TEXT    NOT NULL,
+            canonical_name TEXT    NOT NULL,
+            external_id    TEXT,
+            authority      TEXT,
+            notes          TEXT,
+            created_by     INTEGER,
+            created_at     TEXT    NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_project_entities_project ON project_entities(project_id);
+        CREATE TABLE IF NOT EXISTS entity_mentions (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            column_name  TEXT    NOT NULL,
+            mention_norm TEXT    NOT NULL,
+            mention_raw  TEXT    NOT NULL,
+            entity_id    INTEGER REFERENCES project_entities(id) ON DELETE SET NULL,
+            status       TEXT    NOT NULL,
+            decided_by   INTEGER,
+            decided_at   TEXT    NOT NULL,
+            UNIQUE(project_id, column_name, mention_norm)
+        );
+        CREATE INDEX IF NOT EXISTS idx_entity_mentions_project ON entity_mentions(project_id);
     """,
     ),
 ]

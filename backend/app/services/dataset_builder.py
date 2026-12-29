@@ -287,12 +287,15 @@ def collect_pages_with_blocks(project_id: int) -> dict[int, dict]:
 
 
 def gold_page_ids(project_id: int) -> set[int]:
-    """Pages protected by the protocol: they do not enter tuning by accident."""
+    """Pages protected by the protocol or drawn into a quality audit."""
+    from ..adapters import audits as auditstore  # noqa: PLC0415
+
     try:
         settings = projectstore.settings_json(project_id)
-        return {int(value) for value in settings.get("study_protocol", {}).get("gold_pages", [])}
+        gold = {int(value) for value in settings.get("study_protocol", {}).get("gold_pages", [])}
     except (TypeError, ValueError, KeyError):
-        return set()
+        gold = set()
+    return gold | auditstore.audited_page_ids(project_id)
 
 
 def snapshot_staleness(project_id: int, report: dict | None) -> dict | None:
