@@ -41,6 +41,8 @@ Notable changes to Tabularium. The format follows
 - Cloud GPU: a Vast.ai host that cannot start its container is reported with Vast's error and what to
   do, instead of staying "starting" while it is billed.
 - The "verified" badge appears on the Vast.ai offers that are verified; it never did.
+- Renting a Vast.ai GPU: the waiting times shown match the measured ones, and the start of the instance
+  says that the preparation of the server follows.
 
 ## [0.10.0] - 2026-12-23
 

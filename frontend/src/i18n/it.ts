@@ -4077,7 +4077,7 @@ export const it = {
         gpuTitle: 'GPU',
         gpuStarting: 'In accensione',
         gpuStartingBody:
-          'Istanza {id} in accensione: di solito 1–5 minuti. Puoi lasciare la pagina, il noleggio prosegue.',
+          'Istanza {id} in accensione: di solito 3–10 minuti. Poi si prepara il server, altri 5–15 minuti la prima volta. Puoi lasciare la pagina, il noleggio prosegue.',
         gpuFailedBody:
           'Questo host non riesce ad avviare la GPU, ma l’istanza continua a costare: eliminala e noleggia un’altra offerta. Errore di Vast.ai: {detail}',
         gpuTodo: 'Da scegliere',
@@ -4092,7 +4092,7 @@ export const it = {
         checking: 'Verifico…',
         serverTodo: 'Da preparare',
         preparingBody:
-          'Installazione in corso sulla GPU: 5–15 minuti la prima volta. Continua anche se chiudi o ricarichi la pagina; al ritorno Tabularium riprende a seguirla.',
+          'Installazione in corso sulla GPU: 5–15 minuti la prima volta. L’avvio del server, alla fine, può restare fermo alcuni minuti: è normale. Continua anche se chiudi o ricarichi la pagina; al ritorno Tabularium riprende a seguirla.',
         serverReadyBody: 'Il server del modello è installato e in ascolto sulla GPU.',
         serverBody:
           'Tabularium si collega via SSH, installa runtime e pesi e avvia il server del modello. Non c’è nessun comando da copiare.',
@@ -4169,7 +4169,7 @@ export const it = {
       rent: 'Noleggia',
       rentConfirm: 'Noleggiare {gpu} a {price}? Questa azione crea un costo su Vast.ai.',
       rentTitle: 'Noleggiare una GPU',
-      rentStarted: 'Noleggio avviato. Carica di nuovo le istanze tra qualche secondo.',
+      rentStarted: 'Noleggio avviato: Tabularium segue l’accensione da solo.',
       rentError: 'Errore durante il noleggio: {error}',
 
       tabVast: 'Vast.ai',
@@ -4213,7 +4213,8 @@ export const it = {
       checkpointUploaded: 'Checkpoint trasferito. Avvio del server e del tunnel…',
       checkpointUploadError: 'Trasferimento checkpoint fallito: {error}',
       attachingKey: 'Autorizzo questa istanza con la chiave SSH dedicata…',
-      provisionStarted: 'Setup avviato: ambiente e pesi in scaricamento, alcuni minuti.',
+      provisionStarted:
+        'Setup avviato: ambiente e pesi in scaricamento, 5–15 minuti la prima volta.',
       provisionError: 'Preparazione fallita: {error}',
       provisionReady: 'Server pronto: apro il tunnel.',
       provisionStatusError:

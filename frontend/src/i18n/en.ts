@@ -3982,7 +3982,7 @@ export const en: Dict = {
         gpuTitle: 'GPU',
         gpuStarting: 'Starting',
         gpuStartingBody:
-          'Instance {id} is starting: usually 1–5 minutes. You can leave the page, the rental goes on.',
+          'Instance {id} is starting: usually 3–10 minutes. Then the server is prepared, another 5–15 minutes the first time. You can leave the page, the rental goes on.',
         gpuFailedBody:
           'This host cannot start the GPU, but the instance is still billed: delete it and rent another offer. Vast.ai error: {detail}',
         gpuTodo: 'To choose',
@@ -3997,7 +3997,7 @@ export const en: Dict = {
         checking: 'Checking…',
         serverTodo: 'To prepare',
         preparingBody:
-          'Installing on the GPU: 5–15 minutes the first time. It continues if you close or reload the page; when you come back Tabularium follows it again.',
+          'Installing on the GPU: 5–15 minutes the first time. Starting the server, at the end, can show nothing new for a few minutes: that is normal. It continues if you close or reload the page; when you come back Tabularium follows it again.',
         serverReadyBody: 'The model server is installed and listening on the GPU.',
         serverBody:
           'Tabularium connects over SSH, installs runtime and weights and starts the model server. No command to copy.',
@@ -4073,7 +4073,7 @@ export const en: Dict = {
       rent: 'Rent',
       rentConfirm: 'Rent {gpu} at {price}? This creates a charge on Vast.ai.',
       rentTitle: 'Rent a GPU',
-      rentStarted: 'Rental started. Reload instances in a few seconds.',
+      rentStarted: 'Rental started: Tabularium follows the start by itself.',
       rentError: 'Rental error: {error}',
 
       tabVast: 'Vast.ai',
@@ -4116,7 +4116,8 @@ export const en: Dict = {
       checkpointUploaded: 'Checkpoint uploaded. Starting server and tunnel…',
       checkpointUploadError: 'Checkpoint upload failed: {error}',
       attachingKey: 'Authorizing this instance with the dedicated SSH key…',
-      provisionStarted: 'Setup started: environment and weights downloading, a few minutes.',
+      provisionStarted:
+        'Setup started: environment and weights downloading, 5–15 minutes the first time.',
       provisionError: 'Preparation failed: {error}',
       provisionReady: 'Server ready: opening the tunnel.',
       provisionStatusError:
