@@ -3565,6 +3565,11 @@ export const fr: Dict = {
     withText: 'Mesurer aussi texte et tableaux',
     run: 'Lancer le benchmark',
     running: 'En cours…',
+    cancel: 'Annuler',
+    cancelling: 'Annulation…',
+    cancellingNote:
+      'Annulation en cours : le benchmark s’arrêtera après la page en cours et fermera le serveur local éventuel.',
+    cancelledNote: 'Benchmark annulé. Les modèles déjà terminés restent visibles ci-dessous.',
     order: 'Ordre (↓)',
     tables: 'Tableaux ok',
     seconds: 'Secondes',
@@ -3691,6 +3696,10 @@ export const fr: Dict = {
     withText: 'Reconnaître aussi le texte et les tableaux',
     running: 'Évaluation en cours…',
     runBtn: 'Exécuter l’évaluation',
+    cancel: 'Annuler',
+    cancelling: 'Annulation…',
+    cancellingNote: 'Annulation en cours : l’évaluation s’arrêtera après la page en cours.',
+    cancelledNote: 'Évaluation annulée.',
     runningNote:
       'Chaque page approuvée (après un entraînement, seulement celles du split de validation) est envoyée au serveur et comparée à vos annotations. Avec la reconnaissance du texte active, cela peut prendre plusieurs minutes.',
     pagesEvaluated: 'Pages évaluées',

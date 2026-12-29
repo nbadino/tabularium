@@ -541,6 +541,7 @@ def evaluate_project(
     with_text: bool = True,
     limit: int = 50,
     lang: str = "it",
+    cancel_event: threading.Event | None = None,
 ) -> dict:
     """Evaluate the val split; write a JSON report to eval_<ts>/report.json."""
     warnings: list[str] = []
@@ -609,6 +610,8 @@ def evaluate_project(
     schema_labels = _schema_labels(project_id)
     pages_result = []
     for pid in val_ids:
+        if cancel_event is not None and cancel_event.is_set():
+            raise _EvaluationCancelled
         data = page_data[pid]
         res = _evaluate_page(
             client,
@@ -620,6 +623,8 @@ def evaluate_project(
             schema_labels=schema_labels,
         )
         pages_result.append(res)
+    if cancel_event is not None and cancel_event.is_set():
+        raise _EvaluationCancelled
 
     # aggregates only over the pages evaluated successfully
     ok_pages = [p for p in pages_result if "error" not in p]
@@ -727,6 +732,7 @@ def evaluate_with_baseline(
     lang: str,
     baseline_server_url: str | None = None,
     baseline_model: str | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> dict:
     """Evaluate the model and, when a baseline is given, the deltas against it."""
     result = evaluate_project(
@@ -736,8 +742,11 @@ def evaluate_with_baseline(
         with_text=with_text,
         limit=limit,
         lang=lang,
+        cancel_event=cancel_event,
     )
     if baseline_server_url or baseline_model:
+        if cancel_event is not None and cancel_event.is_set():
+            raise _EvaluationCancelled
         baseline = evaluate_project(
             project_id,
             server_url=baseline_server_url,
@@ -745,6 +754,7 @@ def evaluate_with_baseline(
             with_text=with_text,
             limit=limit,
             lang=lang,
+            cancel_event=cancel_event,
         )
         result["baseline"] = baseline
         result["comparison"] = {
@@ -766,6 +776,10 @@ def evaluate_with_baseline(
     return result
 
 
+class _EvaluationCancelled(Exception):
+    """Internal signal raised when an active evaluation is cancelled cooperatively."""
+
+
 # Exact TEDS costs seconds per large table (about 9 s for 80x12), so an evaluation
 # can outlast an HTTP request. It runs in a thread; the page polls the status, which
 # is also written to `eval/eval_state.json` so a backend restart neither forgets the
@@ -778,52 +792,96 @@ def _state_path(project_id: int) -> Path:
     return builder._project_dir(project_id) / "eval" / "eval_state.json"  # noqa: SLF001
 
 
+def _serializable_job(job: dict) -> dict:
+    return {k: v for k, v in job.items() if k != "cancel_event"}
+
+
 def _save_state(project_id: int, job: dict) -> None:
     path = _state_path(project_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(job, ensure_ascii=False), encoding="utf-8")
+    tmp.write_text(json.dumps(_serializable_job(job), ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
 
 
 def start_evaluation(project_id: int, *, lang: str = "it", **kwargs) -> dict:
     """Start the evaluation in the background; one at a time per project."""
     with _JOBS_LOCK:
-        if _JOBS.get(project_id, {}).get("state") == "running":
-            return {"started": False, "state": "running"}
-        job = {"state": "running", "error": None, "report": None, "lang": lang}
+        existing_state = _JOBS.get(project_id, {}).get("state")
+        if existing_state in {"running", "cancelling"}:
+            return {"started": False, "state": existing_state}
+        cancel_event = threading.Event()
+        job = {
+            "state": "running",
+            "error": None,
+            "report": None,
+            "lang": lang,
+            "cancel_event": cancel_event,
+        }
         _JOBS[project_id] = job
         _save_state(project_id, job)
 
     def worker() -> None:
+        outcome: dict
         try:
             outcome = {
-                "report": evaluate_with_baseline(project_id, lang=lang, **kwargs),
+                "report": evaluate_with_baseline(
+                    project_id, lang=lang, cancel_event=cancel_event, **kwargs
+                ),
                 "state": "done",
             }
+        except _EvaluationCancelled:
+            outcome = {"state": "cancelled", "error": None, "report": None}
         except Exception as exc:  # noqa: BLE001 - the error goes to the status, not lost
-            outcome = {"error": str(exc), "state": "error"}
-        try:
-            # Disk first: whoever sees the evaluation ended must find it there after a restart.
-            _save_state(project_id, {**job, **outcome})
-        except OSError:
-            pass  # the in-memory status still answers until the next restart
-        job.update(outcome)
+            if cancel_event.is_set():
+                outcome = {"state": "cancelled", "error": None, "report": None}
+            else:
+                outcome = {"error": str(exc), "state": "error"}
+        with _JOBS_LOCK:
+            if cancel_event.is_set() and outcome["state"] != "cancelled":
+                outcome = {"state": "cancelled", "error": None, "report": None}
+            try:
+                # Disk first: whoever sees the evaluation ended must find it there after a restart.
+                _save_state(project_id, {**job, **outcome})
+            except OSError:
+                pass  # the in-memory status still answers until the next restart
+            job.update(outcome)
 
     threading.Thread(target=worker, name=f"evaluate-{project_id}", daemon=True).start()
     return {"started": True, "state": "running"}
 
 
+def cancel_evaluation(project_id: int) -> dict:
+    """Cooperatively cancel an active evaluation job, or return current status if idle/done."""
+    with _JOBS_LOCK:
+        job = _JOBS.get(project_id)
+        if job is not None and job.get("state") in {"running", "cancelling"}:
+            event = job.get("cancel_event")
+            if isinstance(event, threading.Event):
+                event.set()
+            if job.get("state") == "running":
+                job["state"] = "cancelling"
+                try:
+                    _save_state(project_id, job)
+                except OSError:
+                    pass
+    return evaluation_status(project_id)
+
+
 def evaluation_status(project_id: int) -> dict:
-    job = _JOBS.get(project_id)
-    if job is None:
+    with _JOBS_LOCK:
+        job = _JOBS.get(project_id)
+        status = dict(job) if job is not None else None
+    if status is None:
         try:
-            job = json.loads(_state_path(project_id).read_text(encoding="utf-8"))
+            status = json.loads(_state_path(project_id).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {"state": "idle"}
-        if job.get("state") == "running":
+        if status.get("state") in {"running", "cancelling"}:
             # No thread of this process runs it: the backend restarted mid-run.
-            job.update(state="error", error=msg("eval_interrupted", job.get("lang")), report=None)
-    status = dict(job)
+            status.update(
+                state="error", error=msg("eval_interrupted", status.get("lang")), report=None
+            )
     status.pop("lang", None)
+    status.pop("cancel_event", None)
     return status
