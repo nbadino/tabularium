@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app import db
+from app import config, db
 from app.services import compute_profiles
 
 
@@ -12,7 +12,8 @@ class HealthyClient:
         return {"ok": True, "model": self.kwargs["model"]}
 
 
-def test_profile_activation_is_atomic_and_verified(monkeypatch):
+def test_profile_activation_is_atomic_and_verified(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "tabularium.db")
     db.init_db()
     monkeypatch.setattr(compute_profiles, "VllmClient", HealthyClient)
     profiles = compute_profiles.list_profiles()

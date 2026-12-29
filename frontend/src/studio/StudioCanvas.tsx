@@ -1,12 +1,18 @@
 import Konva from 'konva'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type MutableRefObject,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Group, Image as KonvaImage, Label, Layer, Line, Rect, Stage, Tag, Text } from 'react-konva'
 import useImage from 'use-image'
-import { IconCheck, IconPlus } from '../app/icons'
 import { useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { bboxPoints, type Pt } from '../lib/coords'
-import type { LabelDef } from '../lib/types'
 import {
   clamp,
   clampDragDelta,
@@ -24,9 +30,7 @@ import {
   translateBlocksPoints,
   unionBbox,
 } from './canvasGeometry'
-import BlockGeometryControls from './components/BlockGeometryControls'
 import BlockLayer from './components/BlockLayer'
-import SelectionActionBar from './components/SelectionActionBar'
 import ViewportControls from './components/ViewportControls'
 import { type OverlayRect, withAlpha } from './consensus'
 import { shouldIgnoreShortcut } from './shortcutGuard'
@@ -34,6 +38,11 @@ import type { DisplayBlock, SplitAxis, Tool, UpdateBlockOptions } from './types'
 import { isInteractiveTarget, useKeyboardPan } from './useKeyboardPan'
 import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
 import { useViewport } from './useViewport'
+
+export interface StudioCanvasActions {
+  addDefaultBlock: () => void
+  finishPolygon: () => void
+}
 
 interface StudioCanvasProps {
   interactive?: boolean
@@ -44,8 +53,6 @@ interface StudioCanvasProps {
   selectedIds?: string[]
   tool: Tool
   splitAxis?: SplitAxis
-  onSplitAxisChange?: (axis: SplitAxis) => void
-  labels?: LabelDef[]
   activeLabel: string
   showFlow: boolean
   colorFor: (label: string) => string
@@ -55,8 +62,6 @@ interface StudioCanvasProps {
   onMoveBlocks?: (ids: string[], dx: number, dy: number) => void
   onDeleteBlock: (id: string) => void
   onDeleteBlocks?: (ids: string[]) => void
-  onBulkLabel?: (ids: string[], label: string) => void
-  onBulkConfirmed?: (ids: string[], confirmed: boolean) => void
   hasClipboardBlocks?: boolean
   onCopyBlocks?: (ids: string[]) => number
   onPasteBlocks?: () => string[]
@@ -64,6 +69,15 @@ interface StudioCanvasProps {
   onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
   canMerge?: boolean
   onMergeBlocks?: () => void
+  /** Controlled active polygon vertex index lifted to AnnotationPage (falls back to local state). */
+  activeVertexIndex?: number | null
+  onSelectVertex?: (index: number | null) => void
+  onInsertVertex?: (id: string, edgeIndex: number) => void
+  onDeleteVertex?: (id: string, index: number) => void
+  /** Imperative ref exposing New block and Finish polygon actions for StudioToolbar. */
+  actionsRef?: MutableRefObject<StudioCanvasActions | null>
+  /** Notifies parent when the in-progress polygon draft vertex count changes. */
+  onPolygonDraftChange?: (vertexCount: number) => void
   /** Rectangles drawn above the blocks (consensus heatmap); the blocks under them stay editable. */
   overlay?: { rects: OverlayRect[]; selected: number | null; onSelect: (cluster: number) => void }
   /** Non-destructive CSS filter string applied only to the scan image layer. */
@@ -74,6 +88,12 @@ interface StudioCanvasProps {
   overlayOpacity?: number
   /** Toggle block overlay visibility (shortcut M when merge is inactive). */
   onToggleOverlays?: () => void
+  /** Automatically pan the stage to center a block selected outside the canvas. */
+  autoCenterSelection?: boolean
+  /** Origin of the latest selection; `'canvas'` clicks skip auto-centering. */
+  selectionOrigin?: 'canvas' | 'external'
+  /** Monotonic counter bumped on external row selections so re-clicking the same row re-centers. */
+  selectionSeq?: number
   /** Temporary preview outline for a selected pending prefill draft (display coordinates). */
   draftPreview?: { points: Pt[]; label?: string } | null
 }
@@ -91,8 +111,6 @@ const StudioCanvas = memo(function StudioCanvas({
   selectedIds,
   tool,
   splitAxis = 'horizontal',
-  onSplitAxisChange,
-  labels = [],
   activeLabel,
   showFlow,
   colorFor,
@@ -102,8 +120,6 @@ const StudioCanvas = memo(function StudioCanvas({
   onMoveBlocks,
   onDeleteBlock,
   onDeleteBlocks,
-  onBulkLabel,
-  onBulkConfirmed,
   hasClipboardBlocks = false,
   onCopyBlocks,
   onPasteBlocks,
@@ -111,11 +127,20 @@ const StudioCanvas = memo(function StudioCanvas({
   onSplitBlock,
   canMerge = false,
   onMergeBlocks,
+  activeVertexIndex: controlledActiveVertexIndex,
+  onSelectVertex: onSelectVertexProp,
+  onInsertVertex: onInsertVertexProp,
+  onDeleteVertex: onDeleteVertexProp,
+  actionsRef,
+  onPolygonDraftChange,
   overlay,
   scanFilter = 'none',
   showOverlays = true,
   overlayOpacity = 100,
   onToggleOverlays,
+  autoCenterSelection = true,
+  selectionOrigin = 'external',
+  selectionSeq = 0,
   draftPreview = null,
 }: StudioCanvasProps) {
   const { t, tn } = useI18n()
@@ -155,7 +180,18 @@ const StudioCanvas = memo(function StudioCanvas({
   const [rectAnchor, setRectAnchor] = useState<Pt | null>(null)
   const rectDraggingRef = useRef(false)
   const [polyVerts, setPolyVerts] = useState<Pt[]>([])
-  const [activeVertexIndex, setActiveVertexIndex] = useState<number | null>(null)
+  const [localActiveVertexIndex, setLocalActiveVertexIndex] = useState<number | null>(null)
+  const isVertexControlled = controlledActiveVertexIndex !== undefined
+  const activeVertexIndex = isVertexControlled
+    ? controlledActiveVertexIndex
+    : localActiveVertexIndex
+  const setActiveVertexIndex = useCallback(
+    (index: number | null) => {
+      if (onSelectVertexProp) onSelectVertexProp(index)
+      else setLocalActiveVertexIndex(index)
+    },
+    [onSelectVertexProp],
+  )
   const [spacePan, setSpacePan] = useState(false)
   const [splitPointer, setSplitPointer] = useState<Pt | null>(null)
   const [keyboardSplitCoord, setKeyboardSplitCoord] = useState<number | null>(null)
@@ -189,8 +225,65 @@ const StudioCanvas = memo(function StudioCanvas({
       : null
 
   useEffect(() => {
-    setActiveVertexIndex(null)
-  }, [selectedId, tool, effectiveSelectedIds.length])
+    if (!isVertexControlled) setLocalActiveVertexIndex(null)
+  }, [isVertexControlled, selectedId, tool, effectiveSelectedIds.length])
+
+  useEffect(() => {
+    onPolygonDraftChange?.(polyVerts.length)
+  }, [onPolygonDraftChange, polyVerts.length])
+
+  const activeSelectionBox = useMemo(() => {
+    if (selectedBlocks.length >= 2) return unionBbox(selectedBlocks)
+    if (selectedBlock && selectedBlock.points.length >= 2) return bboxPoints(selectedBlock.points)
+    if (draftPreview && draftPreview.points.length >= 2) return bboxPoints(draftPreview.points)
+    return null
+  }, [selectedBlocks, selectedBlock, draftPreview])
+
+  const activeSelectionBoxRef = useRef(activeSelectionBox)
+  activeSelectionBoxRef.current = activeSelectionBox
+  const centerOnBoxRef = useRef(vp.centerOnBox)
+  centerOnBoxRef.current = vp.centerOnBox
+  const lastCenteredKeyRef = useRef('')
+
+  const selectionIdentity =
+    effectiveSelectedIds.length > 0
+      ? effectiveSelectedIds.join(',')
+      : draftPreview
+        ? `draft:${selectedId ?? ''}`
+        : ''
+  const selectionKey = selectionIdentity ? `${selectionSeq}:${selectionIdentity}` : ''
+
+  useEffect(() => {
+    if (!selectionKey) {
+      lastCenteredKeyRef.current = ''
+      return
+    }
+    if (!autoCenterSelection || selectionOrigin === 'canvas') {
+      lastCenteredKeyRef.current = selectionKey
+      return
+    }
+    if (lastCenteredKeyRef.current === selectionKey) return
+    if (
+      containerSize.w <= 0 ||
+      containerSize.h <= 0 ||
+      imageNatural.w <= 0 ||
+      imageNatural.h <= 0
+    ) {
+      return
+    }
+    const box = activeSelectionBoxRef.current
+    if (!box) return
+    lastCenteredKeyRef.current = selectionKey
+    centerOnBoxRef.current(box)
+  }, [
+    autoCenterSelection,
+    containerSize.h,
+    containerSize.w,
+    imageNatural.h,
+    imageNatural.w,
+    selectionKey,
+    selectionOrigin,
+  ])
 
   const handleMoveVertex = useCallback(
     (id: string, index: number, pt: Pt) => {
@@ -213,6 +306,10 @@ const StudioCanvas = memo(function StudioCanvas({
 
   const handleInsertVertex = useCallback(
     (id: string, edgeIndex: number) => {
+      if (onInsertVertexProp) {
+        onInsertVertexProp(id, edgeIndex)
+        return
+      }
       const block = blocks.find((b) => b.id === id)
       if (!block || block.kind !== 'polygon') return
       const next = insertPolygonVertex(block.points, edgeIndex, imageNatural)
@@ -222,11 +319,15 @@ const StudioCanvas = memo(function StudioCanvas({
       setActiveVertexIndex(insertedIndex)
       announce(t('canvas.announceVertexAdded', { n: insertedIndex + 1, total: next.length }))
     },
-    [announce, blocks, imageNatural, onUpdateBlock, t],
+    [announce, blocks, imageNatural, onInsertVertexProp, onUpdateBlock, setActiveVertexIndex, t],
   )
 
   const handleDeleteVertex = useCallback(
     (id: string, index: number) => {
+      if (onDeleteVertexProp) {
+        onDeleteVertexProp(id, index)
+        return
+      }
       const block = blocks.find((b) => b.id === id)
       if (!block || block.kind !== 'polygon') return
       const next = removePolygonVertex(block.points, index)
@@ -238,7 +339,7 @@ const StudioCanvas = memo(function StudioCanvas({
       setActiveVertexIndex(Math.min(index, next.length - 1))
       announce(t('canvas.announceVertexDeleted', { total: next.length }))
     },
-    [announce, blocks, onUpdateBlock, t],
+    [announce, blocks, onDeleteVertexProp, onUpdateBlock, setActiveVertexIndex, t],
   )
 
   const findHoveredBlock = useCallback(
@@ -457,6 +558,14 @@ const StudioCanvas = memo(function StudioCanvas({
     announce(t('canvas.announceBlockAdded', { label: labelName(activeLabel) }))
   }, [activeLabel, announce, containerSize, imageNatural, onAddBlock, t, viewport])
 
+  useEffect(() => {
+    if (!actionsRef) return
+    actionsRef.current = { addDefaultBlock, finishPolygon }
+    return () => {
+      actionsRef.current = null
+    }
+  }, [actionsRef, addDefaultBlock, finishPolygon])
+
   const onStageClick = () => {
     if (wasDrag()) return
     if (tool === 'polygon') {
@@ -531,6 +640,29 @@ const StudioCanvas = memo(function StudioCanvas({
     vp.zoomTo100()
     announce(t('canvas.announceZoom', { pct: 100 }))
   }, [announce, t, vp.zoomTo100])
+
+  const handleFocusSelected = useCallback(() => {
+    if (!activeSelectionBox) return
+    if (
+      imageNatural.w <= 0 ||
+      imageNatural.h <= 0 ||
+      containerSize.w <= 0 ||
+      containerSize.h <= 0
+    ) {
+      return
+    }
+    vp.fitBox(activeSelectionBox)
+    announce(t('canvas.announceFocusBlock'))
+  }, [
+    activeSelectionBox,
+    announce,
+    containerSize.h,
+    containerSize.w,
+    imageNatural.h,
+    imageNatural.w,
+    t,
+    vp.fitBox,
+  ])
 
   const onViewportKeyDown = useKeyboardPan({
     onPan: handlePan,
@@ -632,7 +764,7 @@ const StudioCanvas = memo(function StudioCanvas({
           setPeekingRaw(true)
         }
       }
-      // Canvas keyboard zoom uses Alt+Shift with +, =, -, or 0 so native Ctrl/Cmd browser page
+      // Canvas keyboard zoom uses Alt+Shift with +, =, -, 0, or F so native Ctrl/Cmd browser page
       // zoom remains unobstructed (WCAG 2.2 SC 1.4.4 / Technique G142).
       if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
         const isFit = e.key === '0' || e.key === ')' || e.code === 'Digit0' || e.code === 'Numpad0'
@@ -640,9 +772,11 @@ const StudioCanvas = memo(function StudioCanvas({
           e.key === '-' || e.key === '_' || e.code === 'Minus' || e.code === 'NumpadSubtract'
         const isZoomIn =
           e.key === '+' || e.key === '=' || e.code === 'Equal' || e.code === 'NumpadAdd'
-        if (isFit || isZoomOut || isZoomIn) {
+        const isFocusBlock = e.key.toLowerCase() === 'f' || e.code === 'KeyF'
+        if (isFit || isZoomOut || isZoomIn || isFocusBlock) {
           e.preventDefault()
           if (isFit) handleFit()
+          else if (isFocusBlock) handleFocusSelected()
           else handleZoomBy(isZoomOut ? 1 / 1.25 : 1.25)
         }
       }
@@ -677,6 +811,7 @@ const StudioCanvas = memo(function StudioCanvas({
     finishPolygon,
     handleDeleteVertex,
     handleFit,
+    handleFocusSelected,
     handleZoomBy,
     hasClipboardBlocks,
     interactive,
@@ -693,6 +828,7 @@ const StudioCanvas = memo(function StudioCanvas({
     selectedBlock,
     selectedBlocks,
     selectedId,
+    setActiveVertexIndex,
     shortcutMode,
     t,
     tn,
@@ -1366,89 +1502,14 @@ const StudioCanvas = memo(function StudioCanvas({
         </Stage>
       </div>
 
-      {interactive && !overlay && (
-        <div className="absolute left-2 top-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1.5">
-          <div className="float-layer flex items-stretch overflow-hidden">
-            <button
-              type="button"
-              onClick={addDefaultBlock}
-              title={t('canvas.newBlockTitle')}
-              className="btn btn-sm rounded-none border-0"
-            >
-              <IconPlus size={11} />
-              <span>{t('canvas.newBlock')}</span>
-            </button>
-            {tool === 'polygon' && polyVerts.length >= 3 && (
-              <button
-                type="button"
-                onClick={finishPolygon}
-                title={t('canvas.finishPolygonTitle')}
-                className="btn btn-sm btn-primary rounded-none border-0"
-              >
-                <IconCheck size={11} />
-                <span>{t('canvas.finishPolygon')}</span>
-              </button>
-            )}
-          </div>
-          {selectedBlock && !isMultiSelect && (
-            <BlockGeometryControls
-              compact
-              block={selectedBlock}
-              imageNatural={imageNatural}
-              activeVertexIndex={effectiveActiveVertexIndex}
-              onSelectVertex={isEditingPolygon ? setActiveVertexIndex : undefined}
-              onInsertVertex={handleInsertVertex}
-              onDeleteVertex={handleDeleteVertex}
-              onUpdateBlock={onUpdateBlock}
-              onAnnounce={announce}
-              splitAxis={splitAxis}
-              onSplitAxisChange={onSplitAxisChange}
-              onSplitBlock={onSplitBlock}
-            />
-          )}
-        </div>
+      {containerSize.w >= 720 && !isMultiSelect && (
+        <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-520px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
+          {overlay ? t('consensus.canvasHint') : interactionHint}
+          {tool === 'polygon' &&
+            polyVerts.length >= 3 &&
+            ` — ${tn('canvas.vertices', polyVerts.length)}`}
+        </p>
       )}
-
-      {interactive &&
-        !overlay &&
-        (isMultiSelect ||
-          (selectedBlocks.length === 1 && Boolean(onCopyBlocks || onDuplicateBlocks))) && (
-          <SelectionActionBar
-            selectedBlocks={selectedBlocks}
-            labels={labels}
-            canMerge={canMerge}
-            onMove={handleMoveSelectedBlocks}
-            onBulkLabel={onBulkLabel}
-            onBulkConfirmed={onBulkConfirmed}
-            onCopy={onCopyBlocks}
-            onDuplicate={onDuplicateBlocks}
-            onMerge={onMergeBlocks}
-            onDelete={
-              onDeleteBlocks ??
-              ((ids) => {
-                for (const id of ids) onDeleteBlock(id)
-              })
-            }
-            onDeselect={() => onSelect(null)}
-            onAnnounce={announce}
-            lifted={containerSize.w < 980}
-          />
-        )}
-
-      {containerSize.w >= 540 &&
-        !(
-          interactive &&
-          !overlay &&
-          (isMultiSelect ||
-            (selectedBlocks.length === 1 && Boolean(onCopyBlocks || onDuplicateBlocks)))
-        ) && (
-          <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-360px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
-            {overlay ? t('consensus.canvasHint') : interactionHint}
-            {tool === 'polygon' &&
-              polyVerts.length >= 3 &&
-              ` — ${tn('canvas.vertices', polyVerts.length)}`}
-          </p>
-        )}
 
       {/* The zoom level is information, not a mystery. */}
       <ViewportControls
@@ -1458,6 +1519,8 @@ const StudioCanvas = memo(function StudioCanvas({
         onZoomIn={() => handleZoomBy(1.25)}
         onFit={handleFit}
         onZoomTo100={handleZoomTo100}
+        onFocusSelected={handleFocusSelected}
+        canFocusSelected={activeSelectionBox !== null}
         onPan={handlePan}
         className="absolute bottom-2 right-2"
       />

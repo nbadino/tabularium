@@ -29,14 +29,16 @@ export interface SelectionActionBarProps {
   onDelete?: (ids: string[]) => void
   onDeselect: () => void
   onAnnounce?: (message: string) => void
-  /** Lift above bottom-right viewport controls when canvas width is narrow. */
+  /** Lift above bottom-right viewport controls when canvas width is narrow (floating variant). */
   lifted?: boolean
+  /** Floating overlay on canvas vs flush bar inside the docked Studio contextual sub-bar. */
+  variant?: 'floating' | 'docked'
 }
 
 /**
- * Floating contextual action bar anchored at the bottom-center of the Studio canvas whenever
- * blocks are selected. Exposes Copy and Duplicate for single or multi-block selections and bulk
- * cleanup actions (class, confirm, merge) when two or more blocks are selected.
+ * Contextual action bar for the selected blocks, docked in the Studio contextual sub-bar or
+ * floating. Exposes Copy and Duplicate for any selection and bulk cleanup actions (move, class,
+ * confirm, merge) when two or more blocks are selected.
  */
 export default function SelectionActionBar({
   selectedBlocks,
@@ -52,6 +54,7 @@ export default function SelectionActionBar({
   onDeselect,
   onAnnounce,
   lifted = false,
+  variant = 'floating',
 }: SelectionActionBarProps) {
   const { t, tn } = useI18n()
   const [stepIdx, setStepIdx] = useState(0)
@@ -78,14 +81,19 @@ export default function SelectionActionBar({
     })),
   ]
 
+  const containerClass =
+    variant === 'docked'
+      ? 'flex flex-wrap items-center gap-1.5'
+      : `float-layer absolute left-1/2 z-20 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 ${
+          lifted ? 'bottom-12' : 'bottom-3'
+        }`
+
   return (
     <div
       role="toolbar"
       aria-label={t('annotate.selectionBarAria')}
       data-testid="selection-action-bar"
-      className={`float-layer absolute left-1/2 z-20 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 ${
-        lifted ? 'bottom-12' : 'bottom-3'
-      }`}
+      className={containerClass}
     >
       <span className="mono whitespace-nowrap px-1 text-[11px] font-medium text-[color:var(--color-ink)]">
         {t('annotate.selectedCount', { n: count })}

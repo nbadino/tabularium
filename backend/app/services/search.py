@@ -123,25 +123,6 @@ def _page_label(row: dict[str, Any]) -> str:
     return clean or f"page {row['page_id']}"
 
 
-def _notify_live(page_id: int, revision: int, actor: dict | None) -> None:
-    try:
-        livesvc.hub.publish(
-            int(page_id),
-            {
-                "type": "annotations_changed",
-                "page_id": int(page_id),
-                "revision": int(revision),
-                "action": "bulk_replace",
-                "author": {
-                    "id": (actor or {}).get("id"),
-                    "username": (actor or {}).get("username"),
-                },
-            },
-        )
-    except Exception:  # noqa: BLE001
-        pass
-
-
 def replace(
     project_id: int,
     payload: SearchReplaceIn,
@@ -261,7 +242,7 @@ def replace(
     # --- Transactional apply -------------------------------------------------
     updated_revisions: dict[int, int] = {}
     with annotationstore.writing() as writer:
-        rows = index.candidates_for_replace(
+        candidate_rows = index.candidates_for_replace(
             project_id,
             collection_id=payload.collection_id,
             status=payload.status,
@@ -272,7 +253,7 @@ def replace(
         pending: list[
             tuple[dict[str, Any], dict | None, str | None, dict | None, list[dict], int, int]
         ] = []
-        for row in rows:
+        for row in candidate_rows:
             grid = row["grid"]
             content = str(row["content"] or "")
             if grid is not None:
@@ -385,15 +366,15 @@ def replace(
                 )
 
         total_replacements = 0
-        for row, grid, new_content, new_grid, _, _, rcount in pending:
+        for row, _grid, updated_content, updated_grid, _, _, rcount in pending:
             block_id = int(row["block_id"])
-            if new_grid is not None:
-                writer.upsert_table(block_id, new_grid)
-            elif new_content is not None:
+            if updated_grid is not None:
+                writer.upsert_table(block_id, updated_grid)
+            elif updated_content is not None:
                 blockssvc.rebase_block_tags_if_changed(
-                    writer, block_id, str(row["content"] or ""), new_content
+                    writer, block_id, str(row["content"] or ""), updated_content
                 )
-                writer.update_fields(block_id, {"content": new_content})
+                writer.update_fields(block_id, {"content": updated_content})
             writer.mark_edited(block_id)
             total_replacements += rcount
 
@@ -443,7 +424,7 @@ def replace(
     # Triggers on `blocks` and `tables` marked every changed block in `search_dirty`.
     index.refresh()
     for page_id, new_rev in updated_revisions.items():
-        _notify_live(page_id, new_rev, actor)
+        livesvc.notify_annotations_changed(page_id, new_rev, "bulk_replace", actor)
 
     return {
         "dry_run": False,

@@ -8,11 +8,14 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLocale } from '../i18n'
+import SelectionActionBar from './components/SelectionActionBar'
 import StudioCanvas from './StudioCanvas'
 
 const fit = vi.fn()
 const zoomBy = vi.fn()
 const zoomTo100 = vi.fn()
+const centerOnBox = vi.fn()
+const fitBox = vi.fn()
 const endPan = vi.fn()
 
 vi.mock('./useViewport', () => ({
@@ -24,6 +27,8 @@ vi.mock('./useViewport', () => ({
     fit,
     zoomBy,
     zoomTo100,
+    centerOnBox,
+    fitBox,
     endPan,
     startPan: vi.fn(),
     movePan: vi.fn(),
@@ -102,6 +107,8 @@ beforeEach(() => {
   fit.mockReset()
   zoomBy.mockReset()
   zoomTo100.mockReset()
+  centerOnBox.mockReset()
+  fitBox.mockReset()
   endPan.mockReset()
 })
 
@@ -252,6 +259,39 @@ describe('StudioCanvas keyboard zoom', () => {
       />,
     )
     expect(queryByTestId('konva-rect-draft-preview')).toBeNull()
+  })
+
+  it('triggers fitBox on Alt+Shift+F when a block is selected', () => {
+    renderCanvas({
+      blocks: [
+        {
+          id: 'srv-1',
+          serverId: 1,
+          label: 'Text',
+          kind: 'rect',
+          points: [
+            { x: 10, y: 20 },
+            { x: 110, y: 60 },
+          ],
+          content: 'Row 1',
+          orderIdx: 1,
+          confirmed: true,
+        },
+      ],
+      selectedId: 'srv-1',
+      selectionOrigin: 'canvas',
+    })
+
+    const event = new KeyboardEvent('keydown', {
+      key: 'F',
+      code: 'KeyF',
+      altKey: true,
+      shiftKey: true,
+      cancelable: true,
+    })
+    window.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    expect(fitBox).toHaveBeenCalledWith({ x: 10, y: 20, w: 100, h: 40 })
   })
 })
 
@@ -409,54 +449,35 @@ describe('StudioCanvas block copy, paste, and duplicate shortcuts and SelectionA
     expect(onDuplicateBlocks).not.toHaveBeenCalled()
   })
 
-  it('renders Copy and Duplicate buttons in SelectionActionBar for single and multi-block selections', () => {
-    const onCopyBlocks = vi.fn((ids: string[]) => ids.length)
-    const onDuplicateBlocks = vi.fn((ids: string[]) => ids.map((id) => `dup-${id}`))
-
-    const { rerender } = renderCanvas({
-      blocks: sampleBlocks,
-      selectedId: 'b1',
-      selectedIds: ['b1'],
-      onCopyBlocks,
-      onDuplicateBlocks,
-    })
-
-    expect(screen.getByTestId('selection-action-bar')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
-    expect(onCopyBlocks).toHaveBeenCalledWith(['b1'])
-    expect(screen.getByRole('status').textContent).toBe('Copied 1 block')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
-    expect(onDuplicateBlocks).toHaveBeenCalledWith(['b1'])
-    expect(screen.getByRole('status').textContent).toBe('Duplicated 1 block')
-
-    rerender(
-      <StudioCanvas
-        interactive
-        imageUrl="/scan.png"
-        imageNatural={{ w: 1000, h: 1400 }}
-        blocks={sampleBlocks}
-        selectedId="b2"
-        selectedIds={['b1', 'b2']}
-        tool="select"
-        activeLabel="Text"
-        showFlow={false}
-        colorFor={() => '#000'}
-        onSelect={vi.fn()}
-        onAddBlock={vi.fn()}
-        onUpdateBlock={vi.fn()}
-        onDeleteBlock={vi.fn()}
-        onCopyBlocks={onCopyBlocks}
-        onDuplicateBlocks={onDuplicateBlocks}
-      />,
+  it('offers Copy and Duplicate in SelectionActionBar for single and multi-block selections', () => {
+    const onCopy = vi.fn((ids: string[]) => ids.length)
+    const onDuplicate = vi.fn((ids: string[]) => ids.map((id) => `dup-${id}`))
+    const onAnnounce = vi.fn()
+    const bar = (ids: string[]) => (
+      <SelectionActionBar
+        variant="docked"
+        selectedBlocks={sampleBlocks.filter((b) => ids.includes(b.id))}
+        labels={[]}
+        canMerge={false}
+        onCopy={onCopy}
+        onDuplicate={onDuplicate}
+        onDeselect={vi.fn()}
+        onAnnounce={onAnnounce}
+      />
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
-    expect(onCopyBlocks).toHaveBeenLastCalledWith(['b1', 'b2'])
-    expect(screen.getByRole('status').textContent).toBe('Copied 2 blocks')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
-    expect(onDuplicateBlocks).toHaveBeenLastCalledWith(['b1', 'b2'])
-    expect(screen.getByRole('status').textContent).toBe('Duplicated 2 blocks')
+    const { rerender } = render(bar(['b1']))
+    for (const [ids, counted] of [
+      [['b1'], '1 block'],
+      [['b1', 'b2'], '2 blocks'],
+    ] as const) {
+      rerender(bar([...ids]))
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+      expect(onCopy).toHaveBeenLastCalledWith(ids)
+      expect(onAnnounce).toHaveBeenLastCalledWith(`Copied ${counted}`)
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+      expect(onDuplicate).toHaveBeenLastCalledWith(ids)
+      expect(onAnnounce).toHaveBeenLastCalledWith(`Duplicated ${counted}`)
+    }
   })
 })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import StudioToolbar, { type StudioToolbarProps } from './StudioToolbar'
@@ -65,5 +65,43 @@ describe('StudioToolbar', () => {
     const bar = container.querySelector('.studio-bar')
 
     expect(bar).toHaveAttribute('data-fit', '1 2 3 4 5')
+  })
+
+  it('renders New block and shows Finish polygon only when polygon tool has >= 3 draft vertices', () => {
+    const onNewBlock = vi.fn()
+    const onFinishPolygon = vi.fn()
+    const { rerender } = render(
+      <StudioToolbar
+        {...baseProps}
+        tool="select"
+        onNewBlock={onNewBlock}
+        canFinishPolygon={false}
+        onFinishPolygon={onFinishPolygon}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /New block|Nuovo blocco|Nouveau bloc/i }))
+    expect(onNewBlock).toHaveBeenCalledTimes(1)
+    expect(
+      screen.queryByRole('button', {
+        name: /Finish polygon|Chiudi poligono|Fermer le polygone/i,
+      }),
+    ).toBeNull()
+
+    rerender(
+      <StudioToolbar
+        {...baseProps}
+        tool="polygon"
+        onNewBlock={onNewBlock}
+        canFinishPolygon={true}
+        onFinishPolygon={onFinishPolygon}
+      />,
+    )
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Finish polygon|Chiudi poligono|Fermer le polygone/i,
+      }),
+    )
+    expect(onFinishPolygon).toHaveBeenCalledTimes(1)
   })
 })
