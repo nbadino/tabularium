@@ -9,6 +9,7 @@ import Layout from './app/Layout'
 import { LegacyRedirect } from './app/LegacyRedirect'
 import { LiveAnnouncer } from './app/LiveAnnouncer'
 import { LEGACY_PATHS } from './app/legacyRoutes'
+import { UnsavedChangesProvider } from './app/unsavedChanges'
 
 const RecognizePage = lazy(() => import('./pages/RecognizePage'))
 const ResultsPage = lazy(() => import('./pages/ResultsPage'))
@@ -103,53 +104,55 @@ export default function App() {
           <LocaleEffects />
           <AuthGate>
             <ConfirmProvider>
-              <Routes>
-                <Route
-                  path="table/:blockId"
-                  element={
-                    <RouteErrorBoundary>
-                      <TableWorkspacePage />
-                    </RouteErrorBoundary>
-                  }
-                />
-                <Route path="tabella/:blockId" element={<LegacyRedirect />} />
-                <Route element={<Layout />}>
-                  <Route index element={<Navigate to="/projects" replace />} />
-                  <Route path="projects" element={<ProjectsPage />} />
-                  <Route path="projects/:id">
-                    <Route index element={<ProjectDetailPage />} />
-                    <Route path="recognitions" element={<RecognizePage />} />
-                    <Route path="recognitions/:runId" element={<ResultsPage />} />
-                    <Route path="studio" element={<AnnotationPage />} />
-                    <Route path="review" element={<ReviewQueuePage />} />
-                    <Route path="search" element={<SearchPage />} />
-                    <Route path="tables" element={<TableSeriesPage />} />
-                    <Route path="advanced" element={<ProjectAdvancedPage />} />
-                    <Route path="fine-tuning" element={<FineTuningPage />} />
-                    <Route path="fine-tuning/data" element={<DatasetPage />} />
-                    <Route path="fine-tuning/train" element={<TrainingPage />} />
-                    <Route path="fine-tuning/evaluate" element={<EvaluationPage />} />
-                    <Route path="fine-tuning/compare" element={<BenchmarkPage />} />
-                  </Route>
-                  <Route path="progetti/*" element={<LegacyRedirect />} />
-                  {LEGACY_PATHS.map((path) => (
-                    <Route key={path} path={path.slice(1)} element={<LegacyRedirect />} />
-                  ))}
-                  <Route path="models" element={<ModelsHubPage />} />
-                  <Route path="playground" element={<PlaygroundPage />} />
-                  <Route path="settings" element={<SettingsPage />} />
-                  <Route path="about" element={<AboutPage />} />
+              <UnsavedChangesProvider>
+                <Routes>
                   <Route
-                    path="users"
+                    path="table/:blockId"
                     element={
-                      <AdminRoute>
-                        <UsersPage />
-                      </AdminRoute>
+                      <RouteErrorBoundary>
+                        <TableWorkspacePage />
+                      </RouteErrorBoundary>
                     }
                   />
-                  <Route path="*" element={<NotFoundPage />} />
-                </Route>
-              </Routes>
+                  <Route path="tabella/:blockId" element={<LegacyRedirect />} />
+                  <Route element={<Layout />}>
+                    <Route index element={<Navigate to="/projects" replace />} />
+                    <Route path="projects" element={<ProjectsPage />} />
+                    <Route path="projects/:id">
+                      <Route index element={<ProjectDetailPage />} />
+                      <Route path="recognitions" element={<RecognizePage />} />
+                      <Route path="recognitions/:runId" element={<ResultsPage />} />
+                      <Route path="studio" element={<AnnotationPage />} />
+                      <Route path="review" element={<ReviewQueuePage />} />
+                      <Route path="search" element={<SearchPage />} />
+                      <Route path="tables" element={<TableSeriesPage />} />
+                      <Route path="advanced" element={<ProjectAdvancedPage />} />
+                      <Route path="fine-tuning" element={<FineTuningPage />} />
+                      <Route path="fine-tuning/data" element={<DatasetPage />} />
+                      <Route path="fine-tuning/train" element={<TrainingPage />} />
+                      <Route path="fine-tuning/evaluate" element={<EvaluationPage />} />
+                      <Route path="fine-tuning/compare" element={<BenchmarkPage />} />
+                    </Route>
+                    <Route path="progetti/*" element={<LegacyRedirect />} />
+                    {LEGACY_PATHS.map((path) => (
+                      <Route key={path} path={path.slice(1)} element={<LegacyRedirect />} />
+                    ))}
+                    <Route path="models" element={<ModelsHubPage />} />
+                    <Route path="playground" element={<PlaygroundPage />} />
+                    <Route path="settings" element={<SettingsPage />} />
+                    <Route path="about" element={<AboutPage />} />
+                    <Route
+                      path="users"
+                      element={
+                        <AdminRoute>
+                          <UsersPage />
+                        </AdminRoute>
+                      }
+                    />
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Route>
+                </Routes>
+              </UnsavedChangesProvider>
             </ConfirmProvider>
           </AuthGate>
         </Suspense>

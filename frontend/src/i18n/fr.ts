@@ -1256,6 +1256,10 @@ export const fr: Dict = {
     close: 'Fermer',
     cancel: 'Annuler',
     confirm: 'Confirmer',
+    unsavedTitle: 'Modifications non enregistrées',
+    unsavedMessage: 'Vous avez des modifications non enregistrées. Continuer les annulera.',
+    unsavedDiscard: 'Ignorer les modifications',
+    unsavedStay: 'Rester ici',
     retry: 'Réessayer',
     retrying: 'Nouvel essai…',
     save: 'Enregistrer',
@@ -2005,6 +2009,7 @@ export const fr: Dict = {
       other: '{count} pages sélectionnées',
     },
     saveToProtocol: 'Enregistrer dans le protocole',
+    pilotSaved: 'Échantillon pilote enregistré dans le protocole.',
     deleteBody: {
       one: 'Seront définitivement supprimés : l’enregistrement du projet, 1 page avec toutes ses annotations, ainsi que les miniatures et aperçus générés.',
       other:
