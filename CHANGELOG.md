@@ -43,6 +43,9 @@ Notable changes to Tabularium. The format follows
 - The "verified" badge appears on the Vast.ai offers that are verified; it never did.
 - Renting a Vast.ai GPU: the waiting times shown match the measured ones, and the start of the instance
   says that the preparation of the server follows.
+- Modal: the API key, the serving settings and the fine-tuned checkpoint chosen in the app now reach the
+  container. Before, the endpoint answered anyone who knew its address, and publishing a fine-tuned
+  model served the base one. **Deploy again any Modal endpoint you already have.**
 
 ## [0.10.0] - 2026-12-23
 

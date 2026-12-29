@@ -34,6 +34,7 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 from modal_common import (  # noqa: E402
+    CONTAINER_ENV,
     MAX_CONTAINERS,
     MAX_INPUTS,
     MIN_CONTAINERS,
@@ -68,6 +69,7 @@ app = modal.App(APP_NAME)
 
 @app.function(
     image=image,
+    secrets=[modal.Secret.from_dict(CONTAINER_ENV)],
     gpu=GPU,
     timeout=3600,
     max_containers=MAX_CONTAINERS,

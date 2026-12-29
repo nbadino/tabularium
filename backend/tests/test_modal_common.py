@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import os
 import sys
 import types
 from pathlib import Path
@@ -161,7 +162,8 @@ def test_start_and_wait_for_health_wires_api_key_and_polls_until_ready(monkeypat
     assert urls == ["http://127.0.0.1:8888/health", "http://127.0.0.1:8888/health"]
     assert sleeps == [2]
     out = capsys.readouterr().out
-    assert ">> Starting: vllm serve m --port 8888 --api-key tok-123" in out
+    assert ">> Starting: vllm serve m --port 8888" in out
+    assert "tok-123" not in out
     assert ">> vLLM ready on /health" in out
 
 
@@ -294,6 +296,7 @@ def test_all_modal_scripts_import_cleanly_and_package_modal_common(monkeypatch):
             self.name = name
 
         def function(self, **kwargs):
+            sent.append(kwargs["secrets"])
             return lambda fn: fn
 
     class FakeVolume:
@@ -301,7 +304,23 @@ def test_all_modal_scripts_import_cleanly_and_package_modal_common(monkeypatch):
         def from_name(*args, **kwargs):
             return object()
 
+    class FakeSecret:
+        from_dict = staticmethod(dict)
+
+    # What the user chose must reach the container, and nothing else of this computer.
+    sent: list[list[dict]] = []
+    chosen = {
+        "TABULARIUM_VLLM_API_KEY": "tok-789",
+        "TABULARIUM_SERVE_MAX_MODEL_LEN": "4096",
+        "TABULARIUM_MODAL_MODEL_PATH": "checkpoints/mine",
+    }
+    for name in [n for n in os.environ if n.startswith("TABULARIUM_")]:
+        monkeypatch.delenv(name)
+    for name, value in {**chosen, "TABULARIUM_VAULT_KEY": "private"}.items():
+        monkeypatch.setenv(name, value)
+
     fake_modal = types.ModuleType("modal")
+    fake_modal.Secret = FakeSecret
     fake_modal.Image = FakeImage
     fake_modal.App = FakeApp
     fake_modal.Volume = FakeVolume
@@ -334,6 +353,8 @@ def test_all_modal_scripts_import_cleanly_and_package_modal_common(monkeypatch):
             local.resolve() == expected_common and remote.endswith("modal_common.py")
             for local, remote in mod.image.local_files
         ), f"{filename} did not attach modal_common.py to its Modal image"
+
+    assert sent == [[chosen]] * len(MODAL_SCRIPTS)
 
 
 def test_modal_scripts_pass_expected_startup_parameters(monkeypatch, tmp_path):
@@ -377,6 +398,7 @@ def test_modal_scripts_pass_expected_startup_parameters(monkeypatch, tmp_path):
             return object()
 
     fake_modal = types.ModuleType("modal")
+    fake_modal.Secret = types.SimpleNamespace(from_dict=dict)
     fake_modal.Image = FakeImage
     fake_modal.App = FakeApp
     fake_modal.Volume = FakeVolume
