@@ -355,10 +355,10 @@ def test_value_layer_enforces_project_auth_and_returns_404_for_foreign_project(
     )
     with connect() as conn:
         owner_a = conn.execute(
-            "INSERT INTO users (username, password_hash, salt, role) VALUES ('alice', 'h', 's', 'editor')"
+            "INSERT INTO users (username, password_hash, salt, role) VALUES ('values_alice', 'h', 's', 'editor')"
         ).lastrowid
         owner_b = conn.execute(
-            "INSERT INTO users (username, password_hash, salt, role) VALUES ('bob', 'h', 's', 'editor')"
+            "INSERT INTO users (username, password_hash, salt, role) VALUES ('values_bob', 'h', 's', 'editor')"
         ).lastrowid
         conn.execute("UPDATE projects SET owner_id=? WHERE id=?", (owner_a, project))
         project_b = conn.execute(
