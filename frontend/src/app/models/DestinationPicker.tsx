@@ -35,16 +35,16 @@ export function DestinationPicker({ model, selected, caps, onSelect }: Destinati
   return (
     <Module
       tab={`2 · ${t('modelsHub.step.destination')}`}
-      aux={<span className="text-[11px] font-semibold">{model.display_name}</span>}
+      aux={<span className="text-2xs font-semibold">{model.display_name}</span>}
     >
-      <p className="max-w-[72ch] text-[12px] text-[color:var(--color-ink-2)]">
+      <p className="max-w-[72ch] text-xs text-[color:var(--color-ink-2)]">
         {t('modelsHub.chooseDestinationHint')}
       </p>
 
       {/* What this machine can do, before the user chooses: without this, "Local" always looks
           possible and the refusal arrives after the click. */}
       {machine && (
-        <p className="mt-2 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1.5 text-[11px] text-[color:var(--color-ink-2)]">
+        <p className="mt-2 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1.5 text-2xs text-[color:var(--color-ink-2)]">
           <span className="lbl !mb-0 mr-2 inline">{t('localCompute.title')}</span>
           {t('localCompute.machine', { os: machine.platform, arch: machine.arch })}
           {' · '}
@@ -89,14 +89,14 @@ export function DestinationPicker({ model, selected, caps, onSelect }: Destinati
 
               {verdict.ok ? (
                 <>
-                  <span className="mt-1 block text-[12px] text-[color:var(--color-ink)]">
+                  <span className="mt-1 block text-xs text-[color:var(--color-ink)]">
                     {dest === 'local'
                       ? t('modelsHub.dest.localBody', {
                           runtime: localRuntimeLabel(model.local.runtime),
                         })
                       : t(`modelsHub.dest.${dest}Body`)}
                   </span>
-                  <span className="mt-2 block border-t border-[color:var(--color-rule)] pt-1.5 text-[11px] text-[color:var(--color-ink-2)]">
+                  <span className="mt-2 block border-t border-[color:var(--color-rule)] pt-1.5 text-2xs text-[color:var(--color-ink-2)]">
                     <span className="lbl !mb-0 inline">{t('modelsHub.youWillNeed')}</span>{' '}
                     {dest === 'local' && model.local.runtime === 'mlx-vlm'
                       ? t('modelsHub.dest.localNeedsMlx', {
@@ -115,14 +115,14 @@ export function DestinationPicker({ model, selected, caps, onSelect }: Destinati
                           : t(`modelsHub.dest.${dest}Needs`)}
                   </span>
                   {dest === 'local' && model.vram_warning && (
-                    <span className="mt-1.5 flex items-start gap-1 text-[11px] text-[color:var(--color-warn)]">
+                    <span className="mt-1.5 flex items-start gap-1 text-2xs text-[color:var(--color-warn)]">
                       <IconWarn size={12} />
                       <span>{model.vram_warning}</span>
                     </span>
                   )}
                 </>
               ) : (
-                <span className="mt-1 block text-[11px] text-[color:var(--color-ink-2)]">
+                <span className="mt-1 block text-2xs text-[color:var(--color-ink-2)]">
                   {verdict.reasonKey ? t(verdict.reasonKey) : null}
                 </span>
               )}

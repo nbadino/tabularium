@@ -37,7 +37,7 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
             className="fld fld-mono"
           />
         </Field>
-        <label className="flex items-center gap-2 text-[12px] sm:col-span-3">
+        <label className="flex items-center gap-2 text-xs sm:col-span-3">
           <input
             type="checkbox"
             checked={offers.datacenter}
@@ -47,7 +47,7 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
         </label>
       </div>
       <details className="mt-2">
-        <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+        <summary className="cursor-pointer text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
           {t('cloud.control.vastGuide.moreFilters')}
         </summary>
         <div className="mt-2 grid gap-3 sm:grid-cols-3">
@@ -88,7 +88,7 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
               className="fld fld-mono"
             />
           </Field>
-          <label className="flex items-center gap-2 text-[12px] sm:col-span-3">
+          <label className="flex items-center gap-2 text-xs sm:col-span-3">
             <input
               type="checkbox"
               checked={offers.verified}
@@ -98,7 +98,7 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
           </label>
         </div>
       </details>
-      <p className="mt-2 text-[11px] text-[color:var(--color-ink-2)]">
+      <p className="mt-2 text-2xs text-[color:var(--color-ink-2)]">
         {t('cloud.control.compatibilityFilter', {
           model: offers.recipe?.adapter_id ?? offers.wantedAdapter,
           vram: offers.needs.vramGb,
@@ -127,11 +127,11 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
                   </span>
                   {offer.verified && <Badge tone="ok">{t('cloud.control.verified')}</Badge>}
                   {offer.datacenter && <Badge tone="ok">{t('cloud.control.datacenter')}</Badge>}
-                  <span className="mono text-[12px] font-semibold text-[color:var(--color-ink)]">
+                  <span className="mono text-xs font-semibold text-[color:var(--color-ink)]">
                     {offer.dph_total == null ? '—' : `$${offer.dph_total.toFixed(3)}/h`}
                   </span>
                 </div>
-                <div className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                <div className="mono text-2xs text-[color:var(--color-ink-2)]">
                   {t('cloud.control.offerSpecs', {
                     vram: offer.gpu_ram == null ? '—' : String(Math.round(offer.gpu_ram / 1024)),
                     disk: offer.disk_space == null ? '—' : String(Math.round(offer.disk_space)),

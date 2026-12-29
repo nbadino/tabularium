@@ -96,20 +96,18 @@ export function ConsensusHistory({
 
   return (
     <details
-      className="border-t border-[color:var(--color-rule-strong)] p-2.5 text-[12px]"
+      className="border-t border-[color:var(--color-rule-strong)] p-2.5 text-xs"
       data-testid="consensus-history"
     >
-      <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wide text-[color:var(--color-ink-3)]">
+      <summary className="cursor-pointer text-2xs font-semibold uppercase tracking-wide text-[color:var(--color-ink-3)]">
         {t('consensus.history.title', { n: items.length })}
       </summary>
-      <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
-        {t('consensus.history.hint')}
-      </p>
+      <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">{t('consensus.history.hint')}</p>
 
       {canEdit && (
         <div className="mt-2 space-y-1">
           {replyTo && (
-            <div className="flex items-center gap-2 text-[11px] text-[color:var(--color-ink-2)]">
+            <div className="flex items-center gap-2 text-2xs text-[color:var(--color-ink-2)]">
               <span>{t('consensus.history.replyingTo', { name: nameOf(replyTo) })}</span>
               <button type="button" className="underline" onClick={() => setReplyTo(null)}>
                 {t('consensus.history.cancelReply')}
@@ -121,7 +119,7 @@ export function ConsensusHistory({
           </label>
           <textarea
             id="consensus-history-comment"
-            className="input w-full text-[12px]"
+            className="input w-full text-xs"
             rows={2}
             maxLength={2000}
             value={text}
@@ -160,15 +158,13 @@ export function ConsensusHistory({
                   </span>
                   {place && <span className="text-[color:var(--color-ink-2)]">{place}</span>}
                   {item.about_id != null && item.kind === 'comment' && (
-                    <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                    <span className="mono text-2xs text-[color:var(--color-ink-3)]">
                       {t('consensus.history.about', { id: item.about_id })}
                     </span>
                   )}
-                  <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
-                    #{item.id}
-                  </span>
+                  <span className="mono text-2xs text-[color:var(--color-ink-3)]">#{item.id}</span>
                 </div>
-                <div className="text-[11px] text-[color:var(--color-ink-2)]">
+                <div className="text-2xs text-[color:var(--color-ink-2)]">
                   {nameOf(item)} · <time dateTime={item.created_at}>{when(item.created_at)}</time>
                   {revertedBy && (
                     <> · {t('consensus.history.reverted', { name: nameOf(revertedBy) })}</>
@@ -176,7 +172,7 @@ export function ConsensusHistory({
                 </div>
                 {item.comment && <p className="mt-0.5 whitespace-pre-wrap">{item.comment}</p>}
                 {canEdit && (
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[11px]">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-2xs">
                     {item.revertible && confirming !== item.id && (
                       <button
                         type="button"
@@ -216,7 +212,7 @@ export function ConsensusHistory({
                           })
                         : t('consensus.history.revertConfirm', { name: nameOf(item) })}
                     </p>
-                    <label className="block text-[11px]">
+                    <label className="block text-2xs">
                       {t('consensus.history.revertCommentLabel')}
                       <input
                         className="input mt-0.5 w-full"

@@ -359,6 +359,15 @@ def pilot_page_ids(project_id: int) -> set[int]:
         return set()
 
 
+class ManualSplitError(ValueError):
+    """A manual validation split that leaves training or validation empty after filtering."""
+
+    def __init__(self, code: str, status: int = 400) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
 def compute_split(
     project_id: int,
     split_ratio: float = 0.90,
@@ -367,12 +376,16 @@ def compute_split(
     approved_only: bool = False,
     page_filter: set[int] | None = None,
     page_data: dict[int, dict] | None = None,
+    split_mode: str = "auto",
+    validation_page_ids: set[int] | list[int] | None = None,
 ) -> tuple[set[int], set[int]]:
-    """Deterministic split per page or editorial group.
+    """Deterministic split per page or editorial group, or explicit manual validation split.
 
     ``issue`` groups by number/date of the edition, ``year`` by year and ``source`` by source
     file. The fallback to the page avoids blocking the import when the metadata is not filled in
-    yet.
+    yet. In ``manual`` mode, eligible pages present in ``validation_page_ids`` enter validation
+    and all remaining eligible pages enter training; ``study_protocol.gold_pages`` are always
+    excluded from both splits.
     """
     if page_data is None:
         page_data = collect_pages_with_blocks(project_id)
@@ -386,10 +399,18 @@ def compute_split(
             for pid, data in page_data.items()
             if data["page"]["status"] in {"approved", "exported"}
         }
-    rng = random.Random(seed)
     page_ids = sorted(page_data)
     if not page_ids:
         return set(), set()
+
+    if split_mode == "manual":
+        requested_val = {int(pid) for pid in (validation_page_ids or [])}
+        eligible = set(page_ids)
+        val_ids = eligible & requested_val
+        train_ids = eligible - val_ids
+        return train_ids, val_ids
+
+    rng = random.Random(seed)
 
     def group_key(data: dict) -> str:
         page = data["page"]
@@ -450,6 +471,9 @@ def build_datasets(
     lang: str = "it",
     scope: dict | None = None,
     exclude_unclear_gap: bool = False,
+    split_mode: str = "auto",
+    validation_page_ids: list[int] | None = None,
+    validation_scope: dict | None = None,
 ) -> dict:
     """Build the project's dataset and write it to disk. Return the report.
 
@@ -460,6 +484,12 @@ def build_datasets(
     from . import collections as collectionsvc  # noqa: PLC0415
 
     collection_scope, scope_ids = collectionsvc.resolve_scope(project_id, scope)
+    validation_scope_record: dict | None = None
+    validation_scope_ids: set[int] | None = None
+    if split_mode == "manual" and validation_scope is not None:
+        validation_scope_record, validation_scope_ids = collectionsvc.resolve_scope(
+            project_id, validation_scope
+        )
     warnings: list[str] = []
     try:
         adapter = get_adapter(adapter_id)
@@ -499,6 +529,22 @@ def build_datasets(
     page_filter = pilot_ids if pilot_only else None
     if scope_ids is not None:
         page_filter = scope_ids if page_filter is None else page_filter & scope_ids
+
+    manual_val_ids: set[int] | None = None
+    if split_mode == "manual":
+        manual_val_ids = {int(pid) for pid in (validation_page_ids or [])}
+        if validation_scope is not None:
+            if validation_scope_ids is None:
+                manual_val_ids |= set(page_data)
+            else:
+                manual_val_ids |= validation_scope_ids
+        gold_requested = manual_val_ids & protected_gold
+        if gold_requested:
+            warnings.append(msg("manual_val_gold_excluded", lang, n=len(gold_requested)))
+        filtered_out = (manual_val_ids - protected_gold) - set(page_data)
+        if filtered_out:
+            warnings.append(msg("manual_val_filtered_out", lang, n=len(filtered_out)))
+
     train_ids, val_ids = compute_split(
         project_id,
         split_ratio,
@@ -507,7 +553,14 @@ def build_datasets(
         approved_only=approved_only,
         page_filter=page_filter,
         page_data=page_data,
+        split_mode=split_mode,
+        validation_page_ids=manual_val_ids,
     )
+    if split_mode == "manual":
+        if not val_ids:
+            raise ManualSplitError("manual_split_empty_val")
+        if not train_ids:
+            raise ManualSplitError("manual_split_empty_train")
     page_ids = sorted(page_data)
 
     # --- famiglie -------------------------------------------------------------
@@ -780,7 +833,11 @@ def build_datasets(
         pages_with_blocks=len(page_ids),
         train_pages=len(train_ids),
         val_pages=len(val_ids),
+        train_page_ids=sorted(train_ids),
+        val_page_ids=sorted(val_ids),
         split_strategy=split_strategy,
+        split_mode=split_mode,
+        validation_scope=validation_scope_record,
         snapshot_id=snapshot_id,
         adapter_id=adapter_id,
         approved_only=approved_only,
@@ -833,7 +890,11 @@ def _report(
     pages_with_blocks: int = 0,
     train_pages: int = 0,
     val_pages: int = 0,
+    train_page_ids: list[int] | None = None,
+    val_page_ids: list[int] | None = None,
     split_strategy: str = "page",
+    split_mode: str = "auto",
+    validation_scope: dict | None = None,
     snapshot_id: str | None = None,
     adapter_id: str = "monkeyocrv2-parsing",
     approved_only: bool = False,
@@ -856,12 +917,20 @@ def _report(
         "collection_scope": collection_scope
         or {"kind": "project", "collections": [], "include_unassigned": True},
         "built_at": datetime.now(UTC).isoformat(),
-        "split": {"ratio": split_ratio, "seed": seed, "strategy": split_strategy},
+        "split": {
+            "mode": split_mode,
+            "ratio": split_ratio,
+            "seed": seed,
+            "strategy": split_strategy,
+            "validation_scope": validation_scope,
+        },
         "pages": {
             "total": pages,
             "with_blocks": pages_with_blocks,
             "train": train_pages,
             "val": val_pages,
+            "train_ids": list(train_page_ids or []),
+            "val_ids": list(val_page_ids or []),
         },
         "counts": counts,
         "crops_generated": crops,

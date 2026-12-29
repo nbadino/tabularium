@@ -85,6 +85,18 @@ def _cell_samples(grid: dict, bbox: tuple[int, int, int, int]) -> list[dict]:
     return samples
 
 
+def _persisted_manual_validation(project_id: int) -> set[int] | None:
+    """The validation pages of the last canonical build, when they were chosen by hand."""
+    report_path = builder._project_dir(project_id) / "dataset" / "report.json"  # noqa: SLF001
+    try:
+        rep = json.loads(report_path.read_text(encoding="utf-8"))
+        if rep["split"]["mode"] != "manual":
+            return None
+        return {int(pid) for pid in rep["pages"]["val_ids"]}
+    except (KeyError, TypeError, ValueError, OSError):
+        return None
+
+
 def _split(
     project_id: int,
     page_ids: list[int],
@@ -92,6 +104,9 @@ def _split(
     seed: int,
     approved_only: bool,
     page_data: dict[int, dict] | None = None,
+    split_mode: str = "auto",
+    validation_page_ids: list[int] | None = None,
+    validation_scope: dict | None = None,
 ) -> tuple[set[int], set[int]]:
     """The same split as the canonical dataset, not a second rule.
 
@@ -99,10 +114,47 @@ def _split(
     VLM: an export with a different split makes the two models' numbers impossible to compare.
     `compute_split` also excludes the protected gold; those pages enter neither view.
     """
-    train_ids, val_ids = builder.compute_split(
-        project_id, ratio, seed, "page", approved_only=approved_only, page_data=page_data
-    )
     known = set(page_ids)
+    if split_mode == "manual":
+        from . import collections as collectionsvc  # noqa: PLC0415
+
+        manual_val_ids = {int(pid) for pid in (validation_page_ids or [])}
+        if validation_scope is not None:
+            _record, val_scope_ids = collectionsvc.resolve_scope(project_id, validation_scope)
+            if val_scope_ids is None:
+                manual_val_ids |= known
+            else:
+                manual_val_ids |= val_scope_ids
+        train_ids, val_ids = builder.compute_split(
+            project_id,
+            ratio,
+            seed,
+            "page",
+            approved_only=approved_only,
+            page_data=page_data,
+            split_mode="manual",
+            validation_page_ids=manual_val_ids,
+        )
+        if not val_ids:
+            raise builder.ManualSplitError("manual_split_empty_val")
+        if not train_ids:
+            raise builder.ManualSplitError("manual_split_empty_train")
+        return train_ids & known, val_ids & known
+
+    # An automatic split is recomputed below with this request's own filters. A manual one is
+    # replayed through `compute_split`, so `approved_only`, the gold and pages annotated since
+    # that build are handled as in the canonical dataset.
+    persisted_val = _persisted_manual_validation(project_id)
+    train_ids, val_ids = builder.compute_split(
+        project_id,
+        ratio,
+        seed,
+        "page",
+        approved_only=approved_only,
+        page_data=page_data,
+        split_mode="auto" if persisted_val is None else "manual",
+        validation_page_ids=persisted_val,
+    )
     return train_ids & known, val_ids & known
 
 
@@ -173,18 +225,32 @@ def write_layout_split(out: Path, split: str, coco: dict) -> Path:
 
 
 def build(
-    project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_only: bool = True
+    project_id: int,
+    split_ratio: float = 0.9,
+    seed: int = 42,
+    approved_only: bool = True,
+    split_mode: str = "auto",
+    validation_page_ids: list[int] | None = None,
+    validation_scope: dict | None = None,
 ) -> dict:
     data = builder.collect_pages_with_blocks(project_id)
     if not data:
         raise ValueError("no annotated page in the project")
+    train_ids, val_ids = _split(
+        project_id,
+        list(data),
+        split_ratio,
+        seed,
+        approved_only,
+        page_data=data,
+        split_mode=split_mode,
+        validation_page_ids=validation_page_ids,
+        validation_scope=validation_scope,
+    )
     out = builder._project_dir(project_id) / "paddle-dataset"
     crops = out / "crops"
     out.mkdir(parents=True, exist_ok=True)
     crops.mkdir(parents=True, exist_ok=True)
-    train_ids, val_ids = _split(
-        project_id, list(data), split_ratio, seed, approved_only, page_data=data
-    )
     warnings: list[str] = []
     layout: dict[str, list[dict]] = {"train": [], "val": []}
     # Line recogniser (PP-OCR rec): one sample per transcribed cell. It is a different model

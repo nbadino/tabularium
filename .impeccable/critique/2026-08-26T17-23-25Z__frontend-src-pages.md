@@ -2,7 +2,7 @@
 target: frontend pages (M1 + studio)
 total_score: 23
 max_score: 40
-na_heuristics: 
+na_heuristics:
 p0_count: 2
 p1_count: 3
 timestamp: 2026-08-26T17-23-25Z

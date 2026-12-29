@@ -172,7 +172,7 @@ export default function TableWorkspacePage({
         </button>
         <span aria-hidden="true" className="h-5 w-px bg-[color:var(--color-rule)]" />
         <IconTable size={14} />
-        <h1 className="min-w-0 truncate text-[13px] font-semibold">
+        <h1 className="min-w-0 truncate text-sm font-semibold">
           {t('table.workspaceTitle')}
           {pageTitle && (
             <span className="font-normal text-[color:var(--color-ink-2)]">

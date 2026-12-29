@@ -285,7 +285,7 @@ export default function PageHistoryDrawer({
           </div>
         }
         emptyState={
-          <p className="p-4 text-[12px] text-[color:var(--color-ink-2)]">{t('history.empty')}</p>
+          <p className="p-4 text-xs text-[color:var(--color-ink-2)]">{t('history.empty')}</p>
         }
         className="min-h-0 flex-1 overflow-y-auto border-b border-[color:var(--color-rule)]"
         listClassName="divide-y divide-[color:var(--color-rule)]"
@@ -305,7 +305,7 @@ export default function PageHistoryDrawer({
               <>
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[12px] font-semibold text-[color:var(--color-ink)]">
+                    <span className="text-xs font-semibold text-[color:var(--color-ink)]">
                       {t('history.revLabel', { n: item.revision })}
                       {isCurrent && (
                         <span className="font-semibold text-[color:var(--color-ink)]">
@@ -316,16 +316,16 @@ export default function PageHistoryDrawer({
                     </span>
                     <Badge tone={triggerTone(item.trigger)}>{triggerLabel(item.trigger, t)}</Badge>
                   </div>
-                  <span className="mono truncate text-[11px] text-[color:var(--color-ink-2)]">
+                  <span className="mono truncate text-2xs text-[color:var(--color-ink-2)]">
                     {item.actor_name} · {formatTimestamp(item.created_at, locale)}
                   </span>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-0.5">
-                  <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                  <span className="mono text-2xs text-[color:var(--color-ink-2)]">
                     {tn('history.blocksCount', item.summary.block_count)}
                   </span>
                   {item.summary.changed_blocks > 0 && (
-                    <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                    <span className="mono text-2xs text-[color:var(--color-ink-3)]">
                       {tn('history.changedCount', item.summary.changed_blocks)}
                     </span>
                   )}
@@ -360,11 +360,11 @@ export default function PageHistoryDrawer({
         {selectedItem && !isSelectedCurrent ? (
           <>
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[12px] font-semibold text-[color:var(--color-ink)]">
+              <h3 className="text-xs font-semibold text-[color:var(--color-ink)]">
                 {t('history.changesHeader', { rev: selectedItem.revision })}
               </h3>
               {!snapLoading && !snapError && (
-                <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                <span className="mono text-2xs text-[color:var(--color-ink-2)]">
                   {tn('history.changedCount', diffs.length)}
                 </span>
               )}
@@ -375,9 +375,7 @@ export default function PageHistoryDrawer({
             ) : snapError ? (
               <ErrorNotice error={snapError} />
             ) : diffs.length === 0 ? (
-              <p className="text-[12px] text-[color:var(--color-ink-2)]">
-                {t('history.noChanges')}
-              </p>
+              <p className="text-xs text-[color:var(--color-ink-2)]">{t('history.noChanges')}</p>
             ) : (
               <div className="flex flex-col gap-2.5" data-testid="revision-diff-list">
                 {diffs.map((diff) => (
@@ -387,9 +385,7 @@ export default function PageHistoryDrawer({
             )}
           </>
         ) : selectedItem ? (
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">
-            {t('history.currentSelected')}
-          </p>
+          <p className="text-xs text-[color:var(--color-ink-2)]">{t('history.currentSelected')}</p>
         ) : null}
       </div>
 
@@ -407,7 +403,7 @@ export default function PageHistoryDrawer({
               ? t('history.restoreButton', { rev: selectedItem.revision })
               : t('history.button')}
         </button>
-        <p className="text-[11px] leading-snug text-[color:var(--color-ink-2)]">
+        <p className="text-2xs leading-snug text-[color:var(--color-ink-2)]">
           {canEdit ? t('history.restoreHint') : t('history.readOnlyHint')}
         </p>
       </footer>
@@ -429,14 +425,14 @@ function DiffCard({ diff }: { diff: BlockRevisionDiff }) {
   return (
     <div className="flex flex-col gap-1.5 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] p-2.5">
       <div className="flex items-center justify-between gap-2 border-b border-[color:var(--color-rule)] pb-1.5">
-        <span className="mono text-[11px] font-semibold text-[color:var(--color-ink)]">
+        <span className="mono text-2xs font-semibold text-[color:var(--color-ink)]">
           {t('history.blockTitle', { n: diff.blockNumber, label: labelName(diff.label) })}
         </span>
-        <span className="mono text-[11px] text-[color:var(--color-ink-2)]">{kindLabel}</span>
+        <span className="mono text-2xs text-[color:var(--color-ink-2)]">{kindLabel}</span>
       </div>
 
       {diff.oldLabel && (
-        <p className="mono text-[11px] text-[color:var(--color-ink-2)]">
+        <p className="mono text-2xs text-[color:var(--color-ink-2)]">
           {t('history.kindLabelChanged', {
             from: labelName(diff.oldLabel),
             to: labelName(diff.label),
@@ -445,7 +441,7 @@ function DiffCard({ diff }: { diff: BlockRevisionDiff }) {
       )}
 
       {diff.textParts && diff.textParts.length > 0 && (
-        <p className="mono whitespace-pre-wrap break-words text-[12px] leading-relaxed text-[color:var(--color-ink)]">
+        <p className="mono whitespace-pre-wrap break-words text-xs leading-relaxed text-[color:var(--color-ink)]">
           {diff.textParts.map((part, idx) =>
             part.kind === 'same' ? (
               <span key={idx}>{part.text}</span>
@@ -463,7 +459,7 @@ function DiffCard({ diff }: { diff: BlockRevisionDiff }) {
       )}
 
       {diff.gridSizeChanged && (
-        <p className="mono text-[11px] text-[color:var(--color-ink-2)]">
+        <p className="mono text-2xs text-[color:var(--color-ink-2)]">
           {t('history.gridResized', diff.gridSizeChanged)}
         </p>
       )}
@@ -473,7 +469,7 @@ function DiffCard({ diff }: { diff: BlockRevisionDiff }) {
           {diff.cellDiffs.map((cell) => (
             <div
               key={`${cell.r}:${cell.c}`}
-              className="mono flex flex-wrap items-center gap-1.5 text-[11px] text-[color:var(--color-ink)]"
+              className="mono flex flex-wrap items-center gap-1.5 text-2xs text-[color:var(--color-ink)]"
             >
               <span className="text-[color:var(--color-ink-2)]">
                 {t('history.cellCoord', { r: cell.r + 1, c: cell.c + 1 })}

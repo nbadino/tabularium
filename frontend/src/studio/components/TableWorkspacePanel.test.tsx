@@ -63,6 +63,7 @@ vi.mock('./UniverSheet', () => ({
         data-rows={grid.rows}
         data-cols={grid.cols}
         data-misprints={(grid.misprints ?? []).join(',')}
+        data-phantom-cols={grid.phantom_cols.join(',')}
       >
         <button
           type="button"
@@ -469,6 +470,52 @@ describe('TableWorkspacePanel sum stepper, focus band, and Structure track menu'
     const confirmBtn2 = dialog2.querySelector('button.btn-danger') as HTMLButtonElement
     await user.click(confirmBtn2)
     await waitFor(() => expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-cols', '4'))
+  })
+
+  it('toggles the selected column in phantom_cols from the Structure menu', async () => {
+    const user = userEvent.setup()
+    setupFetchMock()
+
+    render(
+      <ConfirmProvider>
+        <TableWorkspacePanel
+          serverId={10}
+          projectId={3}
+          pageImageUrl={null}
+          pageId={null}
+          pageImageSize={null}
+          onSaveTable={vi.fn().mockResolvedValue('')}
+        />
+      </ConfirmProvider>,
+    )
+
+    const univer = await screen.findByTestId('mock-univer')
+    expect(univer).toHaveAttribute('data-phantom-cols', '')
+
+    // Move selection to B2 (row 1, col 1)
+    await user.click(screen.getByTestId('select-r1-c1'))
+
+    const structureSummary = screen
+      .getByText(/struttura|structure/i)
+      .closest('summary') as HTMLElement
+    await user.click(structureSummary)
+
+    // Choosing an item closes the menu, so it is reopened before each check.
+    const phantomBtn = () =>
+      screen.getByRole('button', {
+        name: /colonna fantasma|phantom column|colonne fantôme/i,
+      })
+    expect(phantomBtn()).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(phantomBtn())
+    expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-phantom-cols', '1')
+    await user.click(structureSummary)
+    expect(phantomBtn()).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(phantomBtn())
+    expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-phantom-cols', '')
+    await user.click(structureSummary)
+    expect(phantomBtn()).toHaveAttribute('aria-pressed', 'false')
   })
 })
 

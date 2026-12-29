@@ -227,6 +227,36 @@ export interface PageReorderResponse {
   updated: number
 }
 
+export type BatchTransformOperation = 'rotate' | 'deskew' | 'reset'
+export type BatchTransformAngle = 90 | 180 | 270
+
+export interface BatchTransformFailure {
+  page_id: number
+  error: string
+}
+
+export interface BatchTransformStartResponse {
+  job_id: string
+  status: 'running'
+  total: number
+}
+
+export interface BatchTransformJob {
+  id: string
+  project_id: number
+  status: 'running' | 'done' | 'cancelled' | 'failed'
+  operation: BatchTransformOperation
+  angle: BatchTransformAngle | null
+  current: number
+  total: number
+  transformed_ids: number[]
+  skipped_ids: number[]
+  noop_ids: number[]
+  failed: BatchTransformFailure[]
+  cancelled?: boolean
+  error?: string | null
+}
+
 export interface TrashedPageItem {
   id: number
   project_id: number
@@ -823,6 +853,55 @@ export interface ManualCellValue {
   decided_at: string
 }
 
+export type EntityKind = 'place' | 'person' | 'vessel' | 'organization' | 'commodity' | 'other'
+export type EntityAuthority = 'wikidata' | 'geonames' | 'viaf' | 'custom'
+export type EntityMentionStatus = 'confirmed' | 'rejected' | 'suggested' | 'unresolved'
+
+export interface ProjectEntity {
+  id: number
+  project_id: number
+  kind: EntityKind
+  canonical_name: string
+  external_id: string | null
+  authority: EntityAuthority | null
+  notes: string | null
+  entity_ref: string
+  created_by: number | null
+  created_at: string
+}
+
+export interface EntityCandidate {
+  entity_id: number
+  canonical_name: string
+  kind: EntityKind
+  entity_ref: string
+  score: number
+  exact: boolean
+}
+
+export interface EntityMentionSummary {
+  column_name: string
+  kind: EntityKind
+  mention_norm: string
+  mention_raw: string
+  count: number
+  status: EntityMentionStatus
+  entity_id: number | null
+  canonical_name: string | null
+  entity_ref: string | null
+  candidates: EntityCandidate[]
+}
+
+export interface SeriesEntities {
+  series_id: string
+  columns: string[]
+  entity_columns: Record<string, EntityKind>
+  entities: ProjectEntity[]
+  mentions: EntityMentionSummary[]
+  confirmed_count: number
+  pending_count: number
+}
+
 export interface TableSeriesPreview {
   columns: string[]
   rows: {
@@ -836,9 +915,12 @@ export interface TableSeriesPreview {
     cells: string[]
     values?: string[]
     rules?: string[]
+    entities?: string[]
+    entity_ids?: string[]
   }[]
   value_columns?: string[]
   value_rules?: Record<string, ColumnValueRule>
+  entity_columns?: Record<string, EntityKind>
 }
 
 export interface TableSeriesListResponse {
@@ -1005,9 +1087,22 @@ export interface DatasetReport {
   project_id: number
   built_at: string
   collection_scope?: CollectionScope
-  split: { ratio: number; seed: number; strategy?: string }
+  split: {
+    mode?: 'auto' | 'manual'
+    ratio: number
+    seed: number
+    strategy?: string
+    validation_scope?: CollectionScope | null
+  }
   adapter_id?: string
-  pages: { total: number; with_blocks: number; train: number; val: number }
+  pages: {
+    total: number
+    with_blocks: number
+    train: number
+    val: number
+    train_ids?: number[]
+    val_ids?: number[]
+  }
   counts: Record<string, { train: number; val: number }>
   crops_generated: number
   warnings: string[]

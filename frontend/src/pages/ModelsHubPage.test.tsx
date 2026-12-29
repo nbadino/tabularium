@@ -206,4 +206,23 @@ describe('ModelsHubPage', () => {
       { path: '/consensus/profiles', body: { name: 'MonkeyOCRv2 Parsing' } },
     ])
   })
+
+  it('opens the local model import panel directly from the /models header button for admins', async () => {
+    authState.isAdmin = true
+    authState.role = 'admin'
+
+    render(
+      <TestQueryProvider>
+        <MemoryRouter>
+          <ModelsHubPage />
+        </MemoryRouter>
+      </TestQueryProvider>,
+    )
+
+    const importBtn = await screen.findByRole('button', {
+      name: /Importa modello locale|Import local model|Importer un modèle local/,
+    })
+    await userEvent.click(importBtn)
+    expect(await screen.findByTestId('import-model-panel')).toBeInTheDocument()
+  })
 })

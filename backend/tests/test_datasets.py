@@ -182,7 +182,9 @@ def test_build_datasets(tmp_path: Path):
         assert e2e.status_code == 200, e2e.text
         e2e_table = [
             json.loads(line)
-            for line in (Path(e2e.json()["dataset_dir"]) / "table_train.jsonl")
+            # Which split gets the table depends on the page ids, so on the tests run before.
+            for split in ("train", "val")
+            for line in (Path(e2e.json()["dataset_dir"]) / f"table_{split}.jsonl")
             .read_text()
             .splitlines()
             if line.strip()
@@ -431,3 +433,201 @@ def test_delete_dataset_removes_generated_folder(tmp_path: Path):
             "built": False,
             "report": None,
         }
+
+
+def _setup_n(tmp_path: Path, n: int = 4) -> tuple[int, list[int]]:
+    archive = _make_archive(tmp_path, n=n)
+    with TestClient(app) as client:
+        pid = client.post(
+            "/api/projects", json={"name": f"Manual-{n}", "archive_dir": str(archive)}
+        ).json()["id"]
+        client.post(f"/api/projects/{pid}/scan")
+        pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
+        return pid, [p["id"] for p in pages]
+
+
+def test_manual_validation_split_and_report_persistence(tmp_path: Path):
+    pid, (p1, p2, p3, p4) = _setup_n(tmp_path / "manual_split", n=4)
+    with TestClient(app) as client:
+        for idx, page_id in enumerate((p1, p2, p3, p4), start=1):
+            _annotate(
+                client,
+                page_id,
+                [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[10, 10], [400, 200]],
+                        "content": f"page-text-{idx}",
+                        "order_idx": 1,
+                    }
+                ],
+            )
+
+        # Automatic split records mode="auto" and persisted page IDs
+        auto_res = client.post(
+            f"/api/projects/{pid}/datasets/build",
+            json={"split_ratio": 0.5, "seed": 42, "approved_only": False},
+        )
+        assert auto_res.status_code == 200, auto_res.text
+        auto_rep = auto_res.json()
+        assert auto_rep["split"]["mode"] == "auto"
+        assert auto_rep["split"]["validation_scope"] is None
+        assert sorted(auto_rep["pages"]["train_ids"] + auto_rep["pages"]["val_ids"]) == sorted(
+            [p1, p2, p3, p4]
+        )
+
+        # Manual split places exact validation_page_ids in validation JSONL
+        man_res = client.post(
+            f"/api/projects/{pid}/datasets/build",
+            json={
+                "split_mode": "manual",
+                "validation_page_ids": [p2, p4],
+                "approved_only": False,
+            },
+        )
+        assert man_res.status_code == 200, man_res.text
+        man_rep = man_res.json()
+        assert man_rep["split"]["mode"] == "manual"
+        assert man_rep["pages"]["train_ids"] == sorted([p1, p3])
+        assert man_rep["pages"]["val_ids"] == sorted([p2, p4])
+        assert man_rep["pages"]["train"] == 2
+        assert man_rep["pages"]["val"] == 2
+
+        base = Path(man_rep["dataset_dir"])
+        val_texts = [
+            json.loads(line)["messages"][1]["content"]
+            for line in (base / "text_rec_val.jsonl").read_text(encoding="utf-8").splitlines()
+        ]
+        train_texts = [
+            json.loads(line)["messages"][1]["content"]
+            for line in (base / "text_rec_train.jsonl").read_text(encoding="utf-8").splitlines()
+        ]
+        assert sorted(val_texts) == ["page-text-2", "page-text-4"]
+        assert sorted(train_texts) == ["page-text-1", "page-text-3"]
+
+
+def test_manual_validation_gold_and_filter_guardrails(tmp_path: Path):
+    from app.db import connect
+
+    pid, (p1, p2, p3, p4) = _setup_n(tmp_path / "manual_guard", n=4)
+    with TestClient(app) as client:
+        for idx, page_id in enumerate((p1, p2, p3, p4), start=1):
+            _annotate(
+                client,
+                page_id,
+                [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[10, 10], [400, 200]],
+                        "content": f"guard-text-{idx}",
+                        "order_idx": 1,
+                    }
+                ],
+            )
+        # p1 is protected gold, p2 & p3 are approved, p4 stays unapproved
+        with connect() as conn:
+            conn.execute(
+                "UPDATE pages SET status='approved' WHERE id IN (?, ?, ?)",
+                (p1, p2, p3),
+            )
+            conn.execute(
+                "UPDATE projects SET settings_json=? WHERE id=?",
+                (json.dumps({"study_protocol": {"gold_pages": [p1]}}), pid),
+            )
+
+        res = client.post(
+            f"/api/projects/{pid}/datasets/build",
+            headers={"Accept-Language": "en"},
+            json={
+                "split_mode": "manual",
+                "approved_only": True,
+                "validation_page_ids": [p1, p3, p4],
+            },
+        )
+        assert res.status_code == 200, res.text
+        rep = res.json()
+        assert rep["pages"]["val_ids"] == [p3]
+        assert rep["pages"]["train_ids"] == [p2]
+        assert p1 not in rep["pages"]["train_ids"] and p1 not in rep["pages"]["val_ids"]
+        assert any("gold" in w.lower() for w in rep["warnings"])
+        assert any("active filters" in w.lower() for w in rep["warnings"])
+
+        # Empty validation after filtering (only gold requested) -> 400
+        empty_val = client.post(
+            f"/api/projects/{pid}/datasets/build",
+            json={
+                "split_mode": "manual",
+                "approved_only": True,
+                "validation_page_ids": [p1],
+            },
+        )
+        assert empty_val.status_code == 400
+        assert empty_val.json()["code"] == "manual_split_empty_val"
+
+        # Empty training after filtering (all eligible pages in val) -> 400
+        empty_train = client.post(
+            f"/api/projects/{pid}/datasets/build",
+            json={
+                "split_mode": "manual",
+                "approved_only": True,
+                "validation_page_ids": [p2, p3],
+            },
+        )
+        assert empty_train.status_code == 400
+        assert empty_train.json()["code"] == "manual_split_empty_train"
+
+
+def test_manual_validation_scope_collection_assignment(tmp_path: Path):
+    pid, (p1, p2, p3, p4) = _setup_n(tmp_path / "manual_col", n=4)
+    with TestClient(app) as client:
+        for idx, page_id in enumerate((p1, p2, p3, p4), start=1):
+            _annotate(
+                client,
+                page_id,
+                [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[10, 10], [400, 200]],
+                        "content": f"col-text-{idx}",
+                        "order_idx": 1,
+                    }
+                ],
+            )
+        col_a = client.post(f"/api/projects/{pid}/collections", json={"name": "Vol 1"}).json()["id"]
+        col_b = client.post(f"/api/projects/{pid}/collections", json={"name": "Vol 2"}).json()["id"]
+        assert (
+            client.post(
+                f"/api/projects/{pid}/pages/collection",
+                json={"page_ids": [p1, p2], "collection_id": col_a},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/projects/{pid}/pages/collection",
+                json={"page_ids": [p3, p4], "collection_id": col_b},
+            ).status_code
+            == 200
+        )
+
+        res = client.post(
+            f"/api/projects/{pid}/datasets/build",
+            json={
+                "split_mode": "manual",
+                "approved_only": False,
+                "validation_scope": {
+                    "kind": "collections",
+                    "collection_ids": [col_b],
+                    "include_unassigned": False,
+                },
+            },
+        )
+        assert res.status_code == 200, res.text
+        rep = res.json()
+        assert rep["split"]["mode"] == "manual"
+        assert rep["split"]["validation_scope"]["kind"] == "collections"
+        assert rep["pages"]["val_ids"] == sorted([p3, p4])
+        assert rep["pages"]["train_ids"] == sorted([p1, p2])

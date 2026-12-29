@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { setLocale } from '../i18n'
 import type { PageItem } from '../lib/types'
 import { PageWall } from './PageWall'
 
+beforeEach(() => {
+  setLocale('en')
+})
 afterEach(cleanup)
 
 const SAMPLE_PAGE: PageItem = {
@@ -64,6 +68,31 @@ describe('PageWall', () => {
     fireEvent.click(checkbox)
     expect(onToggle).toHaveBeenCalledWith(42, false, [42])
     expect(screen.getByTestId('where')).toHaveTextContent('/progetti/7')
+  })
+
+  it('announces the localized page position with sr-only text instead of aria-label on a generic span', () => {
+    render(
+      <MemoryRouter>
+        <PageWall
+          pages={[SAMPLE_PAGE]}
+          loading={false}
+          positionById={new Map([[SAMPLE_PAGE.id, 5]])}
+        />
+      </MemoryRouter>,
+    )
+
+    const srLabel = screen.getByText('Position #5')
+    expect(srLabel.tagName).toBe('SPAN')
+    expect(srLabel).toHaveClass('sr-only')
+
+    const visualNumber = screen.getByText('#5')
+    expect(visualNumber.tagName).toBe('SPAN')
+    expect(visualNumber).toHaveAttribute('aria-hidden', 'true')
+
+    const badge = srLabel.parentElement
+    expect(badge).not.toBeNull()
+    expect(badge).toContainElement(visualNumber)
+    expect(badge).not.toHaveAttribute('aria-label')
   })
 
   it('renders color-coded tag badges on page cards when tagsById is provided', () => {

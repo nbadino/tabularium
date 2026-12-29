@@ -1,5 +1,13 @@
 import { useState } from 'react'
-import { IconCheck, IconDown, IconNext, IconPrev, IconTrash, IconUp } from '../../app/icons'
+import {
+  IconCheck,
+  IconCopy,
+  IconDown,
+  IconNext,
+  IconPrev,
+  IconTrash,
+  IconUp,
+} from '../../app/icons'
 import { Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
@@ -15,18 +23,22 @@ export interface SelectionActionBarProps {
   onMove?: (dx: number, dy: number) => void
   onBulkLabel?: (ids: string[], label: string) => void
   onBulkConfirmed?: (ids: string[], confirmed: boolean) => void
+  onCopy?: (ids: string[]) => number | undefined
+  onDuplicate?: (ids: string[]) => string[] | undefined
   onMerge?: () => void
   onDelete?: (ids: string[]) => void
   onDeselect: () => void
   onAnnounce?: (message: string) => void
-  /** Lift above bottom-right viewport controls when canvas width is narrow. */
+  /** Lift above bottom-right viewport controls when canvas width is narrow (floating variant). */
   lifted?: boolean
+  /** Floating overlay on canvas vs flush bar inside the docked Studio contextual sub-bar. */
+  variant?: 'floating' | 'docked'
 }
 
 /**
- * Floating contextual action bar anchored at the bottom-center of the Studio canvas whenever two
- * or more blocks are selected. Keeps bulk cleanup actions one click away without crowding the
- * single-row top toolbar.
+ * Contextual action bar for the selected blocks, docked in the Studio contextual sub-bar or
+ * floating. Exposes Copy and Duplicate for any selection and bulk cleanup actions (move, class,
+ * confirm, merge) when two or more blocks are selected.
  */
 export default function SelectionActionBar({
   selectedBlocks,
@@ -35,15 +47,20 @@ export default function SelectionActionBar({
   onMove,
   onBulkLabel,
   onBulkConfirmed,
+  onCopy,
+  onDuplicate,
   onMerge,
   onDelete,
   onDeselect,
   onAnnounce,
   lifted = false,
+  variant = 'floating',
 }: SelectionActionBarProps) {
-  const { t } = useI18n()
+  const { t, tn } = useI18n()
   const [stepIdx, setStepIdx] = useState(0)
-  if (selectedBlocks.length < 2) return null
+  const isMulti = selectedBlocks.length >= 2
+  const hasSingleActions = selectedBlocks.length === 1 && Boolean(onCopy || onDuplicate)
+  if (!isMulti && !hasSingleActions) return null
 
   const moveStep = GROUP_MOVE_STEPS[stepIdx]
 
@@ -64,20 +81,25 @@ export default function SelectionActionBar({
     })),
   ]
 
+  const containerClass =
+    variant === 'docked'
+      ? 'flex flex-wrap items-center gap-1.5'
+      : `float-layer absolute left-1/2 z-20 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 ${
+          lifted ? 'bottom-12' : 'bottom-3'
+        }`
+
   return (
     <div
       role="toolbar"
       aria-label={t('annotate.selectionBarAria')}
       data-testid="selection-action-bar"
-      className={`float-layer absolute left-1/2 z-20 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 ${
-        lifted ? 'bottom-12' : 'bottom-3'
-      }`}
+      className={containerClass}
     >
-      <span className="mono whitespace-nowrap px-1 text-[11px] font-medium text-[color:var(--color-ink)]">
+      <span className="mono whitespace-nowrap px-1 text-2xs font-medium text-[color:var(--color-ink)]">
         {t('annotate.selectedCount', { n: count })}
       </span>
       <span aria-hidden="true" className="h-4 w-px shrink-0 bg-[color:var(--color-rule)]" />
-      {onMove && (
+      {isMulti && onMove && (
         <>
           <div
             role="group"
@@ -133,7 +155,7 @@ export default function SelectionActionBar({
           <span aria-hidden="true" className="h-4 w-px shrink-0 bg-[color:var(--color-rule)]" />
         </>
       )}
-      {onBulkLabel && labels.length > 0 && (
+      {isMulti && onBulkLabel && labels.length > 0 && (
         <Select
           value={sharedLabel}
           onChange={(nextLabel) => {
@@ -148,11 +170,11 @@ export default function SelectionActionBar({
           }}
           ariaLabel={t('annotate.bulkClassAria')}
           title={t('annotate.bulkClassAria')}
-          className="fld !h-7 !w-auto !py-0 text-[12px]"
+          className="fld !h-7 !w-auto !py-0 text-xs"
           options={classOptions}
         />
       )}
-      {onBulkConfirmed && (
+      {isMulti && onBulkConfirmed && (
         <button
           type="button"
           onClick={() => {
@@ -174,7 +196,36 @@ export default function SelectionActionBar({
           <span>{allConfirmed ? t('annotate.bulkUnconfirm') : t('annotate.bulkConfirm')}</span>
         </button>
       )}
-      {canMerge && onMerge && (
+      {onCopy && (
+        <button
+          type="button"
+          onClick={() => {
+            const copied = onCopy(ids)
+            const total = typeof copied === 'number' ? copied : count
+            if (total > 0) onAnnounce?.(tn('canvas.announceBlocksCopied', total))
+          }}
+          title={t('annotate.copyBlocksTitle')}
+          className="btn btn-sm whitespace-nowrap"
+        >
+          <IconCopy size={12} />
+          <span>{t('annotate.copyBlocks')}</span>
+        </button>
+      )}
+      {onDuplicate && (
+        <button
+          type="button"
+          onClick={() => {
+            const created = onDuplicate(ids)
+            const total = Array.isArray(created) ? created.length : count
+            if (total > 0) onAnnounce?.(tn('canvas.announceBlocksDuplicated', total))
+          }}
+          title={t('annotate.duplicateBlocksTitle')}
+          className="btn btn-sm whitespace-nowrap"
+        >
+          <span>{t('annotate.duplicateBlocks')}</span>
+        </button>
+      )}
+      {isMulti && canMerge && onMerge && (
         <button
           type="button"
           onClick={() => {

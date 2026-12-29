@@ -335,14 +335,14 @@ export default function BenchmarkPage() {
             <Module
               tab={t('benchmark.models')}
               aux={
-                <Link to={modelsUrl} className="text-[11px] font-semibold hover:underline">
+                <Link to={modelsUrl} className="text-2xs font-semibold hover:underline">
                   {t('benchmark.manageModels')}
                 </Link>
               }
             >
               <div className="space-y-2">
                 {hasActiveModel && (
-                  <label className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-3 py-2 text-[12px] cursor-pointer hover:border-[color:var(--color-rule-strong)]">
+                  <label className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-3 py-2 text-xs cursor-pointer hover:border-[color:var(--color-rule-strong)]">
                     <span className="flex min-w-0 items-center gap-2">
                       <input
                         type="checkbox"
@@ -370,7 +370,7 @@ export default function BenchmarkPage() {
                       return (
                         <label
                           key={profile.id}
-                          className={`flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-3 py-2 text-[12px] ${
+                          className={`flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-3 py-2 text-xs ${
                             ready
                               ? 'cursor-pointer hover:border-[color:var(--color-rule-strong)]'
                               : 'opacity-70'
@@ -391,7 +391,7 @@ export default function BenchmarkPage() {
                               }
                             />
                             <span className="truncate font-semibold">{profile.name}</span>
-                            <span className="mono truncate text-[11px] text-[color:var(--color-ink-3)]">
+                            <span className="mono truncate text-2xs text-[color:var(--color-ink-3)]">
                               {profile.served_model_name}
                             </span>
                           </span>
@@ -405,7 +405,7 @@ export default function BenchmarkPage() {
                 )}
 
                 {!hasActiveModel && savedModels.length === 0 && (
-                  <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                  <p className="text-xs text-[color:var(--color-ink-2)]">
                     {t('consensus.noProfiles')}{' '}
                     <Link to={modelsUrl} className="font-semibold underline underline-offset-2">
                       {t('benchmark.manageModels')}
@@ -417,7 +417,7 @@ export default function BenchmarkPage() {
                   className="pt-2 border-t border-[color:var(--color-rule)]"
                   data-testid="benchmark-custom-endpoints"
                 >
-                  <summary className="cursor-pointer text-[12px] font-semibold text-[color:var(--color-ink-2)]">
+                  <summary className="cursor-pointer text-xs font-semibold text-[color:var(--color-ink-2)]">
                     {t('benchmark.customEndpoints')}
                   </summary>
                   <div className="mt-2 space-y-1">
@@ -429,7 +429,7 @@ export default function BenchmarkPage() {
                           key={m.adapter_id}
                           className="border-b border-[color:var(--color-rule)] py-1.5"
                         >
-                          <label className="flex items-center gap-2 text-[12px]">
+                          <label className="flex items-center gap-2 text-xs">
                             <input
                               type="checkbox"
                               checked={ticked}
@@ -504,7 +504,7 @@ export default function BenchmarkPage() {
                     {targets.some(
                       (x) => adapters.find((m) => m.adapter_id === x.adapter_id)?.local?.runnable,
                     ) && (
-                      <p className="pt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                      <p className="pt-1 text-2xs text-[color:var(--color-ink-3)]">
                         {t('benchmark.localHint')}
                       </p>
                     )}
@@ -518,7 +518,7 @@ export default function BenchmarkPage() {
             <Module
               tab={t('benchmark.pages')}
               aux={
-                <span className="flex items-center gap-2 text-[11px]">
+                <span className="flex items-center gap-2 text-2xs">
                   <span>{tn('benchmark.readyCount', readyPages.length)}</span>
                   <button
                     type="button"
@@ -542,7 +542,7 @@ export default function BenchmarkPage() {
                   {(showUnready ? pages : readyPages).map((p) => (
                     <label
                       key={p.page_id}
-                      className={`flex items-center gap-2 border-b border-[color:var(--color-rule)] py-1 text-[12px] ${p.ready ? '' : 'opacity-50'}`}
+                      className={`flex items-center gap-2 border-b border-[color:var(--color-rule)] py-1 text-xs ${p.ready ? '' : 'opacity-50'}`}
                     >
                       <input
                         type="checkbox"
@@ -561,7 +561,7 @@ export default function BenchmarkPage() {
                 </div>
               )}
               {!pagesLoading && pages.some((page) => !page.ready) && (
-                <label className="mt-2 flex items-center gap-2 text-[12px] text-[color:var(--color-ink-2)]">
+                <label className="mt-2 flex items-center gap-2 text-xs text-[color:var(--color-ink-2)]">
                   <input
                     type="checkbox"
                     checked={showUnready}
@@ -592,7 +592,7 @@ export default function BenchmarkPage() {
                   />
                 </Field>
                 <div className="flex flex-wrap items-center gap-4 pb-1.5">
-                  <label className="flex cursor-pointer items-center gap-2 text-[12px]">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs">
                     <input
                       type="checkbox"
                       checked={withText}
@@ -601,7 +601,7 @@ export default function BenchmarkPage() {
                     {t('benchmark.withText')}
                   </label>
                   <label
-                    className="flex cursor-pointer items-center gap-2 text-[12px]"
+                    className="flex cursor-pointer items-center gap-2 text-xs"
                     title={t('benchmark.tableOnlyHint')}
                   >
                     <input
@@ -638,7 +638,7 @@ export default function BenchmarkPage() {
                   )}
                 </div>
               </div>
-              <p className="mt-2 max-w-[80ch] text-[11px] text-[color:var(--color-ink-3)]">
+              <p className="mt-2 max-w-[80ch] text-2xs text-[color:var(--color-ink-3)]">
                 {picked.size > 0
                   ? t('benchmark.selectedHint', { n: picked.size })
                   : t('benchmark.limitUsedHint', { n: limit })}
@@ -721,7 +721,7 @@ export default function BenchmarkPage() {
                 <Module
                   tab={t('benchmark.results')}
                   aux={
-                    <span className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="flex flex-wrap items-center gap-2 text-2xs">
                       <span>{gold != null ? tn('benchmark.goldCount', gold) : ''}</span>
                       {ranked.length > 0 && (
                         <button type="button" className="btn btn-sm" onClick={handleExportCsv}>
@@ -731,7 +731,7 @@ export default function BenchmarkPage() {
                     </span>
                   }
                 >
-                  <DataTable caption={t('benchmark.results')} className="w-full text-[12px]">
+                  <DataTable caption={t('benchmark.results')} className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-[color:var(--color-rule)] text-left">
                         <Th className="py-1 pr-3">#</Th>
@@ -819,7 +819,7 @@ export default function BenchmarkPage() {
                               {entry.model || entry.url}
                             </span>
                             {entry.error && (
-                              <span className="block text-[11px] text-[color:var(--color-warn)]">
+                              <span className="block text-2xs text-[color:var(--color-warn)]">
                                 {entry.error}
                               </span>
                             )}
@@ -838,7 +838,7 @@ export default function BenchmarkPage() {
                       ))}
                     </tbody>
                   </DataTable>
-                  <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
+                  <p className="mt-2 text-2xs text-[color:var(--color-ink-3)]">
                     {t('benchmark.rankHint')}
                   </p>
                 </Module>
@@ -880,7 +880,7 @@ export default function BenchmarkPage() {
                                 type="button"
                                 aria-pressed={isActive}
                                 onClick={() => setSelectedPageId(p.page_id)}
-                                className={`mono inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] transition-colors ${
+                                className={`mono inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-2 py-1 text-2xs transition-colors ${
                                   isActive
                                     ? 'border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] font-semibold text-[color:var(--color-ink)]'
                                     : 'border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill)]'
@@ -921,7 +921,7 @@ export default function BenchmarkPage() {
       )}
 
       {projectId === '' && (
-        <p className="text-[12px] text-[color:var(--color-ink-2)]">
+        <p className="text-xs text-[color:var(--color-ink-2)]">
           {t('benchmark.pickProject')}{' '}
           <Link to="/projects" className="font-semibold underline underline-offset-2">
             {t('nav.projects')}

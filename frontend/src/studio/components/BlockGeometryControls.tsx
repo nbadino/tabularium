@@ -46,6 +46,8 @@ export interface BlockGeometryControlsProps {
   step?: number
   /** Compact floating bar on the canvas vs inline panel inside a ContentPane row. */
   compact?: boolean
+  /** Flush layout inside the docked Studio contextual sub-bar. */
+  docked?: boolean
   className?: string
 }
 
@@ -70,6 +72,7 @@ export default function BlockGeometryControls({
   onDeleteVertex,
   step = 8,
   compact = false,
+  docked = false,
   className = '',
 }: BlockGeometryControlsProps) {
   const { t } = useI18n()
@@ -83,10 +86,12 @@ export default function BlockGeometryControls({
 
   if (imageNatural.w <= 0 || imageNatural.h <= 0 || block.points.length === 0) return null
 
-  const inputClass = 'fld mono h-6 !w-14 px-1 text-[11px]'
-  const containerClass = compact
-    ? `float-layer flex flex-wrap items-center gap-1.5 px-2 py-1 text-[11px] ${className}`
-    : `mt-2 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1.5 text-[11px] ${className}`
+  const inputClass = 'fld mono h-6 !w-14 px-1 text-2xs'
+  const containerClass = docked
+    ? `flex flex-wrap items-center gap-1.5 text-2xs ${className}`
+    : compact
+      ? `float-layer flex flex-wrap items-center gap-1.5 px-2 py-1 text-2xs ${className}`
+      : `mt-2 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1.5 text-2xs ${className}`
 
   const selectVertex = (idx: number) => {
     if (!onSelectVertex || block.points.length === 0) return

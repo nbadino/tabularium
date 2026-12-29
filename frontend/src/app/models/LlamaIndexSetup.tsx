@@ -197,8 +197,8 @@ function ToggleRow({
   return (
     <label className="flex items-start justify-between gap-4 border-t border-[color:var(--color-rule)] py-3 first:border-t-0 first:pt-0">
       <span className="min-w-0">
-        <span className="block text-[13px] font-semibold">{label}</span>
-        <span className="mt-0.5 block text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
+        <span className="block text-sm font-semibold">{label}</span>
+        <span className="mt-0.5 block text-xs leading-relaxed text-[color:var(--color-ink-2)]">
           {hint}
         </span>
       </span>
@@ -223,7 +223,7 @@ function SectionNav({ label, items }: { label: string; items: { id: string; labe
         <button
           key={item.id}
           type="button"
-          className="text-[12px] font-semibold text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
+          className="text-xs font-semibold text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
           onClick={() => document.getElementById(item.id)?.scrollIntoView({ block: 'start' })}
         >
           {item.label}
@@ -450,13 +450,13 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
             <h3 className="max-w-[24ch] text-[22px] font-bold leading-tight tracking-[-0.025em]">
               {t('modelsHub.llamaIndex.question')}
             </h3>
-            <p className="mt-2 max-w-[68ch] text-[13px] leading-relaxed text-[color:var(--color-ink-2)]">
+            <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-[color:var(--color-ink-2)]">
               {t('modelsHub.llamaIndex.intro', { model: model.display_name })}
             </p>
           </div>
           <div className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
             <span className="lbl">{t('modelsHub.llamaIndex.findingLabel')}</span>
-            <p className="mt-1 text-[13px] font-semibold leading-relaxed">
+            <p className="mt-1 text-sm font-semibold leading-relaxed">
               {t('modelsHub.llamaIndex.finding')}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -525,7 +525,7 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                 </Badge>
               }
             >
-              <p className="max-w-[75ch] text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
+              <p className="max-w-[75ch] text-xs leading-relaxed text-[color:var(--color-ink-2)]">
                 {t('modelsHub.llamaIndex.connectionIntro')}
               </p>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -573,18 +573,18 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                   {apiKeyError && (
                     <span
                       role="alert"
-                      className="mt-1 block text-[12px] font-medium text-[color:var(--color-sig-text)]"
+                      className="mt-1 block text-xs font-medium text-[color:var(--color-sig-text)]"
                     >
                       {apiKeyError}
                     </span>
                   )}
-                  <span className="mt-1 block text-[12px] text-[color:var(--color-ink-3)]">
+                  <span className="mt-1 block text-xs text-[color:var(--color-ink-3)]">
                     {t('modelsHub.llamaIndex.apiKeyHint')}
                   </span>
                 </div>
               </div>
               {hasStoredLlamaKey && (
-                <label className="mt-3 flex items-start gap-2 border-t border-[color:var(--color-rule)] pt-3 text-[12px]">
+                <label className="mt-3 flex items-start gap-2 border-t border-[color:var(--color-rule)] pt-3 text-xs">
                   <input
                     type="checkbox"
                     className="mt-0.5"
@@ -617,7 +617,7 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                     ? t('modelsHub.llamaIndex.testing')
                     : t('modelsHub.llamaIndex.testConnection')}
                 </button>
-                <span className="text-[12px] text-[color:var(--color-ink-2)]">
+                <span className="text-xs text-[color:var(--color-ink-2)]">
                   {t('modelsHub.llamaIndex.testHint')}
                 </span>
               </div>
@@ -626,7 +626,7 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
 
           <section id="ocria-routing" className="scroll-mt-3">
             <Module tab={t('modelsHub.llamaIndex.routingTitle')}>
-              <p className="max-w-[75ch] text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
+              <p className="max-w-[75ch] text-xs leading-relaxed text-[color:var(--color-ink-2)]">
                 {t('modelsHub.llamaIndex.routingIntro')}
               </p>
               <RadioGroup
@@ -652,7 +652,7 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                           <Badge tone="ok">{t('modelsHub.llamaIndex.recommended')}</Badge>
                         )}
                       </span>
-                      <span className="mt-1 block text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
+                      <span className="mt-1 block text-xs leading-relaxed text-[color:var(--color-ink-2)]">
                         {t(`modelsHub.llamaIndex.${TIER_KEYS[value]}Hint`)}
                       </span>
                     </>
@@ -696,7 +696,7 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                           : t('modelsHub.llamaIndex.effortStandard'),
                     }))}
                   />
-                  <span className="mt-1 block text-[12px] text-[color:var(--color-ink-3)]">
+                  <span className="mt-1 block text-xs text-[color:var(--color-ink-3)]">
                     {effort === 'high'
                       ? t('modelsHub.llamaIndex.effortHighHint')
                       : t('modelsHub.llamaIndex.effortStandardHint')}
@@ -772,14 +772,14 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
             <Module tab={t('modelsHub.llamaIndex.inputTitle')}>
               <div>
                 <span className="lbl">{t('modelsHub.llamaIndex.languages')}</span>
-                <p className="mt-1 text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
+                <p className="mt-1 text-xs leading-relaxed text-[color:var(--color-ink-2)]">
                   {t('modelsHub.llamaIndex.languagesHint')}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {languages.map((code, index) => (
                     <span
                       key={code}
-                      className="inline-flex items-center border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-[12px]"
+                      className="inline-flex items-center border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-xs"
                     >
                       <span
                         className="px-2 py-1 font-semibold"
@@ -882,7 +882,7 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                             />
                             <span
                               aria-hidden="true"
-                              className="border border-l-0 border-[color:var(--color-rule-field)] px-2 py-1.5 text-[12px] text-[color:var(--color-ink-2)]"
+                              className="border border-l-0 border-[color:var(--color-rule-field)] px-2 py-1.5 text-xs text-[color:var(--color-ink-2)]"
                             >
                               %
                             </span>
@@ -1038,7 +1038,7 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
 
         <aside className="space-y-3 xl:sticky xl:top-3">
           <Module tab={t('modelsHub.llamaIndex.summaryTitle')} quiet>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-[12px]">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-xs">
               <dt className="text-[color:var(--color-ink-2)]">{t('modelsHub.llamaIndex.tier')}</dt>
               <dd className="text-right font-semibold">{t(`modelsHub.llamaIndex.${tierKey}`)}</dd>
               <dt className="text-[color:var(--color-ink-2)]">
@@ -1097,7 +1097,7 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
           </Module>
 
           <Module tab={t('modelsHub.llamaIndex.exclusionsTitle')} quiet>
-            <p className="text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
+            <p className="text-xs leading-relaxed text-[color:var(--color-ink-2)]">
               {t('modelsHub.llamaIndex.exclusionsBody')}
             </p>
           </Module>
@@ -1106,7 +1106,7 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
             <Notice tone="warn">{t('modelsHub.llamaIndex.restartHint')}</Notice>
           )}
           {loading && (
-            <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('common.loading')}</p>
+            <p className="text-xs text-[color:var(--color-ink-2)]">{t('common.loading')}</p>
           )}
         </aside>
       </div>

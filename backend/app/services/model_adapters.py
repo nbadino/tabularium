@@ -2455,12 +2455,12 @@ class IndraOcrAdapter(_StubAdapter):
         languages=("multilingual",),
         hf_repo=indra_spec.HF_REPO,
         hf_revision=indra_spec.HF_REVISION,
-        # The `v1.1.0` snapshot: 76 MB of default models, 20 MB of math models,
-        # 5 MB of `model.safetensors` (for the Hub's count, never loaded), assets.
-        approx_size_gb=0.1,
+        install_files=indra_spec.INSTALL_FILES,
+        # The `v1.2.0` snapshot, math models included.
+        approx_size_gb=0.13,
         license_note=(
             "Code Apache-2.0; weights under a modified OpenRAIL-M licence: free for research, "
-            "personal use and startups under $20M funding/revenue, not for products competing "
+            "personal use and startups under $5M funding/revenue, not for products competing "
             "with Datalab's API."
         ),
         train_toolchain="none",

@@ -413,7 +413,7 @@ export default function ModelSettingsSection({
         )}
         {selected && (
           <>
-            <p className="max-w-[80ch] px-3 pt-3 text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="max-w-[80ch] px-3 pt-3 text-xs text-[color:var(--color-ink-2)]">
               {t('settings.params.intro')}
             </p>
             {selected.restart_required && (
@@ -429,14 +429,14 @@ export default function ModelSettingsSection({
               className=""
               listClassName="mt-3 flex flex-wrap border-y border-[color:var(--color-rule)]"
               tabClassName={(_item, on) =>
-                `flex items-center gap-1.5 px-3.5 py-2 text-[12px] ${on ? 'bg-[color:var(--color-ink)] font-semibold text-white shadow-[inset_0_-3px_0_var(--color-sig)]' : 'hover:bg-[color:var(--color-fill)]'}`
+                `flex items-center gap-1.5 px-3.5 py-2 text-xs ${on ? 'bg-[color:var(--color-ink)] font-semibold text-white shadow-[inset_0_-3px_0_var(--color-sig)]' : 'hover:bg-[color:var(--color-fill)]'}`
               }
               panelClassName=""
               between={
                 /* Every difference, wherever it lives: a value changed in another tab
                    must not be invisible. */
                 changed.length > 0 ? (
-                  <div className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-sig-wash)] px-3 py-2 text-[12px] text-[color:var(--color-sig-text)]">
+                  <div className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-sig-wash)] px-3 py-2 text-xs text-[color:var(--color-sig-text)]">
                     <span className="font-semibold">{t('settings.params.differ')}</span>{' '}
                     {changed.map((p, index) => (
                       <span key={`${p.section}.${p.field.key}`}>
@@ -495,15 +495,15 @@ export default function ModelSettingsSection({
                               className={`grid gap-x-4 gap-y-1 border-t border-[color:var(--color-rule)] px-3 py-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem] sm:items-center ${diff ? 'bg-[color:var(--color-sig-wash)]' : ''}`}
                             >
                               <div className="min-w-0">
-                                <label htmlFor={fieldId} className="text-[13px] font-semibold">
+                                <label htmlFor={fieldId} className="text-sm font-semibold">
                                   {p.label}
                                 </label>
                                 {p.help && (
-                                  <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">
+                                  <p className="max-w-[60ch] text-xs text-[color:var(--color-ink-2)]">
                                     {p.help}
                                   </p>
                                 )}
-                                <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                                <span className="mono text-2xs text-[color:var(--color-ink-3)]">
                                   {p.section}.{p.field.key}
                                 </span>
                               </div>
@@ -517,12 +517,12 @@ export default function ModelSettingsSection({
                                   onChange={(value) => set(p, value)}
                                 />
                                 <span
-                                  className={`mt-0.5 block text-[11px] ${diff ? 'text-[color:var(--color-sig-text)]' : 'text-[color:var(--color-ink-3)]'}`}
+                                  className={`mt-0.5 block text-2xs ${diff ? 'text-[color:var(--color-sig-text)]' : 'text-[color:var(--color-ink-3)]'}`}
                                 >
                                   {t('settings.params.officialShort', { value: p.officialText })}
                                 </span>
                               </div>
-                              <div className="text-[11px] sm:text-right">
+                              <div className="text-2xs sm:text-right">
                                 {diff ? (
                                   <button
                                     type="button"
@@ -604,7 +604,5 @@ function TabIntro({
           : t('settings.params.serverIntro')
   }
   if (!text) return null
-  return (
-    <p className="max-w-[80ch] px-3 py-2 text-[12px] text-[color:var(--color-ink-2)]">{text}</p>
-  )
+  return <p className="max-w-[80ch] px-3 py-2 text-xs text-[color:var(--color-ink-2)]">{text}</p>
 }

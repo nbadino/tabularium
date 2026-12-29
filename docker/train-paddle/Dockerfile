@@ -1,4 +1,4 @@
-FROM paddlepaddle/paddle:3.3.0-gpu-cuda12.6-cudnn9.5@sha256:bb84347b6365c2980347cf784fc8be3eaa903472f5c40129cb65aaa634ebd776
+FROM paddlepaddle/paddle:3.3.1-gpu-cuda12.6-cudnn9.5@sha256:453c4c67a66588a54cd16446704e7c5785cb1f6db356fff5db172c5acdc61430
 ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     HF_HOME=/root/.cache/huggingface
 RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates python3-venv libgl1 libglib2.0-0 libgomp1 && rm -rf /var/lib/apt/lists/*
@@ -21,4 +21,5 @@ root=pathlib.Path('/opt/tabularium')
  'profile':'paddle','adapter_id':'paddleocr-vl','python':str(root/'venv/bin/python'),
  'repo':str(root/'PaddleFormers')}, indent=2))
 PY
+
 CMD ["sleep","infinity"]

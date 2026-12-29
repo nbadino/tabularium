@@ -1,7 +1,7 @@
 """Indra OCR (datalab-to/indra): adapter, recipes, gateway and local runtime.
 
-The vendor facts these tests pin come from github.com/datalab-to/indra 1.1.2 and the
-Hugging Face repo datalab-to/indra-ocr at tag v1.1.0 (see `app/models/indra_ocr.py`).
+The vendor facts these tests pin come from github.com/datalab-to/indra 1.3.1 and the
+Hugging Face repo datalab-to/indra-ocr at tag v1.2.0 (see `app/models/indra_ocr.py`).
 Nothing here imports `indra_ocr` itself: the gateway is exercised with a stand-in
 module, as the other vendor gateways are.
 """
@@ -70,12 +70,32 @@ def test_indra_adapter_declares_a_cpu_first_native_pipeline():
 
     adapter = model_adapters.get_adapter("indra-ocr")
     cap = adapter.capabilities
-    assert cap.hf_repo == "datalab-to/indra-ocr" and cap.hf_revision == "v1.1.0"
+    assert cap.hf_repo == "datalab-to/indra-ocr" and cap.hf_revision == "v1.2.0"
     assert cap.local_runtimes == ("onnxruntime",)
     assert cap.serve_backend == "indra-native"
     assert adapter.native_runner == "indra"
     assert model_adapters.supported_prefill_modes(adapter)["supports_native"] is True
     assert model_adapters.supports_export(adapter) is False
+
+
+def test_a_folder_with_the_previous_models_counts_as_not_installed(tmp_path, monkeypatch):
+    from app.services import model_registry
+
+    init_db()
+    monkeypatch.setattr(model_registry, "model_path", lambda _adapter_id: tmp_path)
+    # What the v1.1.0 snapshot and the v1.2.0 one have in common.
+    for name in (
+        "config.json",
+        "model.safetensors",
+        "det.onnx",
+        "rec.onnx",
+        "order.onnx",
+        "meta.json",
+    ):
+        (tmp_path / name).write_bytes(b"x")
+    assert model_registry.is_installed("indra-ocr") is False
+    (tmp_path / "tsr_refine.onnx").write_bytes(b"x")
+    assert model_registry.is_installed("indra-ocr") is True
 
 
 def _payload(**extra):
@@ -192,12 +212,12 @@ def test_vast_recipe_ships_the_gateway_and_pins_the_revision():
     recipe = cm.build_provision_recipe("indra-ocr", server_api_key="k")
     assert recipe["runtime"] == "indra-native"
     assert recipe["install_vllm"] is False
-    assert recipe["hf_revision"] == "v1.1.0"
+    assert recipe["hf_revision"] == "v1.2.0"
     assert recipe["venv_dir"].endswith("/indra-ocr")
     assert recipe["native_remote_port"] is None
     assert recipe["argv"][0] == "indra_native_gateway.py"
     assert base64.b64decode(recipe["native_gateway_b64"]) == GATEWAY.read_bytes()
-    assert "indra-ocr==1.1.2" in recipe["pip_extra"]
+    assert "indra-ocr==1.3.1" in recipe["pip_extra"]
     assert any(p.startswith("onnxruntime-gpu[cuda,cudnn]==") for p in recipe["pip_extra"])
     # Another checkpoint than the declared repo does not inherit its tag.
     other = cm.build_provision_recipe("indra-ocr", model="someone/indra-finetune")
@@ -322,7 +342,7 @@ def test_indra_runtime_swaps_in_the_gpu_build_only_with_an_nvidia_gpu():
     assert indra_runtime.wants_gpu(system="Linux", gpus=[]) is False
     assert indra_runtime.wants_gpu(system="Darwin", gpus=[{"memory_total": 1}]) is False
     cpu = indra_runtime.packages(gpu=False)
-    assert len(cpu) == 1 and cpu[0][0] == "indra-ocr==1.1.2"
+    assert len(cpu) == 1 and cpu[0][0] == "indra-ocr==1.3.1"
     gpu = indra_runtime.packages(gpu=True)
     assert gpu[1] == ["--uninstall", "onnxruntime"] and gpu[2] == [ONNXRUNTIME_GPU_PACKAGE]
 
@@ -424,7 +444,7 @@ def test_gateway_serves_models_health_and_parse(monkeypatch):
         "threads": 1,
         "mode": "ocr",
         "providers": ["CPUExecutionProvider"],
-        "math": False,
+        "math": True,
     }
     assert client.get("/v1/models").status_code == 401
     auth = {"Authorization": "Bearer k"}

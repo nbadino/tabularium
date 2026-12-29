@@ -7,7 +7,7 @@ local machine, a rented Vast.ai GPU and any server started by hand:
 
     python indra_native_gateway.py --model-dir <snapshot of datalab-to/indra-ocr> \\
         --host 127.0.0.1 --port 8889 [--device auto|cpu|cuda] [--threads 4] \\
-        [--workers 1] [--math] [--api-key SECRET]
+        [--workers 1] [--no-math] [--api-key SECRET]
 
 Routes: `GET /health` ({"status": "ready"|"starting"|"failed"}), `GET /v1/models` (the
 served model name, so the readiness probes written for vLLM work unchanged) and
@@ -104,6 +104,8 @@ def load_line_reader(model_dir: str, filename: str):
     if folder not in sys.path:
         sys.path.insert(0, folder)
     spec = importlib.util.spec_from_file_location(f"tabularium_line_reader_{path.stem}", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load line reader from {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -181,7 +183,7 @@ class Gateway:
         self.pool: Pool | None = None
         self.error = ""
         self.providers: list[str] = []
-        self.reader_module = None
+        self.reader_module: Any = None
 
     def load(self) -> None:
         try:
@@ -249,6 +251,8 @@ class Gateway:
         return "failed" if self.error else "starting"
 
     def parse(self, body: bytes) -> dict:
+        if self.pool is None:
+            raise RuntimeError("Indra OCR gateway is not ready")
         import numpy as np
         from PIL import Image
 
@@ -324,10 +328,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8889)
     parser.add_argument("--device", choices=DEVICES, default="auto")
-    # `indra_ocr.load` defaults: four threads per converter, math off.
+    # `indra_ocr.load` defaults: four threads per converter, math on.
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--workers", type=int, default=1)
-    parser.add_argument("--math", action=argparse.BooleanOptionalAction, default=False)
+    parser.add_argument("--math", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--served-model-name", default="indra-ocr")
     # A module next to this file or inside --model-dir that reads the page instead of the vendor pipeline.
     parser.add_argument("--line-reader", default="")
@@ -343,6 +347,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--line-reader is the name of a .py file, not a path")
     if args.line_reader and args.math:
         parser.error("--math belongs to the vendor pipeline, not to a line reader")
+    if args.math is None:
+        args.math = not args.line_reader
     return args
 
 

@@ -109,10 +109,10 @@ export default function IngestionActivityBar({
         className="mb-3 overflow-hidden rounded-[var(--radius-lg)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)]"
       >
         <div className="flex items-center justify-between gap-2 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3.5 py-2">
-          <h2 className="text-[12px] font-semibold text-[color:var(--color-ink-2)]">
+          <h2 className="text-xs font-semibold text-[color:var(--color-ink-2)]">
             {t('ingestion.title')}
           </h2>
-          <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+          <span className="mono text-2xs text-[color:var(--color-ink-2)]">
             {activeCount > 0
               ? tn('ingestion.activeTasks', activeCount)
               : tn('ingestion.completedTasks', completedCount)}
@@ -128,14 +128,14 @@ export default function IngestionActivityBar({
             >
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[13px] font-medium text-[color:var(--color-ink)]">
+                  <span className="text-sm font-medium text-[color:var(--color-ink)]">
                     {t('project.uploadProgress', {
                       sent: uploadProgress.sent,
                       total: uploadProgress.total,
                     })}
                   </span>
                   {queuedUploadCount > 0 && (
-                    <span className="text-[12px] text-[color:var(--color-ink-2)]">
+                    <span className="text-xs text-[color:var(--color-ink-2)]">
                       {tn('ingestion.queuedNext', queuedUploadCount)}
                     </span>
                   )}
@@ -145,7 +145,7 @@ export default function IngestionActivityBar({
                   label={t('project.uploading')}
                 />
                 {uploadRetry && (
-                  <p className="flex items-center gap-1.5 pt-0.5 text-[12px] text-[color:var(--color-warn)]">
+                  <p className="flex items-center gap-1.5 pt-0.5 text-xs text-[color:var(--color-warn)]">
                     <WarningIcon />
                     <span>
                       {t('ingestion.retrying', {
@@ -171,7 +171,7 @@ export default function IngestionActivityBar({
               role="status"
               className="flex flex-col justify-between gap-2 border-l-[3px] border-l-[color:var(--color-warn)] bg-[color:var(--color-warn-wash)] px-3.5 py-2.5 md:flex-row md:items-center"
             >
-              <p className="text-[13px] text-[color:var(--color-ink)]">
+              <p className="text-sm text-[color:var(--color-ink)]">
                 {t('ingestion.uploadCancelled', {
                   sent: uploadCancelled.sent,
                   total: uploadCancelled.total,
@@ -180,7 +180,7 @@ export default function IngestionActivityBar({
               <div className="flex shrink-0 items-center">
                 <button
                   type="button"
-                  className="px-2 py-1 text-[12px] font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
+                  className="px-2 py-1 text-xs font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
                   onClick={onDismissUploadCancelled}
                 >
                   {t('ingestion.dismiss')}
@@ -215,11 +215,11 @@ export default function IngestionActivityBar({
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="truncate text-[13px] font-medium text-[color:var(--color-ink)]">
+                    <span className="truncate text-sm font-medium text-[color:var(--color-ink)]">
                       {progressLabel}
                     </span>
                     {idx === 0 && zipWaitingCount > 0 && (
-                      <span className="text-[12px] text-[color:var(--color-ink-2)]">
+                      <span className="text-xs text-[color:var(--color-ink-2)]">
                         {tn('ingestion.zipQueued', zipWaitingCount)}
                       </span>
                     )}
@@ -244,7 +244,7 @@ export default function IngestionActivityBar({
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="truncate text-[13px] font-medium text-[color:var(--color-ink)]">
+                    <span className="truncate text-sm font-medium text-[color:var(--color-ink)]">
                       {job.label} ·{' '}
                       {t('iiif.downloading', { current: job.current, total: job.total })}
                     </span>
@@ -296,16 +296,16 @@ export default function IngestionActivityBar({
                 className={`flex flex-col justify-between gap-3 px-3.5 py-3 md:flex-row md:items-center ${toneClass}`}
               >
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="text-[13px] font-medium text-[color:var(--color-ink)]">
+                  <div className="text-sm font-medium text-[color:var(--color-ink)]">
                     {headline}
                   </div>
                   {isFailed && job.error && (
-                    <p className="text-[12px] text-[color:var(--color-sig-text)] [overflow-wrap:anywhere]">
+                    <p className="text-xs text-[color:var(--color-sig-text)] [overflow-wrap:anywhere]">
                       {job.error}
                     </p>
                   )}
                   {!isFailed && previewItems.length > 0 && (
-                    <div className="mono truncate text-[11px] text-[color:var(--color-ink-2)]">
+                    <div className="mono truncate text-2xs text-[color:var(--color-ink-2)]">
                       {previewItems.join(' · ')}
                     </div>
                   )}
@@ -313,7 +313,7 @@ export default function IngestionActivityBar({
                     previewItems.length === 0 &&
                     job.report &&
                     job.report.skipped_total > 0 && (
-                      <div className="text-[12px] text-[color:var(--color-ink-2)]">
+                      <div className="text-xs text-[color:var(--color-ink-2)]">
                         {tn('zip.skipped', job.report.skipped_total)}
                       </div>
                     )}
@@ -332,7 +332,7 @@ export default function IngestionActivityBar({
                   )}
                   <button
                     type="button"
-                    className="px-2 py-1 text-[12px] font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
+                    className="px-2 py-1 text-xs font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
                     onClick={() => onDismissJob(`zip:${id}`)}
                   >
                     {t('ingestion.dismiss')}
@@ -374,21 +374,21 @@ export default function IngestionActivityBar({
                 className={`flex flex-col justify-between gap-3 px-3.5 py-3 md:flex-row md:items-center ${toneClass}`}
               >
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="text-[13px] font-medium text-[color:var(--color-ink)]">
+                  <div className="text-sm font-medium text-[color:var(--color-ink)]">
                     {headline}
                   </div>
                   {isFailed && job.error && (
-                    <p className="text-[12px] text-[color:var(--color-sig-text)] [overflow-wrap:anywhere]">
+                    <p className="text-xs text-[color:var(--color-sig-text)] [overflow-wrap:anywhere]">
                       {job.error}
                     </p>
                   )}
                   {!isFailed && previewItems.length > 0 && (
-                    <div className="mono truncate text-[11px] text-[color:var(--color-ink-2)]">
+                    <div className="mono truncate text-2xs text-[color:var(--color-ink-2)]">
                       {previewItems.join(' · ')}
                     </div>
                   )}
                   {!isFailed && previewItems.length === 0 && job.report?.stopped && (
-                    <p className="text-[12px] text-[color:var(--color-sig-text)]">
+                    <p className="text-xs text-[color:var(--color-sig-text)]">
                       {job.report.stopped}
                     </p>
                   )}
@@ -396,7 +396,7 @@ export default function IngestionActivityBar({
                     previewItems.length === 0 &&
                     !job.report?.stopped &&
                     job.report?.cancelled && (
-                      <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                      <p className="text-xs text-[color:var(--color-ink-2)]">
                         {t('iiif.cancelled')}
                       </p>
                     )}
@@ -415,7 +415,7 @@ export default function IngestionActivityBar({
                   )}
                   <button
                     type="button"
-                    className="px-2 py-1 text-[12px] font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
+                    className="px-2 py-1 text-xs font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
                     onClick={() => onDismissJob(`iiif:${job.id}`)}
                   >
                     {t('ingestion.dismiss')}
@@ -437,7 +437,7 @@ export default function IngestionActivityBar({
             </button>
           }
         >
-          <div className="p-3 text-[13px]">
+          <div className="p-3 text-sm">
             {summaryModal.kind === 'zip' ? (
               <ZipSummary report={summaryModal.report} />
             ) : (

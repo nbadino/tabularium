@@ -61,11 +61,11 @@ export default function AcceptInvitePage() {
   return (
     <AuthShell title={t('auth.inviteTitle')}>
       {loading ? (
-        <p className="text-[13px] text-[color:var(--color-ink-2)]">{t('auth.loading')}</p>
+        <p className="text-sm text-[color:var(--color-ink-2)]">{t('auth.loading')}</p>
       ) : invalid ? (
         <>
-          <p className="text-[13px] font-semibold">{t('auth.inviteInvalidTitle')}</p>
-          <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="text-sm font-semibold">{t('auth.inviteInvalidTitle')}</p>
+          <p className="mt-1 text-xs text-[color:var(--color-ink-2)]">
             {t('auth.inviteInvalidBody')}
           </p>
           <a href="/" className="btn mt-4 no-underline">
@@ -74,7 +74,7 @@ export default function AcceptInvitePage() {
         </>
       ) : (
         <form onSubmit={submit} className="space-y-3">
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">
+          <p className="text-xs text-[color:var(--color-ink-2)]">
             {t('auth.inviteFor', { name: status?.username ?? '' })}
           </p>
           <Field
@@ -100,7 +100,7 @@ export default function AcceptInvitePage() {
             />
           </Field>
           {error && (
-            <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
+            <p role="alert" className="text-xs text-[color:var(--color-sig-text)]">
               {error}
             </p>
           )}

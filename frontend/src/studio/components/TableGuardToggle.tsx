@@ -37,12 +37,12 @@ export default function TableGuardToggle({ projectId }: { projectId: number }) {
           <ErrorNotice error={error} onDismiss={() => setError(null)} />
         </div>
       )}
-      <p className="mb-1 text-[12px] font-semibold text-[color:var(--color-ink)]">
+      <p className="mb-1 text-xs font-semibold text-[color:var(--color-ink)]">
         {t('tableGuard.title')}
       </p>
-      <p className="mb-2 text-[11px] text-[color:var(--color-ink-3)]">{t('tableGuard.intro')}</p>
+      <p className="mb-2 text-2xs text-[color:var(--color-ink-3)]">{t('tableGuard.intro')}</p>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="inline-flex items-center gap-1.5 text-[12px]">
+        <label className="inline-flex items-center gap-1.5 text-xs">
           <input
             type="checkbox"
             checked={state.enabled}
@@ -50,7 +50,7 @@ export default function TableGuardToggle({ projectId }: { projectId: number }) {
           />
           {t('tableGuard.enabled')}
         </label>
-        <span className="text-[11px] text-[color:var(--color-ink-3)]">
+        <span className="text-2xs text-[color:var(--color-ink-3)]">
           {state.source === 'profile'
             ? t('tableGuard.followsProfile', {
                 profile: state.profile_id,
@@ -65,9 +65,7 @@ export default function TableGuardToggle({ projectId }: { projectId: number }) {
         )}
       </div>
       {!state.declares_columns && (
-        <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
-          {t('tableGuard.noColumns')}
-        </p>
+        <p className="mt-2 text-2xs text-[color:var(--color-ink-3)]">{t('tableGuard.noColumns')}</p>
       )}
     </div>
   )

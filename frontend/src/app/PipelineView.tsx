@@ -26,7 +26,7 @@ export function PipelineStrip({ stages, here }: { stages: Stage[]; here: string 
   return (
     <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border border-[color:var(--color-warn)] bg-[color:var(--color-warn-wash)] px-2 py-1.5">
       <Badge tone="warn">{t('pipeline.stateBlocked')}</Badge>
-      <span className="text-[12px] text-[color:var(--color-ink)]">
+      <span className="text-xs text-[color:var(--color-ink)]">
         {t('pipeline.requires')} {stage.needs}
       </span>
       {blocking && (

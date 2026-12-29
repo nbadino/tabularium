@@ -547,6 +547,9 @@ class TableSeriesRow(BaseModel):
     # Present only when at least one column in the series has a value rule.
     values: list[str] | None = None
     rules: list[str] | None = None
+    # Present only when at least one column in the series is configured as an entity column.
+    entities: list[str] | None = None
+    entity_ids: list[str] | None = None
 
 
 class TableSeriesPreview(BaseModel):
@@ -555,6 +558,8 @@ class TableSeriesPreview(BaseModel):
     # Present only when at least one column in the series has a value rule.
     value_columns: list[str] | None = None
     value_rules: dict[str, ColumnValueRule] | None = None
+    # Present only when at least one column in the series is configured as an entity column.
+    entity_columns: dict[str, str] | None = None
 
 
 class TableSeriesOut(BaseModel):
@@ -1420,3 +1425,84 @@ class QualityAuditReadIn(BaseModel):
 class QualityAuditSettleIn(BaseModel):
     verdict: Literal["dataset_wrong", "auditor_misread", "ambiguous"]
     apply_correction: bool = False
+
+
+# --- Entity layer ----------------------------------------------------------------
+EntityKind = Literal["place", "person", "vessel", "organization", "commodity", "other"]
+EntityAuthority = Literal["wikidata", "geonames", "viaf", "custom"]
+
+
+class EntityCreateIn(BaseModel):
+    kind: EntityKind
+    canonical_name: str = Field(min_length=1, max_length=200)
+    external_id: str | None = Field(default=None, max_length=200)
+    authority: EntityAuthority | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class EntityUpdateIn(BaseModel):
+    kind: EntityKind | None = None
+    canonical_name: str | None = Field(default=None, max_length=200)
+    external_id: str | None = Field(default=None, max_length=200)
+    authority: EntityAuthority | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class EntityOut(BaseModel):
+    id: int
+    project_id: int
+    kind: str
+    canonical_name: str
+    external_id: str | None = None
+    authority: str | None = None
+    notes: str | None = None
+    entity_ref: str
+    created_by: int | None = None
+    created_at: str
+
+
+class EntityListOut(BaseModel):
+    items: list[EntityOut]
+
+
+class EntityCandidateOut(BaseModel):
+    entity_id: int
+    canonical_name: str
+    kind: str
+    entity_ref: str
+    score: float
+    exact: bool = False
+
+
+class EntityMentionSummaryOut(BaseModel):
+    column_name: str
+    kind: str
+    mention_norm: str
+    mention_raw: str
+    count: int
+    status: Literal["confirmed", "rejected", "suggested", "unresolved"]
+    entity_id: int | None = None
+    canonical_name: str | None = None
+    entity_ref: str | None = None
+    candidates: list[EntityCandidateOut] = Field(default_factory=list)
+
+
+class SeriesEntitiesOut(BaseModel):
+    series_id: str
+    columns: list[str]
+    entity_columns: dict[str, str]
+    entities: list[EntityOut]
+    mentions: list[EntityMentionSummaryOut]
+    confirmed_count: int
+    pending_count: int
+
+
+class EntityColumnsPutIn(BaseModel):
+    columns: dict[str, str] = Field(default_factory=dict, max_length=200)
+
+
+class EntityMentionDecisionIn(BaseModel):
+    column_name: str = Field(min_length=1, max_length=200)
+    mention_raw: str = Field(min_length=1, max_length=500)
+    action: Literal["confirm", "reject", "clear"] = "confirm"
+    entity_id: int | None = Field(default=None, ge=1)

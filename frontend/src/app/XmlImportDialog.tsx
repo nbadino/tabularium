@@ -76,13 +76,13 @@ export default function XmlImportDialog({
     if (item.status === 'matched') {
       if (item.existing_blocks > 0) {
         return (
-          <span className="inline-block rounded-[var(--radius-sm)] border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] px-1.5 py-0.5 font-mono text-[11px] text-[color:var(--color-warn)]">
+          <span className="inline-block rounded-[var(--radius-sm)] border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] px-1.5 py-0.5 font-mono text-2xs text-[color:var(--color-warn)]">
             {tn('xmlImport.statusExisting', item.existing_blocks)}
           </span>
         )
       }
       return (
-        <span className="text-[12px] font-medium text-[color:var(--color-ok)]">
+        <span className="text-xs font-medium text-[color:var(--color-ok)]">
           {t('xmlImport.statusMatched')}
         </span>
       )
@@ -90,7 +90,7 @@ export default function XmlImportDialog({
     if (item.status === 'unmatched') {
       return (
         <span
-          className="inline-block rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 font-mono text-[11px] text-[color:var(--color-ink-2)]"
+          className="inline-block rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 font-mono text-2xs text-[color:var(--color-ink-2)]"
           title={item.reason ?? undefined}
         >
           {t('xmlImport.statusSkip')}
@@ -99,7 +99,7 @@ export default function XmlImportDialog({
     }
     return (
       <span
-        className="inline-block rounded-[var(--radius-sm)] border border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] px-1.5 py-0.5 font-mono text-[11px] text-[color:var(--color-sig-text)]"
+        className="inline-block rounded-[var(--radius-sm)] border border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] px-1.5 py-0.5 font-mono text-2xs text-[color:var(--color-sig-text)]"
         title={item.reason ?? undefined}
       >
         {t('xmlImport.statusInvalid')}
@@ -110,7 +110,7 @@ export default function XmlImportDialog({
   const footer =
     step.kind === 'preview' ? (
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
-        <span className="text-[12px] text-[color:var(--color-ink-2)]">
+        <span className="text-xs text-[color:var(--color-ink-2)]">
           {step.preview.matched_pages_count > 0
             ? tn('xmlImport.footerSummary', step.preview.matched_pages_count)
             : t('xmlImport.footerNone')}
@@ -182,7 +182,7 @@ export default function XmlImportDialog({
             <p className="text-[14px] font-semibold text-[color:var(--color-ink)]">
               {t('xmlImport.choosePrompt')}
             </p>
-            <p className="max-w-[58ch] text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="max-w-[58ch] text-xs text-[color:var(--color-ink-2)]">
               {t('xmlImport.chooseHint')}
             </p>
             <button
@@ -211,7 +211,7 @@ export default function XmlImportDialog({
           <>
             {/* File summary bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3.5 py-2.5">
-              <div className="min-w-0 text-[12px] text-[color:var(--color-ink-2)]">
+              <div className="min-w-0 text-xs text-[color:var(--color-ink-2)]">
                 <span className="font-mono font-medium text-[color:var(--color-ink)]">
                   {filesLabel(step.files, (n) => tn('xmlImport.multipleFiles', n))}
                 </span>
@@ -238,13 +238,13 @@ export default function XmlImportDialog({
 
             {/* Page matching preview table */}
             <div>
-              <h3 className="mb-2 text-[13px] font-semibold text-[color:var(--color-ink)]">
+              <h3 className="mb-2 text-sm font-semibold text-[color:var(--color-ink)]">
                 {t('xmlImport.previewHeading')}
               </h3>
               <div className="scroll-pad-sticky-thead max-h-[240px] overflow-auto border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
                 <table className="w-full border-collapse text-left">
                   <thead className="sticky top-0 z-10 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
-                    <tr className="font-mono text-[11px] uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                    <tr className="font-mono text-2xs uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                       <th className="px-3 py-2 font-medium">{t('xmlImport.colFile')}</th>
                       <th className="px-3 py-2 font-medium">{t('xmlImport.colFormat')}</th>
                       <th className="px-3 py-2 font-medium">{t('xmlImport.colPage')}</th>
@@ -256,13 +256,13 @@ export default function XmlImportDialog({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[color:var(--color-rule)] text-[12px]">
+                  <tbody className="divide-y divide-[color:var(--color-rule)] text-xs">
                     {step.preview.items.map((item, idx) => (
                       <tr key={`${item.file_name}-${idx}`} className="min-h-9">
                         <td className="px-3 py-2 font-mono text-[color:var(--color-ink)]">
                           <div>{item.file_name}</div>
                           {item.reason && item.status === 'invalid' && (
-                            <div className="mt-0.5 font-sans text-[11px] text-[color:var(--color-sig-text)]">
+                            <div className="mt-0.5 font-sans text-2xs text-[color:var(--color-sig-text)]">
                               {item.reason}
                             </div>
                           )}
@@ -294,7 +294,7 @@ export default function XmlImportDialog({
 
             {step.preview.fallback_labels_total > 0 && (
               <WarnNotice title={t('xmlImport.previewHeading')}>
-                <p className="text-[12px]">
+                <p className="text-xs">
                   {tn('xmlImport.fallbackWarning', step.preview.fallback_labels_total)}
                 </p>
               </WarnNotice>
@@ -302,7 +302,7 @@ export default function XmlImportDialog({
 
             {/* Existing annotations conflict mode */}
             <div>
-              <h3 className="mb-2 text-[13px] font-semibold text-[color:var(--color-ink)]">
+              <h3 className="mb-2 text-sm font-semibold text-[color:var(--color-ink)]">
                 {t('xmlImport.existingHeading')}
               </h3>
               <div
@@ -346,12 +346,10 @@ export default function XmlImportDialog({
                         className="mt-0.5"
                       />
                       <div>
-                        <div className="text-[13px] font-medium text-[color:var(--color-ink)]">
+                        <div className="text-sm font-medium text-[color:var(--color-ink)]">
                           {opt.title}
                         </div>
-                        <div className="text-[12px] text-[color:var(--color-ink-2)]">
-                          {opt.desc}
-                        </div>
+                        <div className="text-xs text-[color:var(--color-ink-2)]">{opt.desc}</div>
                       </div>
                     </label>
                   )
@@ -361,7 +359,7 @@ export default function XmlImportDialog({
 
             {mode === 'replace' && step.preview.verified_pages_affected > 0 && (
               <WarnNotice title={t('xmlImport.modeReplaceTitle')}>
-                <p className="text-[12px]">
+                <p className="text-xs">
                   {tn('xmlImport.overwriteWarning', step.preview.verified_pages_affected)}
                 </p>
               </WarnNotice>
@@ -374,7 +372,7 @@ export default function XmlImportDialog({
             <h3 className="text-[14px] font-semibold text-[color:var(--color-ink)]">
               {t('xmlImport.doneTitle')}
             </h3>
-            <ul className="space-y-1 text-[13px] text-[color:var(--color-ink)]">
+            <ul className="space-y-1 text-sm text-[color:var(--color-ink)]">
               <li>{tn('xmlImport.donePages', step.result.pages_updated)}</li>
               <li>{tn('xmlImport.doneBlocks', step.result.blocks_imported)}</li>
               {step.result.blocks_removed > 0 && (

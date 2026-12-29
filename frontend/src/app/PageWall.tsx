@@ -60,6 +60,7 @@ function PageCell({
   dropEdge,
   onDropTargetChange,
   onReorder,
+  thumbVersion,
   tagsById,
 }: {
   page: PageItem
@@ -71,6 +72,7 @@ function PageCell({
   dropEdge: 'before' | 'after' | null
   onDropTargetChange: (target: DropTarget | null) => void
   onReorder?: (req: PageReorderRequest) => void
+  thumbVersion?: number
   tagsById?: Map<number, PageTagItem>
 }) {
   const { t } = useI18n()
@@ -179,11 +181,9 @@ function PageCell({
             />
           </label>
         )}
-        <span
-          className="mono pointer-events-none absolute right-1.5 top-1.5 z-10 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]/95 px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums text-[color:var(--color-ink-2)]"
-          aria-label={t('reorder.positionLabel', { position })}
-        >
-          #{position}
+        <span className="mono pointer-events-none absolute right-1.5 top-1.5 z-10 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]/95 px-1.5 py-0.5 text-2xs font-medium leading-none tabular-nums text-[color:var(--color-ink-2)]">
+          <span className="sr-only">{t('reorder.positionLabel', { position })}</span>
+          <span aria-hidden="true">#{position}</span>
         </span>
         <Link
           to={projectPath(page.project_id, 'studio', { page: page.id })}
@@ -192,7 +192,7 @@ function PageCell({
           <div className="lighttable aspect-[3/4] overflow-hidden">
             <img
               data-fade
-              src={`${API_BASE}/pages/${page.id}/thumbnail`}
+              src={`${API_BASE}/pages/${page.id}/thumbnail${thumbVersion ? `?v=${thumbVersion}` : ''}`}
               alt={t('home.thumbnailAlt', { path: page.rel_path })}
               loading="lazy"
               className="h-full w-full bg-white object-cover object-top"
@@ -200,7 +200,7 @@ function PageCell({
           </div>
           <div className="flex flex-col gap-1 border-t border-[color:var(--color-rule)] px-2 py-1.5">
             <span
-              className="mono min-w-0 truncate text-[11px] text-[color:var(--color-ink-2)]"
+              className="mono min-w-0 truncate text-2xs text-[color:var(--color-ink-2)]"
               title={pageLabel(page)}
             >
               {pageShortLabel(page)}
@@ -257,6 +257,7 @@ export function PageWall({
   positionById,
   filtered = false,
   onReorder,
+  thumbVersions,
   tagsById,
 }: {
   pages: PageItem[]
@@ -269,6 +270,8 @@ export function PageWall({
   filtered?: boolean
   /** Called when pages are dragged onto the left or right edge of a card. */
   onReorder?: (req: PageReorderRequest) => void
+  /** Per-page cache-busting version stamps for refreshed thumbnails. */
+  thumbVersions?: Record<number, number>
   /** Project tags indexed by ID for rendering color-coded tag badges on cards. */
   tagsById?: Map<number, PageTagItem>
 }) {
@@ -364,7 +367,7 @@ export function PageWall({
           <span
             role="note"
             title={reorderDisabledReason}
-            className="text-[11px] text-[color:var(--color-ink-2)]"
+            className="text-2xs text-[color:var(--color-ink-2)]"
           >
             {reorderDisabledReason}
           </span>
@@ -397,13 +400,14 @@ export function PageWall({
               dropEdge={dropTarget?.pageId === p.id ? dropTarget.edge : null}
               onDropTargetChange={setDropTarget}
               onReorder={onReorder}
+              thumbVersion={thumbVersions?.[p.id]}
               tagsById={tagsById}
             />
           ))}
         </ul>
       ) : (
         <div role="status" className="flex flex-col items-start gap-2 py-6">
-          <p className="text-[13px] font-semibold">
+          <p className="text-sm font-semibold">
             {q
               ? t('recognition.noFilteredPages')
               : t('home.emptyNoPageInState', {

@@ -92,7 +92,7 @@ function ErrorFallback({
           aria-labelledby={`error-boundary-title-${tier}`}
         >
           <header className="mod-head mb-0 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]/60 px-5 py-2.5">
-            <span className="text-[11px] font-semibold tracking-wider text-[color:var(--color-ink-3)] uppercase">
+            <span className="text-2xs font-semibold tracking-wider text-[color:var(--color-ink-3)] uppercase">
               {t('errorBoundary.updatingTab')}
             </span>
           </header>
@@ -103,7 +103,7 @@ function ErrorFallback({
             >
               {t('errorBoundary.updatingTitle')}
             </h2>
-            <p className="mt-2 text-[13px] leading-relaxed text-[color:var(--color-ink-2)]">
+            <p className="mt-2 text-sm leading-relaxed text-[color:var(--color-ink-2)]">
               {t('errorBoundary.updatingBody')}
             </p>
           </div>
@@ -158,7 +158,7 @@ function ErrorFallback({
         aria-labelledby={`error-boundary-title-${tier}`}
       >
         <header className="mod-head mb-0 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]/60 px-5 py-2.5">
-          <span className="text-[11px] font-semibold tracking-wider text-[color:var(--color-ink-3)] uppercase">
+          <span className="text-2xs font-semibold tracking-wider text-[color:var(--color-ink-3)] uppercase">
             {t(tabKey)}
           </span>
         </header>
@@ -169,7 +169,7 @@ function ErrorFallback({
           >
             {t(titleKey)}
           </h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-[color:var(--color-ink-2)]">
+          <p className="mt-2 text-sm leading-relaxed text-[color:var(--color-ink-2)]">
             {t(bodyKey)}
           </p>
 
@@ -208,14 +208,14 @@ function ErrorFallback({
 
           <div className="mt-5 border-t border-[color:var(--color-rule)] pt-4">
             <details className="group">
-              <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-[12px] font-medium text-[color:var(--color-ink-3)] transition-colors hover:text-[color:var(--color-ink)] [&::-webkit-details-marker]:hidden">
+              <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-[color:var(--color-ink-3)] transition-colors hover:text-[color:var(--color-ink)] [&::-webkit-details-marker]:hidden">
                 <span>{t('errorBoundary.technicalDetails')}</span>
                 <IconChevron
                   size={12}
                   className="text-[color:var(--color-ink-3)] transition-transform group-open:rotate-180"
                 />
               </summary>
-              <pre className="mt-2.5 max-h-40 overflow-auto rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2.5 text-[11px] leading-relaxed whitespace-pre-wrap break-words text-[color:var(--color-ink-2)]">
+              <pre className="mt-2.5 max-h-40 overflow-auto rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2.5 text-2xs leading-relaxed whitespace-pre-wrap break-words text-[color:var(--color-ink-2)]">
                 {formatTechnicalDetails(error)}
               </pre>
             </details>

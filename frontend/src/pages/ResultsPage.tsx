@@ -445,9 +445,7 @@ export default function ResultsPage() {
           <SkeletonLines lines={4} label={t('common.loading')} />
         ) : !run ? (
           <Module tab={t('recognition.resultsTitle')} quiet>
-            <p className="text-[12px] text-[color:var(--color-ink-2)]">
-              {t('recognition.pickRun')}
-            </p>
+            <p className="text-xs text-[color:var(--color-ink-2)]">{t('recognition.pickRun')}</p>
           </Module>
         ) : (
           // It stays in view while the list of runs scrolls; when it is taller than the window it
@@ -463,7 +461,7 @@ export default function ResultsPage() {
             >
               <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
                 <span className="text-[18px] font-bold">{runTitle(run, nameOf)}</span>
-                <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                <span className="mono text-2xs text-[color:var(--color-ink-3)]">
                   {formatShortDate(run.created_at, locale)}
                 </span>
               </div>
@@ -474,11 +472,11 @@ export default function ResultsPage() {
                   total: run.total_pages,
                 })}
               />
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                 <span>
                   {t('recognition.progress', { done: run.completed_pages, total: run.total_pages })}
                 </span>
-                <span className="text-[11px] text-[color:var(--color-ink-3)]">
+                <span className="text-2xs text-[color:var(--color-ink-3)]">
                   {providerLabel(run.provider, run.engine, t)}
                   {nameOf(run.adapter_id) && nameOf(run.adapter_id) !== runTitle(run, nameOf)
                     ? ` · ${nameOf(run.adapter_id)}`
@@ -571,12 +569,12 @@ export default function ResultsPage() {
               }
             >
               {counts.empty > 0 && pageFilter !== 'failed' && (
-                <p className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-warn-wash)] px-3 py-2 text-[12px] text-[color:var(--color-warn)]">
+                <p className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-warn-wash)] px-3 py-2 text-xs text-[color:var(--color-warn)]">
                   {t('recognition.emptyHint', { n: counts.empty })}
                 </p>
               )}
               {shownItems.length === 0 && (
-                <p className="p-3 text-[12px] text-[color:var(--color-ink-2)]">
+                <p className="p-3 text-xs text-[color:var(--color-ink-2)]">
                   {t('recognition.noneInFilter')}
                 </p>
               )}
@@ -628,13 +626,13 @@ export default function ResultsPage() {
                         </div>
                         {item.pdf_page != null && (
                           <div
-                            className="mono truncate text-[12px] text-[color:var(--color-ink-2)]"
+                            className="mono truncate text-xs text-[color:var(--color-ink-2)]"
                             title={pageLabel(item)}
                           >
                             {cleanName}
                           </div>
                         )}
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[color:var(--color-ink-2)]">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[color:var(--color-ink-2)]">
                           <span className={`inline-flex items-center gap-1 font-semibold ${tone}`}>
                             {StateIcon && <StateIcon size={12} />}
                             {empty ? t('recognition.emptyResult') : t(stateKey(item.state))}
@@ -659,7 +657,7 @@ export default function ResultsPage() {
                           )}
                         </div>
                         {item.error && (
-                          <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">
+                          <p className="mt-1 text-2xs text-[color:var(--color-sig-text)]">
                             {item.error}
                           </p>
                         )}
@@ -687,14 +685,14 @@ export default function ResultsPage() {
                         </Link>
                       </div>
                       {isOpen && (
-                        <div className="col-span-full border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]">
+                        <div className="col-span-full border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-xs">
                           {compareTarget ? (
                             (() => {
                               const cKey = compareCacheKey(run.id, compareTarget, item.page_id)
                               const comparison = compareBlocks[cKey]
                               const diffList = comparison?.blocks
                               const unpaired = comparison?.unpaired ? (
-                                <p className="text-[11px] text-[color:var(--color-ink-2)]">
+                                <p className="text-2xs text-[color:var(--color-ink-2)]">
                                   {tn('diff.compareUnpaired', comparison.unpaired)}
                                 </p>
                               ) : null
@@ -723,7 +721,7 @@ export default function ResultsPage() {
                                     })
                               return (
                                 <div className="space-y-2">
-                                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[color:var(--color-ink-2)]">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-[color:var(--color-ink-2)]">
                                     <span className="font-semibold text-[color:var(--color-ink)]">
                                       {gtLabel} vs {t('diff.compareActiveRun', { id: run.id })}
                                     </span>
@@ -750,7 +748,7 @@ export default function ResultsPage() {
                             <ol className="space-y-1.5">
                               {previewList.slice(0, 8).map((b, idx) => (
                                 <li key={b.id ?? idx} className="flex gap-2">
-                                  <span className="mono shrink-0 text-[11px] font-semibold text-[color:var(--color-ink-2)]">
+                                  <span className="mono shrink-0 text-2xs font-semibold text-[color:var(--color-ink-2)]">
                                     {labelName(b.label || 'Text')}
                                   </span>
                                   <span className="min-w-0 truncate text-[color:var(--color-ink)]">
@@ -760,7 +758,7 @@ export default function ResultsPage() {
                                 </li>
                               ))}
                               {previewList.length > 8 && (
-                                <li className="text-[11px] text-[color:var(--color-ink-3)]">
+                                <li className="text-2xs text-[color:var(--color-ink-3)]">
                                   {t('recognition.previewMore', { n: previewList.length - 8 })}
                                 </li>
                               )}

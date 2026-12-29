@@ -125,7 +125,7 @@ function VastInstancePicker({
   if (state === 'loading') return <SkeletonLines lines={4} label={t('common.loading')} />
   if (state === 'nokey' || state === 'error') {
     return (
-      <p className="text-[12px] text-[color:var(--color-ink-2)]">
+      <p className="text-xs text-[color:var(--color-ink-2)]">
         {t(state === 'nokey' ? 'training.where.vastNoKey' : 'training.where.vastError')}{' '}
         <Link to="/models">{t('training.where.openModels')}</Link>
       </p>
@@ -134,7 +134,7 @@ function VastInstancePicker({
   const running = items.filter((inst) => inst.is_running && inst.ssh_host && inst.ssh_port)
   if (running.length === 0) {
     return (
-      <p className="text-[12px] text-[color:var(--color-ink-2)]">
+      <p className="text-xs text-[color:var(--color-ink-2)]">
         {t('training.where.vastNone')} <Link to="/models">{t('training.where.openModels')}</Link>
       </p>
     )
@@ -151,9 +151,9 @@ function VastInstancePicker({
             <div className="min-w-0 flex-1">
               <span className="font-semibold">{inst.label}</span>
               {inst.dph_total != null && (
-                <span className="mono ml-2 text-[11px]">${inst.dph_total.toFixed(3)}/h</span>
+                <span className="mono ml-2 text-2xs">${inst.dph_total.toFixed(3)}/h</span>
               )}
-              <div className="mono text-[11px] text-[color:var(--color-ink-3)]">
+              <div className="mono text-2xs text-[color:var(--color-ink-3)]">
                 ID {inst.id} · {inst.ssh_host}:{inst.ssh_port}
               </div>
             </div>
@@ -627,7 +627,7 @@ export default function TrainingConfigForm({
             />
           </Field>
           {recipe && recipe.families.length > 0 && (
-            <div className="flex items-end pb-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+            <div className="flex items-end pb-1.5 text-xs text-[color:var(--color-ink-2)]">
               <span>
                 {t('training.datasetFamilies', {
                   families: recipe.families.map(familyLabel).join(' · '),
@@ -640,10 +640,10 @@ export default function TrainingConfigForm({
 
         {recipe && (
           <details className="mt-2">
-            <summary className="cursor-pointer text-[12px] font-semibold">
+            <summary className="cursor-pointer text-xs font-semibold">
               {t('training.recipeDetails')}
             </summary>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[color:var(--color-ink-3)]">
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-[color:var(--color-ink-3)]">
               <Badge tone={recipe.maturity === 'verified' ? 'ok' : 'neutral'}>
                 {recipe.maturity}
               </Badge>
@@ -669,7 +669,7 @@ export default function TrainingConfigForm({
               )}
             </div>
             {recipe.official_notes?.length > 0 && (
-              <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-[color:var(--color-ink-2)]">
+              <ul className="mt-2 list-disc space-y-1 pl-4 text-2xs text-[color:var(--color-ink-2)]">
                 {recipe.official_notes.map((note) => (
                   <li key={note}>{note}</li>
                 ))}
@@ -689,7 +689,7 @@ export default function TrainingConfigForm({
       {/* The recipe's defaults are the official ones: type, epochs and learning rate
           are choices for who knows why to change them. */}
       <Collapsible tab={t('training.params')} quiet>
-        <p className="mb-3 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
+        <p className="mb-3 max-w-[80ch] text-xs text-[color:var(--color-ink-2)]">
           {t('training.advancedHint')}
         </p>
         <div className="mb-3 max-w-sm">
@@ -758,7 +758,7 @@ export default function TrainingConfigForm({
                 nothing. */}
             {recipe && 'freeze_vit' in recipe.flags && (
               <div className="flex items-end pb-1.5">
-                <label className="flex cursor-pointer items-center gap-2 text-[12px]">
+                <label className="flex cursor-pointer items-center gap-2 text-xs">
                   <input
                     type="checkbox"
                     checked={cfg.freeze_vit ?? true}
@@ -851,7 +851,7 @@ export default function TrainingConfigForm({
             placeholder="$HOME/.cache/modelscope"
           />
         </Field>
-        <label className="flex items-start gap-2 text-[12px]">
+        <label className="flex items-start gap-2 text-xs">
           <input
             type="checkbox"
             checked={Boolean(cfg.use_hf)}
@@ -860,12 +860,12 @@ export default function TrainingConfigForm({
           />
           <span>
             {t('training.useHf')}
-            <span className="mt-0.5 block text-[11px] text-[color:var(--color-ink-3)]">
+            <span className="mt-0.5 block text-2xs text-[color:var(--color-ink-3)]">
               {t('training.useHfHint')}
             </span>
           </span>
         </label>
-        <label className="flex items-start gap-2 text-[12px]">
+        <label className="flex items-start gap-2 text-xs">
           <input
             type="checkbox"
             checked={cfg.auto_prepare ?? true}
@@ -874,7 +874,7 @@ export default function TrainingConfigForm({
           />
           <span>
             {t('training.autoPrepare')}
-            <span className="mt-0.5 block text-[11px] text-[color:var(--color-ink-3)]">
+            <span className="mt-0.5 block text-2xs text-[color:var(--color-ink-3)]">
               {t('training.autoPrepareHint')}
             </span>
           </span>
@@ -889,16 +889,16 @@ export default function TrainingConfigForm({
           <div className="space-y-3">
             <div>
               <span className="lbl">{t('training.auto.title')}</span>
-              <p className="mt-1 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="mt-1 max-w-[80ch] text-xs text-[color:var(--color-ink-2)]">
                 {recipeReady
                   ? t('training.auto.body', { model: recipe?.display_name ?? '' })
                   : t('training.recipeNotReady', { toolchain: recipe?.toolchain ?? '—' })}
               </p>
-              <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+              <p className="mt-1 text-2xs text-[color:var(--color-ink-3)]">
                 {t('training.auto.cost', { dph: autoDph || '1' })}
               </p>
               {vastKeyOk === false && (
-                <p className="mt-1.5 text-[12px] text-[color:var(--color-warn)]">
+                <p className="mt-1.5 text-xs text-[color:var(--color-warn)]">
                   {t('training.where.vastNoKey')}{' '}
                   <Link to="/models" className="font-semibold underline underline-offset-2">
                     {t('training.where.openModels')}
@@ -922,7 +922,7 @@ export default function TrainingConfigForm({
                 />
               </Field>
               <label
-                className="flex items-center gap-1.5 pb-2 text-[12px]"
+                className="flex items-center gap-1.5 pb-2 text-xs"
                 title={t('training.auto.datacenterHint')}
               >
                 <input
@@ -943,7 +943,7 @@ export default function TrainingConfigForm({
                 {t('training.auto.datacenterOnly')}
               </label>
               <label
-                className="flex items-center gap-1.5 pb-2 text-[12px]"
+                className="flex items-center gap-1.5 pb-2 text-xs"
                 title={t('training.auto.verifiedHint')}
               >
                 <input
@@ -964,7 +964,7 @@ export default function TrainingConfigForm({
                 {t('training.auto.verifiedOnly')}
               </label>
               <label
-                className="flex items-center gap-1.5 pb-2 text-[12px]"
+                className="flex items-center gap-1.5 pb-2 text-xs"
                 title={t('training.auto.goldEvalHint')}
               >
                 <input
@@ -1023,7 +1023,7 @@ export default function TrainingConfigForm({
             </div>
           </div>
           {!datasetReady && (
-            <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
+            <p className="mt-2 text-xs text-[color:var(--color-ink-2)]">
               {t('training.auto.needsDataset')}{' '}
               <Link
                 to={
@@ -1075,7 +1075,7 @@ export default function TrainingConfigForm({
                 )}
               </div>
               {autoJob.state === 'running' && (
-                <p className="mt-1.5 text-[11px] text-[color:var(--color-ink-2)]">
+                <p className="mt-1.5 text-2xs text-[color:var(--color-ink-2)]">
                   {t('training.auto.done')}
                 </p>
               )}
@@ -1114,13 +1114,13 @@ export default function TrainingConfigForm({
           onToggle={(e) => setManualOpen(e.currentTarget.open)}
           className="border-t border-[color:var(--color-rule)] pt-3"
         >
-          <summary className="cursor-pointer text-[13px] font-semibold">
+          <summary className="cursor-pointer text-sm font-semibold">
             {t('training.manualSetup')}
           </summary>
           <div className="mt-3">
             {/* Manual execution uses an existing GPU; automatic rental needs no host fields. */}
             <Module tab={t('training.where.title')}>
-              <p className="max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="max-w-[80ch] text-xs text-[color:var(--color-ink-2)]">
                 {t('training.where.intro')}
               </p>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -1148,7 +1148,7 @@ export default function TrainingConfigForm({
                           <Badge tone="ok">{t('modelsHub.recommended')}</Badge>
                         )}
                       </span>
-                      <span className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+                      <span className="mt-1 text-2xs text-[color:var(--color-ink-2)]">
                         {blocked
                           ? t('training.where.localBlocked')
                           : t(`training.where.${kind}Body`)}
@@ -1179,7 +1179,7 @@ export default function TrainingConfigForm({
                     (recipe?.adapter_id === DEFAULT_MODEL_ID ? (
                       <div className="border border-[color:var(--color-rule)] p-2">
                         <span className="lbl">{t('training.where.rentTraining')}</span>
-                        <p className="mb-2 text-[11px] text-[color:var(--color-ink-3)]">
+                        <p className="mb-2 text-2xs text-[color:var(--color-ink-3)]">
                           {t('training.where.rentTrainingHint')}
                         </p>
                         <div className="flex flex-wrap items-end gap-2">
@@ -1198,7 +1198,7 @@ export default function TrainingConfigForm({
                             />
                           </Field>
                           <label
-                            className="flex items-center gap-1.5 pb-2 text-[12px]"
+                            className="flex items-center gap-1.5 pb-2 text-xs"
                             title={t('training.auto.datacenterHint')}
                           >
                             <input
@@ -1222,7 +1222,7 @@ export default function TrainingConfigForm({
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="min-w-0 flex-1 space-y-0.5">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-[12px] font-semibold">
+                                  <span className="text-xs font-semibold">
                                     {t('training.where.rentBannerTitle')}
                                   </span>
                                   <Badge
@@ -1244,7 +1244,7 @@ export default function TrainingConfigForm({
                                         })}
                                   </Badge>
                                 </div>
-                                <div className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                                <div className="mono text-2xs text-[color:var(--color-ink-2)]">
                                   ID {manualRental.instanceId}
                                   {manualRental.gpuName ? ` · ${manualRental.gpuName}` : ''}
                                   {manualRental.dphTotal != null
@@ -1264,12 +1264,12 @@ export default function TrainingConfigForm({
                               </button>
                             </div>
                             {manualRental.pollError && manualRental.polling && (
-                              <p className="mt-1 text-[11px] text-[color:var(--color-warn)]">
+                              <p className="mt-1 text-2xs text-[color:var(--color-warn)]">
                                 {t('training.where.rentPollingRetry')}
                               </p>
                             )}
                             {manualRental.timedOut && !manualRental.sshReady && (
-                              <p className="mt-1 text-[11px] text-[color:var(--color-warn)]">
+                              <p className="mt-1 text-2xs text-[color:var(--color-warn)]">
                                 {t('training.where.rentTimeout')}
                               </p>
                             )}
@@ -1283,7 +1283,7 @@ export default function TrainingConfigForm({
                         {rentNotice && (
                           <p
                             role="status"
-                            className="mt-1 text-[11px] text-[color:var(--color-ink-2)]"
+                            className="mt-1 text-2xs text-[color:var(--color-ink-2)]"
                           >
                             {rentNotice}
                           </p>
@@ -1292,7 +1292,7 @@ export default function TrainingConfigForm({
                     ) : (
                       <div className="border border-[color:var(--color-rule)] p-2">
                         <span className="lbl">{t('training.rentUnavailable')}</span>
-                        <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+                        <p className="mt-1 text-2xs text-[color:var(--color-ink-2)]">
                           {t('training.rentUnavailableHint', {
                             toolchain: recipe?.toolchain ?? '—',
                           })}
@@ -1339,11 +1339,11 @@ export default function TrainingConfigForm({
                       />
                     </Field>
                   </div>
-                  <p className="text-[11px] text-[color:var(--color-ink-3)]">
+                  <p className="text-2xs text-[color:var(--color-ink-3)]">
                     {t('training.where.remoteEnvNote')}
                   </p>
                   <details>
-                    <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                    <summary className="cursor-pointer text-2xs font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                       {t('training.where.sshAdvanced')}
                     </summary>
                     <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -1396,11 +1396,11 @@ export default function TrainingConfigForm({
                 <Notice tone="warn">{describeError(preflightError).messaggio}</Notice>
               )}
               {preflightLoading && !preflight ? (
-                <p role="status" className="text-[12px] text-[color:var(--color-ink-3)]">
+                <p role="status" className="text-xs text-[color:var(--color-ink-3)]">
                   {t('training.checks.running')}
                 </p>
               ) : preflight ? (
-                <ul role="status" className="space-y-1 text-[12px]">
+                <ul role="status" className="space-y-1 text-xs">
                   {preflight.errors.map((error) => (
                     <li key={error} className="flex gap-2">
                       <Badge tone="warn">{t('training.checks.blocking')}</Badge>
@@ -1443,18 +1443,18 @@ export default function TrainingConfigForm({
               {stopArmed ? t('training.confirmStop') : t('training.stopRun')}
             </button>
             {!isActive && cfg.resume_run_id && (
-              <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+              <span className="mono text-2xs text-[color:var(--color-ink-2)]">
                 {t('training.resumeConfigured')}: {cfg.resume_run_id}
               </span>
             )}
             {stopArmed && (
-              <span role="status" className="text-[11px] text-[color:var(--color-sig-text)]">
+              <span role="status" className="text-2xs text-[color:var(--color-sig-text)]">
                 {t('training.stopNote')}
               </span>
             )}
           </div>
           {executor === 'local' && recipe && (
-            <p className="mt-2 max-w-[80ch] text-[11px] text-[color:var(--color-ink-3)]">
+            <p className="mt-2 max-w-[80ch] text-2xs text-[color:var(--color-ink-3)]">
               {t(`training.envNote.${recipe.toolchain}`, {
                 env: 'monkeyocrv2-train',
                 repo: 'TABULARIUM_TRAIN_REPO',

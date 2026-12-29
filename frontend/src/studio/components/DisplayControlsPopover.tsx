@@ -1,7 +1,7 @@
 /** Anchored popover for scan brightness/contrast/invert and block overlay visibility/opacity. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { IconSliders } from '../../app/icons'
-import { Popover } from '../../app/ui'
+import { Popover, Switch } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import {
   BRIGHTNESS_MAX,
@@ -31,37 +31,6 @@ export interface DisplayControlsPopoverProps {
   compact?: boolean
   /** Disable the trigger button (e.g. when no page is open). */
   disabled?: boolean
-}
-
-function Switch({
-  checked,
-  label,
-  onToggle,
-}: {
-  checked: boolean
-  label: string
-  onToggle: () => void
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={onToggle}
-      className={`relative inline-flex h-[18px] w-8 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-colors ${
-        checked
-          ? 'border-[color:var(--color-sig-plate)] bg-[color:var(--color-sig-plate)]'
-          : 'border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill-2)]'
-      }`}
-    >
-      <span
-        className={`block h-3 w-3 rounded-full bg-[color:var(--color-sheet)] shadow-sm transition-transform ${
-          checked ? 'translate-x-3.5' : 'translate-x-0'
-        }`}
-      />
-    </button>
-  )
 }
 
 export default function DisplayControlsPopover({
@@ -121,29 +90,29 @@ export default function DisplayControlsPopover({
           onClose={() => setOpen(false)}
           outsideClickRef={rootRef}
           fallbackFocusRef={triggerRef}
-          className="float-layer absolute right-0 top-full z-30 mt-1 w-[260px] max-w-[calc(100vw-1.5rem)] p-3.5 text-left"
+          className="float-layer absolute right-0 top-full z-30 mt-1 max-h-[calc(100dvh-12.5rem)] w-[260px] max-w-[calc(100vw-1.5rem)] overflow-y-auto p-3.5 text-left"
         >
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-[12px] font-semibold text-[color:var(--color-ink)]">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold text-[color:var(--color-ink)]">
               {t('display.title')}
             </span>
             <button
               type="button"
               onClick={onReset}
               disabled={!modified}
-              className="mono cursor-pointer text-[11px] font-medium text-[color:var(--color-sig-text)] hover:underline disabled:cursor-default disabled:opacity-40 disabled:no-underline"
+              className="btn-link-sm mono text-[color:var(--color-sig-text)]"
             >
               {t('display.reset')}
             </button>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2">
             <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label htmlFor={brightnessId} className="text-[12px] text-[color:var(--color-ink)]">
+              <div className="flex items-center justify-between">
+                <label htmlFor={brightnessId} className="text-xs text-[color:var(--color-ink)]">
                   {t('display.brightness')}
                 </label>
-                <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                <span className="mono text-2xs text-[color:var(--color-ink-2)]">
                   {settings.brightness}%
                 </span>
               </div>
@@ -155,16 +124,16 @@ export default function DisplayControlsPopover({
                 step={5}
                 value={settings.brightness}
                 onChange={(e) => onChange({ brightness: Number(e.target.value) })}
-                className="h-1 w-full cursor-pointer accent-[color:var(--color-sig)]"
+                className="range-target"
               />
             </div>
 
             <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label htmlFor={contrastId} className="text-[12px] text-[color:var(--color-ink)]">
+              <div className="flex items-center justify-between">
+                <label htmlFor={contrastId} className="text-xs text-[color:var(--color-ink)]">
                   {t('display.contrast')}
                 </label>
-                <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                <span className="mono text-2xs text-[color:var(--color-ink-2)]">
                   {settings.contrast}%
                 </span>
               </div>
@@ -176,14 +145,12 @@ export default function DisplayControlsPopover({
                 step={5}
                 value={settings.contrast}
                 onChange={(e) => onChange({ contrast: Number(e.target.value) })}
-                className="h-1 w-full cursor-pointer accent-[color:var(--color-sig)]"
+                className="range-target"
               />
             </div>
 
             <div className="flex items-center justify-between pt-0.5">
-              <span className="text-[12px] text-[color:var(--color-ink)]">
-                {t('display.invert')}
-              </span>
+              <span className="text-xs text-[color:var(--color-ink)]">{t('display.invert')}</span>
               <Switch
                 checked={settings.invert}
                 label={t('display.invert')}
@@ -197,7 +164,7 @@ export default function DisplayControlsPopover({
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[12px] text-[color:var(--color-ink)]">
+                    <span className="text-xs text-[color:var(--color-ink)]">
                       {t('display.overlays')}
                     </span>
                     <kbd className="mono rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1 py-0.5 text-2xs leading-none text-[color:var(--color-ink-2)]">
@@ -212,14 +179,11 @@ export default function DisplayControlsPopover({
                 </div>
 
                 <div className={settings.showOverlays ? '' : 'opacity-50'}>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label
-                      htmlFor={opacityId}
-                      className="text-[12px] text-[color:var(--color-ink)]"
-                    >
+                  <div className="flex items-center justify-between">
+                    <label htmlFor={opacityId} className="text-xs text-[color:var(--color-ink)]">
                       {t('display.overlayOpacity')}
                     </label>
-                    <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                    <span className="mono text-2xs text-[color:var(--color-ink-2)]">
                       {settings.overlayOpacity}%
                     </span>
                   </div>
@@ -232,11 +196,11 @@ export default function DisplayControlsPopover({
                     disabled={!settings.showOverlays}
                     value={settings.overlayOpacity}
                     onChange={(e) => onChange({ overlayOpacity: Number(e.target.value) })}
-                    className="h-1 w-full cursor-pointer accent-[color:var(--color-sig)] disabled:cursor-not-allowed"
+                    className="range-target"
                   />
                 </div>
 
-                <p className="mono pt-0.5 text-[11px] text-[color:var(--color-ink-3)]">
+                <p className="mono pt-0.5 text-2xs text-[color:var(--color-ink-3)]">
                   {t('display.peekHint')}
                 </p>
 
@@ -256,15 +220,15 @@ export default function DisplayControlsPopover({
                 <div className="border-t border-[color:var(--color-rule)]" />
 
                 <div>
-                  <div className="mb-1.5 text-[12px] text-[color:var(--color-ink)]">
+                  <div className="mb-1.5 text-xs text-[color:var(--color-ink)]">
                     {t('display.textDirection')}
                   </div>
                   <div
                     role="group"
                     aria-label={t('display.textDirectionAria')}
-                    className="grid grid-cols-3 overflow-hidden rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)]"
+                    className="segmented grid w-full grid-cols-3"
                   >
-                    {TEXT_DIRECTION_OPTIONS.map((option, idx) => {
+                    {TEXT_DIRECTION_OPTIONS.map((option) => {
                       const active = settings.textDirection === option.value
                       return (
                         <button
@@ -272,13 +236,7 @@ export default function DisplayControlsPopover({
                           type="button"
                           aria-pressed={active}
                           onClick={() => onChange({ textDirection: option.value })}
-                          className={`cursor-pointer py-1 text-[11px] transition-colors ${
-                            idx > 0 ? 'border-l border-[color:var(--color-rule)]' : ''
-                          } ${
-                            active
-                              ? 'bg-[color:var(--color-sig-wash)] font-semibold text-[color:var(--color-sig-text)]'
-                              : 'font-medium text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill-2)] hover:text-[color:var(--color-ink)]'
-                          }`}
+                          className="segmented-btn"
                         >
                           {t(option.labelKey)}
                         </button>

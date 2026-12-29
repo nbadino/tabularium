@@ -10,7 +10,8 @@
   rules), `table_hint`, `table_guard` (bool; absent = the domain profile's default),
   `known_table_headers`, `study_protocol` (+ `study_protocol_history`), `deposit` (title, authors,
   licence, version, keywords and column dictionary of the citable package; `schemas.py::DepositMetadata`),
-  `value_rules` (per-column Value Layer parsing rules; see `55-value-layer.md`).
+  `value_rules` (per-column Value Layer parsing rules; see `55-value-layer.md`),
+  `entity_columns` (per-column Entity Layer kind map `{column_name: kind}`; see `57-entity-layer.md`).
   Model choice, image caps and the split ratio are **not** stored here: they belong to the active
   compute profile / model settings, and the split ratio is a request parameter (see §7).
   `owner_id` = who created the project (see permissions below).
@@ -75,6 +76,11 @@
   verdict, reader_id, read_at)` (v41): frozen random cell samples and blind readings
   (`adapters/audits.py`; see `56-quality-audit.md`). `block_id` and `page_id` intentionally have
   no foreign key cascade so deleting a table or page never destroys audit evidence.
+- `project_entities(id, project_id, kind, canonical_name, external_id, authority, notes,
+  created_by, created_at)` and `entity_mentions(id, project_id, column_name, mention_norm,
+  mention_raw, entity_id, status, decided_by, decided_at)` (v42, `UNIQUE(project_id, column_name,
+  mention_norm)`, `ON DELETE SET NULL` on `project_entities(id)`): project-scoped canonical
+  entities and explicit mention links (`adapters/entities.py`; see `57-entity-layer.md`).
 - `collections(id, project_id, name, created_at, updated_at)` (migration 21): named groups of
   pages inside a project, name unique per project (case-insensitive). `pages.collection_id`
   (nullable, `ON DELETE SET NULL` as a safety net) puts a page in at most one collection;
@@ -160,7 +166,7 @@
   database last ran from; when it differs from `config.ROOT_DIR`, paths under the old root are
   rewritten after a `pre-relocation` backup. Paths outside the root (server folders) are left
   alone, and so are paths inside `jobs.command_json`.
-  Current `SCHEMA_VERSION`: **40**. Upgrade tests in `tests/test_db_migrations.py`. The historical
+  Current `SCHEMA_VERSION`: **41**. Upgrade tests in `tests/test_db_migrations.py`. The historical
   test suite runs with `TABULARIUM_AUTH=off`; `test_auth.py` turns it `on` with a fixture.
 
 ---

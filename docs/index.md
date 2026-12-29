@@ -20,6 +20,17 @@ hide:
     <button type="button" class="tb-mark" aria-label="Replay the logo animation">
       <svg class="tb-hero-svg is-playing" viewBox="2 2 28 28" aria-hidden="true">
         <path class="tb-whole" d="M2 2h28v8.6H2zM2 12.4h8.4v7.7H2zM21.6 12.4H30v7.7h-8.4zM2 21.9h8.4V30H2zM21.6 21.9H30V30h-8.4zM12.2 12.4h7.6V30h-7.6z" />
+        <g class="tb-blueprint" aria-hidden="true">
+          <rect class="tb-bp-box" style="--bp-i:0; stroke:#5c4033" x="2" y="2" width="28" height="8.6" />
+          <rect class="tb-bp-box" style="--bp-i:1; stroke:#4b5d16" x="2" y="12.4" width="8.4" height="17.6" />
+          <rect class="tb-bp-box" style="--bp-i:2; stroke:#1f6b5e" x="12.2" y="12.4" width="7.6" height="17.6" />
+          <rect class="tb-bp-box" style="--bp-i:3; stroke:#7a5a12" x="21.6" y="12.4" width="8.4" height="17.6" />
+          <line class="tb-bp-line" style="--bp-i:0" x1="4" y1="5.2" x2="28" y2="5.2" />
+          <line class="tb-bp-line" style="--bp-i:1" x1="4" y1="7.8" x2="21" y2="7.8" />
+          <line class="tb-bp-line" style="--bp-i:2" x1="3.6" y1="16.2" x2="8.8" y2="16.2" />
+          <line class="tb-bp-line" style="--bp-i:3" x1="13.6" y1="20.1" x2="18.4" y2="20.1" />
+          <line class="tb-bp-line" style="--bp-i:4" x1="23" y1="25.8" x2="28.4" y2="25.8" />
+        </g>
         <g class="tb-parts">
           <rect class="tb-cell" style="--i:0" x="2" y="2" width="8.4" height="8.6" />
           <rect class="tb-cell" style="--i:1" x="12.2" y="2" width="7.6" height="8.6" />
@@ -41,7 +52,7 @@ hide:
       <h1>Tabularium</h1>
       <p>State-of-the-art OCR and fine-tuning for historical documents, made simple for researchers.</p>
       <div class="tb-cta">
-        <a class="tb-btn tb-btn--primary" href="guide/installation/">Install Tabularium</a>
+        <a class="tb-btn tb-btn--primary" href="guide/installation/">Install Tabularium <span class="tb-btn-arrow" aria-hidden="true">&rarr;</span></a>
         <a class="tb-btn" href="models/">Supported models</a>
         <a class="tb-btn" href="https://github.com/nbadino/tabularium" target="_blank" rel="noreferrer">GitHub</a>
       </div>
@@ -53,6 +64,20 @@ hide:
     <div>
       <p>Tabularium is an open-source application you install on your own server. It recognizes the text and tables of scanned pages with open-weight models. You correct the results in the same interface and can fine-tune a model on the corrected pages without writing a line of code.</p>
       <p>The name comes from the <em>Tabularium</em> of ancient Rome, the public archive that housed the state’s <em>tabulae</em>: its records and its tables.</p>
+      <dl class="tb-project-facts">
+        <div>
+          <dt>17+ open-weight models</dt>
+          <dd>Local CUDA, MLX, ONNX, and hosted APIs</dd>
+        </div>
+        <div>
+          <dt>Local-first SQLite</dt>
+          <dd>Your scans stay on your server</dd>
+        </div>
+        <div>
+          <dt>Zero-code fine-tuning</dt>
+          <dd>LoRA and full official recipes</dd>
+        </div>
+      </dl>
     </div>
   </section>
 
@@ -89,30 +114,40 @@ hide:
     <div class="tb-w">
       <h2 id="tb-example-heading">Example</h2>
       <p class="tb-lead">This table records the value of the sea-borne trade of Aden in pounds (1912–13 <em>Annual Statement of Sea-borne Trade</em>). The second digit of the first total is smudged in print and can read as 2 or 3; the sums confirm the 2. Edit any cell to recompute all 15 column sums live.</p>
-      <div class="tb-sheet" role="region" aria-label="Scan and editable transcription" tabindex="0">
-        <div>
-          <div class="tb-scan">
-            <img src="assets/aden-trade.jpg" width="1740" height="735" alt="Printed table on yellowed paper: imports and exports of Aden from 1908-09 to 1912-13, merchandise, treasure and totals">
-            <i hidden aria-hidden="true"></i>
+      <div class="tb-sheet-frame">
+        <div class="tb-sheet-bar">
+          <span>Aden sea-borne trade, 1912–13</span>
+          <span class="tb-sheet-bar__right">
+            <span>15 column sums verified live</span>
+            <button type="button" class="tb-replay-btn" data-aden-replay>Replay</button>
+          </span>
+        </div>
+        <div class="tb-sheet" role="region" aria-label="Scan and editable transcription" tabindex="0">
+          <div>
+            <div class="tb-scan">
+              <img src="assets/aden-trade.jpg" width="1740" height="735" alt="Printed table on yellowed paper: imports and exports of Aden from 1908-09 to 1912-13, merchandise, treasure and totals">
+              <i hidden aria-hidden="true"></i>
+              <span class="tb-read-line" aria-hidden="true" hidden></span>
+            </div>
+            <table>
+              <colgroup>
+                <col style="width: 17%">
+                <col style="width: 21.4%">
+                <col span="5">
+              </colgroup>
+              <thead>
+                <tr>
+                  <td colspan="2"></td>
+                  <th scope="col">1908-09</th>
+                  <th scope="col">1909-10</th>
+                  <th scope="col">1910-11</th>
+                  <th scope="col">1911-12</th>
+                  <th scope="col">1912-13</th>
+                </tr>
+              </thead>
+              <tbody data-aden-body></tbody>
+            </table>
           </div>
-          <table>
-            <colgroup>
-              <col style="width: 17%">
-              <col style="width: 21.4%">
-              <col span="5">
-            </colgroup>
-            <thead>
-              <tr>
-                <td colspan="2"></td>
-                <th scope="col">1908-09</th>
-                <th scope="col">1909-10</th>
-                <th scope="col">1910-11</th>
-                <th scope="col">1911-12</th>
-                <th scope="col">1912-13</th>
-              </tr>
-            </thead>
-            <tbody data-aden-body></tbody>
-          </table>
         </div>
       </div>
       <div class="tb-sums">
@@ -292,14 +327,13 @@ hide:
         </div>
       </dl>
       <footer>
-        <span>
+        <span class="tb-end-mark" aria-hidden="true">
           <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true">
             <path d="M2 2h28v8.6H2zM2 12.4h8.4v7.7H2zM21.6 12.4H30v7.7h-8.4zM2 21.9h8.4V30H2zM21.6 21.9H30V30h-8.4zM12.2 12.4h7.6V30h-7.6z" />
           </svg>
-          Tabularium, MIT License © Nicolò Badino
         </span>
         <a href="guide/installation/">Documentation</a>
-        <a href="https://github.com/nbadino/tabularium" target="_blank" rel="noreferrer">Source code</a>
+        <a href="https://github.com/nbadino/tabularium" target="_blank" rel="noreferrer">GitHub</a>
         <a href="https://github.com/nbadino/tabularium/blob/main/CITATION.cff" target="_blank" rel="noreferrer">Cite</a>
       </footer>
     </div>
