@@ -20,7 +20,7 @@
     "check": "biome check --diagnostic-level=error src"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-query": "^5.108.10",
     "@univerjs/core": "^1.7.0",
     "@univerjs/preset-sheets-core": "^1.7.0",
     "@univerjs/presets": "^1.7.0",
