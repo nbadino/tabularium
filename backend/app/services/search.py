@@ -123,25 +123,6 @@ def _page_label(row: dict[str, Any]) -> str:
     return clean or f"page {row['page_id']}"
 
 
-def _notify_live(page_id: int, revision: int, actor: dict | None) -> None:
-    try:
-        livesvc.hub.publish(
-            int(page_id),
-            {
-                "type": "annotations_changed",
-                "page_id": int(page_id),
-                "revision": int(revision),
-                "action": "bulk_replace",
-                "author": {
-                    "id": (actor or {}).get("id"),
-                    "username": (actor or {}).get("username"),
-                },
-            },
-        )
-    except Exception:  # noqa: BLE001
-        pass
-
-
 def replace(
     project_id: int,
     payload: SearchReplaceIn,
@@ -443,7 +424,7 @@ def replace(
     # Triggers on `blocks` and `tables` marked every changed block in `search_dirty`.
     index.refresh()
     for page_id, new_rev in updated_revisions.items():
-        _notify_live(page_id, new_rev, actor)
+        livesvc.notify_annotations_changed(page_id, new_rev, "bulk_replace", actor)
 
     return {
         "dry_run": False,
