@@ -94,6 +94,7 @@ def test_domain_modules_are_actually_used() -> None:
     assert sorted(path.stem for path in DOMAIN.glob("*.py") if path.name != "__init__.py") == [
         "audit",
         "consensus",
+        "entities",
         "iiif",
         "inference",
         "otsl",

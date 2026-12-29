@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { DataTable, Th } from '../app/DataTable'
 import DepositDialog from '../app/DepositDialog'
+import EntityLayerPanel from '../app/EntityLayerPanel'
 import { projectPath } from '../app/projectPaths'
 import QualityAuditPanel from '../app/QualityAuditPanel'
 import { ErrorNotice, PageHeader, SkeletonLines } from '../app/ui'
@@ -323,6 +324,17 @@ export default function TableSeriesPage() {
                   setPreviewRetry((n) => n + 1)
                 }}
               />
+              <EntityLayerPanel
+                projectId={projectId}
+                seriesId={selected.id}
+                verifiedOnly={verifiedOnly}
+                continuations={continuations}
+                refreshKey={rulesRefreshKey}
+                onChanged={() => {
+                  bundledPreviewRef.current = null
+                  setPreviewRetry((n) => n + 1)
+                }}
+              />
               <QualityAuditPanel
                 projectId={projectId}
                 seriesId={selected.id}
@@ -351,6 +363,7 @@ export default function TableSeriesPage() {
                       </Th>
                       {preview.columns.map((column) => {
                         const ruled = preview.value_columns?.includes(column) === true
+                        const hasEntity = Boolean(preview.entity_columns?.[column])
                         return (
                           <Fragment key={column}>
                             <Th className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">
@@ -363,6 +376,16 @@ export default function TableSeriesPage() {
                                 </Th>
                                 <Th className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">
                                   {`${column}_rule`}
+                                </Th>
+                              </>
+                            )}
+                            {hasEntity && (
+                              <>
+                                <Th className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">
+                                  {`${column}_entity`}
+                                </Th>
+                                <Th className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">
+                                  {`${column}_entity_id`}
                                 </Th>
                               </>
                             )}
@@ -387,6 +410,7 @@ export default function TableSeriesPage() {
                         {row.cells.map((cell, i) => {
                           const column = preview.columns[i]
                           const ruled = preview.value_columns?.includes(column) === true
+                          const hasEntity = Boolean(preview.entity_columns?.[column])
                           return (
                             <Fragment key={column ?? i}>
                               <td className="border border-[color:var(--color-rule)] px-2 py-1">
@@ -399,6 +423,16 @@ export default function TableSeriesPage() {
                                   </td>
                                   <td className="border border-[color:var(--color-rule)] px-2 py-1 text-[color:var(--color-ink-2)]">
                                     {row.rules?.[i] ?? ''}
+                                  </td>
+                                </>
+                              )}
+                              {hasEntity && (
+                                <>
+                                  <td className="border border-[color:var(--color-rule)] px-2 py-1">
+                                    {row.entities?.[i] ?? ''}
+                                  </td>
+                                  <td className="border border-[color:var(--color-rule)] px-2 py-1 font-mono text-[11px] text-[color:var(--color-ink-2)]">
+                                    {row.entity_ids?.[i] ?? ''}
                                   </td>
                                 </>
                               )}
