@@ -55,12 +55,3 @@ def read_api_key() -> str:
                 if key:
                     return key
     return ""
-
-
-def status() -> dict:
-    """State the UI can read: endpoint, model and presence of the key."""
-    return {
-        "base_url": DEFAULT_BASE_URL,
-        "model": DEFAULT_MODEL,
-        "key_available": bool(read_api_key()),
-    }
