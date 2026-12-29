@@ -264,8 +264,10 @@ Operational notes:
   restart delay.
 - **Credits**: Modal's Starter plan includes **$30 of credits per month**
   (checked 2026-08).
-- **API key** (optional): `TABULARIUM_VLLM_API_KEY=... modal deploy ...`, then
-  set the same key in Tabularium.
+- **API key**: `TABULARIUM_VLLM_API_KEY=... modal deploy ...`, then set the same
+  key in Tabularium. Without it anyone who knows the address can use the GPU at
+  your expense. An endpoint deployed with 0.10.0 or earlier ignores its key:
+  deploy it again.
 
 ## 6. Method 5: RunPod serverless
 
