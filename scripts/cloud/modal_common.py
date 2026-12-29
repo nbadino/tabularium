@@ -17,6 +17,15 @@ MAX_INPUTS = int(
         "TABULARIUM_MODAL_MAX_INPUTS", os.environ.get("TABULARIUM_SERVE_MAX_NUM_SEQS", "1")
     )
 )
+# `modal deploy` runs on this computer: a variable set here does not exist in the container
+# unless it is sent. Every template passes these as a Modal secret. Listed by prefix, so that
+# no unrelated TABULARIUM_* value (the vault key, for one) leaves the machine.
+CONTAINER_ENV = {
+    name: value
+    for name, value in os.environ.items()
+    if name.startswith(("TABULARIUM_MODAL_", "TABULARIUM_SERVE_", "TABULARIUM_GLM_"))
+    or name in ("TABULARIUM_VLLM_API_KEY", "TABULARIUM_VLLM_VERSION")
+}
 SERVING_OVERRIDES = {
     "--gpu-memory-utilization": os.environ.get("TABULARIUM_SERVE_GPU_MEMORY_UTILIZATION"),
     "--dtype": os.environ.get("TABULARIUM_SERVE_DTYPE"),
@@ -54,6 +63,7 @@ def start_and_wait_for_health(
 ):
     """Wire Bearer API key, apply serving overrides, launch subprocess, and poll /health."""
     argv = list(argv)
+    print(">> Starting:", " ".join(argv))  # before the key: the log must not hold it
     api_key = os.environ.get("TABULARIUM_VLLM_API_KEY", "").strip()
     if api_key:
         if api_key_separator:
@@ -61,7 +71,6 @@ def start_and_wait_for_health(
         else:
             argv.extend(["--api-key", api_key])
 
-    print(">> Starting:", " ".join(argv))
     argv = apply_serving_overrides(argv)
     proc = subprocess.Popen(argv)
 
