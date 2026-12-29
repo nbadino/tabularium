@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
@@ -175,14 +175,17 @@ describe('SearchPage faceted filters', () => {
     })
 
     // Wait for collections and labels to populate
-    await screen.findByRole('option', { name: 'Cronaca' })
-    expect(screen.getByLabelText('Collection')).toHaveValue('10')
-    expect(screen.getByLabelText('Status')).toHaveValue('draft')
-    expect(screen.getByLabelText('Label')).toHaveValue('Text')
-    expect(screen.getByLabelText('Content')).toHaveValue('table')
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'Collection' })).toHaveTextContent('Cronaca')
+    })
+    expect(screen.getByRole('combobox', { name: 'Status' })).toHaveTextContent('Needs review')
+    expect(screen.getByRole('combobox', { name: 'Label' })).toHaveTextContent('Text')
+    expect(screen.getByRole('combobox', { name: 'Content' })).toHaveTextContent('Tables only')
 
     // Changing a filter updates the URL and issues a new search from offset=0
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'confirmed' } })
+    fireEvent.click(screen.getByRole('combobox', { name: 'Status' }))
+    const statusListbox = await screen.findByRole('listbox', { name: 'Status' })
+    fireEvent.click(within(statusListbox).getByRole('option', { name: 'Validated' }))
     await waitFor(() => {
       expect(screen.getByTestId('location-search').textContent).toContain('status=confirmed')
       const searchCalls = mockState.calls.filter((u) => u.startsWith('/projects/1/search?'))
@@ -221,7 +224,11 @@ describe('SearchPage faceted filters', () => {
     renderSearch('/progetti/1/cerca?q=Aurora&status=draft')
 
     await screen.findByText(/No results for/)
-    expect(screen.queryByRole('option', { name: /Unassigned|No collection/i })).toBeNull()
+    fireEvent.click(screen.getByRole('combobox', { name: 'Collection' }))
+    const collectionListbox = await screen.findByRole('listbox', { name: 'Collection' })
+    expect(
+      within(collectionListbox).queryByRole('option', { name: /Unassigned|No collection/i }),
+    ).toBeNull()
     const resetButtons = screen.getAllByRole('button', { name: 'Reset filters' })
     expect(resetButtons).toHaveLength(2)
 

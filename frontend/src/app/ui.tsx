@@ -122,7 +122,7 @@ export function Collapsible({
           onClick={toggle}
           aria-expanded={expanded}
           aria-controls={id}
-          className="flex flex-1 items-stretch gap-2 text-left"
+          className="flex min-h-6 flex-1 items-stretch gap-2 text-left"
         >
           <span className={`mod-tab ${quiet ? 'mod-tab-quiet' : ''}`}>{tab}</span>
           <span className="mod-head-aux !ml-0 !px-0">
@@ -141,6 +141,53 @@ export function Collapsible({
         </div>
       )}
     </section>
+  )
+}
+
+/* ----------------------------------------------------------------- Switch -- */
+
+/**
+ * Compact boolean switch preserving the 32x18px visual track inside a 24px-tall
+ * interactive button target (WCAG 2.2 SC 2.5.8 / W3C Technique C42).
+ */
+export function Switch({
+  checked,
+  label,
+  onToggle,
+  disabled = false,
+  className = '',
+}: {
+  checked: boolean
+  label: string
+  onToggle: () => void
+  disabled?: boolean
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onToggle}
+      className={`inline-flex min-h-6 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`switch-track relative inline-flex h-[18px] w-8 items-center rounded-full border p-0.5 transition-colors ${
+          checked
+            ? 'border-[color:var(--color-sig-plate)] bg-[color:var(--color-sig-plate)]'
+            : 'border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill-2)]'
+        }`}
+      >
+        <span
+          className={`switch-thumb block h-3 w-3 rounded-full bg-[color:var(--color-sheet)] shadow-sm transition-transform ${
+            checked ? 'translate-x-3.5' : 'translate-x-0'
+          }`}
+        />
+      </span>
+    </button>
   )
 }
 
@@ -587,6 +634,7 @@ export function Select({
   options,
   onChange,
   disabled = false,
+  size = 'default',
   className = '',
   id,
   ariaLabel,
@@ -598,6 +646,8 @@ export function Select({
   options: SelectOption[]
   onChange: (value: string) => void
   disabled?: boolean
+  /** Visual density of the trigger: `default` matches `.fld`, `compact` fits dense 24px toolbars. */
+  size?: 'default' | 'compact'
   /** Classes of the button (e.g. `fld`, `fld !w-auto text-xs`). */
   className?: string
   id?: string
@@ -753,6 +803,11 @@ export function Select({
     </div>
   )
 
+  const sizeClass =
+    size === 'compact'
+      ? 'h-6 !rounded-[var(--radius-sm)] !px-1.5 !py-0 !text-[11px] gap-1.5'
+      : 'gap-2'
+
   return (
     <details
       ref={ref}
@@ -771,10 +826,11 @@ export function Select({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         aria-disabled={disabled || undefined}
+        data-size={size}
         title={title}
         tabIndex={disabled ? -1 : 0}
         onFocus={onFocus}
-        className={`${className} flex min-h-6 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}
+        className={`${className} ${sizeClass} flex min-h-6 cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden`}
         onClick={(e) => {
           e.preventDefault()
           if (disabled || !ref.current) return
@@ -793,6 +849,10 @@ export function Select({
             }
             return
           }
+          if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.stopPropagation()
+            return
+          }
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault()
             ref.current!.open = true
@@ -801,7 +861,7 @@ export function Select({
         }}
       >
         <span className="truncate">{current?.label ?? ''}</span>
-        <IconChevron size={11} />
+        <IconChevron size={size === 'compact' ? 10 : 11} />
       </summary>
       {expanded ? createPortal(listbox, document.body) : listbox}
     </details>

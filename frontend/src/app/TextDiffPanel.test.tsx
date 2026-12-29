@@ -79,7 +79,7 @@ describe('TextDiffPanel', () => {
     expect(screen.getByText('Predicted', { selector: 'div' })).toBeInTheDocument()
   })
 
-  it('filters by Errors only + CER threshold and sorts by worst CER', () => {
+  it('filters by Errors only + CER threshold and sorts by worst CER', async () => {
     render(<TextDiffPanel blocks={sampleBlocks} />)
 
     const errorsCheckbox = screen.getByRole('checkbox', { name: 'Errors only' })
@@ -87,7 +87,12 @@ describe('TextDiffPanel', () => {
     expect(screen.getByText('2 of 4 blocks')).toBeInTheDocument()
 
     const thresholdSelect = screen.getByRole('combobox', { name: 'CER threshold' })
-    fireEvent.change(thresholdSelect, { target: { value: '0.2' } })
+    expect(thresholdSelect).toHaveAttribute('data-size', 'compact')
+    fireEvent.click(thresholdSelect)
+    const thresholdListbox = await screen.findByRole('listbox', { name: 'CER threshold' })
+    fireEvent.click(
+      thresholdListbox.querySelector<HTMLButtonElement>('[role="option"][data-value="0.2"]')!,
+    )
     expect(screen.getByText('1 of 4 blocks')).toBeInTheDocument()
     expect(screen.getByText('CER 0.250')).toBeInTheDocument()
     expect(screen.queryByText('CER 0.084')).not.toBeInTheDocument()
@@ -95,7 +100,12 @@ describe('TextDiffPanel', () => {
     // Reset filter and sort by worst CER
     fireEvent.click(errorsCheckbox)
     const sortSelect = screen.getByRole('combobox', { name: 'Sort blocks' })
-    fireEvent.change(sortSelect, { target: { value: 'worst-cer' } })
+    expect(sortSelect).toHaveAttribute('data-size', 'compact')
+    fireEvent.click(sortSelect)
+    const sortListbox = await screen.findByRole('listbox', { name: 'Sort blocks' })
+    fireEvent.click(
+      sortListbox.querySelector<HTMLButtonElement>('[role="option"][data-value="worst-cer"]')!,
+    )
     const listItems = screen.getAllByRole('listitem')
     expect(listItems[0]).toHaveTextContent('CER 0.250')
     expect(listItems[1]).toHaveTextContent('CER 0.084')

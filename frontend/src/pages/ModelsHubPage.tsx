@@ -71,6 +71,7 @@ export default function ModelsHubPage() {
   // downloaded, so it belongs to that decision.
   const [variantPrompt, setVariantPrompt] = useState(false)
   const [variantBusy, setVariantBusy] = useState(false)
+  const [importTrigger, setImportTrigger] = useState(0)
   const stepsRef = useRef<HTMLElement>(null)
 
   const reload = useCallback(async (force = true) => {
@@ -240,6 +241,18 @@ export default function ModelsHubPage() {
                 {t('modelsHub.returnToProject')}
               </GuardedLink>
             )}
+            {isAdmin && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  if (step !== 'model') go({ step: 'model' })
+                  setImportTrigger((n) => n + 1)
+                }}
+              >
+                {t('cloud.models.importLocalOpen')}
+              </button>
+            )}
             <GuardedLink to="/playground" className="btn btn-sm no-underline">
               <IconPlayground size={13} />
               {t('modelsHub.tryPlayground')}
@@ -398,6 +411,8 @@ export default function ModelsHubPage() {
             models={models}
             loading={loading}
             readOnly={isViewer}
+            canAdmin={isAdmin}
+            openImportTrigger={importTrigger}
             selectedId={model?.adapter_id ?? null}
             onSelect={selectModel}
             onChanged={() => reload(true)}
