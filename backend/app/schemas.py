@@ -277,6 +277,47 @@ class PageOut(BaseModel):
     blocks: int = 0
     drafts: int = 0
     work: dict | None = None
+    tag_ids: list[int] = Field(default_factory=list)
+
+
+PageTagColor = Literal["slate", "ochre", "stone", "amber", "crimson", "sage", "teal", "plum"]
+PageTagName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+
+
+class PageTagIn(BaseModel):
+    name: PageTagName
+    color: PageTagColor = "slate"
+
+
+class PageTagUpdate(BaseModel):
+    name: PageTagName | None = None
+    color: PageTagColor | None = None
+
+
+class PageTagOut(BaseModel):
+    id: int
+    project_id: int
+    name: str
+    color: PageTagColor
+    pages: int = 0
+    created_at: str
+    updated_at: str
+
+
+class PageTagList(BaseModel):
+    items: list[PageTagOut]
+
+
+class PageTagBulkIn(BaseModel):
+    page_ids: list[int] = Field(min_length=1, max_length=10000)
+    add_tag_ids: list[int] = Field(default_factory=list, max_length=500)
+    remove_tag_ids: list[int] = Field(default_factory=list, max_length=500)
+
+
+class PageTagBulkOut(BaseModel):
+    pages: int
+    added: int
+    removed: int
 
 
 class PageUpdate(BaseModel):
