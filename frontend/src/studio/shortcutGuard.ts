@@ -22,6 +22,23 @@ export function hasOpenDialog(
   return Boolean(root?.querySelector('[role="dialog"]'))
 }
 
+/**
+ * True when any `[role="dialog"]` element exists in the document other than `container`'s own
+ * enclosing dialog.
+ */
+export function hasNestedDialog(
+  container: Element | null,
+  root: Document | Element | null = typeof document !== 'undefined' ? document : null,
+): boolean {
+  if (!root) return false
+  const ownDialog = container?.closest?.('[role="dialog"]') ?? null
+  const dialogs = root.querySelectorAll('[role="dialog"]')
+  for (let i = 0; i < dialogs.length; i += 1) {
+    if (dialogs[i] !== ownDialog) return true
+  }
+  return false
+}
+
 /** True when `target` is (or sits inside) an editable form control or `contentEditable` element. */
 export function isEditableTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null

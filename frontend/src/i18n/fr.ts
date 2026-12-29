@@ -2894,8 +2894,7 @@ export const fr: Dict = {
       'Le scan porte exactement ces nombres et la somme y est fausse aussi : la cellule reste telle qu’imprimée et la somme ne compte plus comme une erreur. Si vous modifiez l’un de ses nombres, elle est à revérifier.',
     loadFailed: 'La grille n’a pas pu être chargée depuis le serveur.',
     saveFailed: 'Échec de l’enregistrement.',
-    saveFailedWith:
-      'Échec de l’enregistrement : {msg}. Attendez que l’autosave enregistre le bloc, puis réessayez.',
+    discardAndClose: 'Abandonner et fermer',
     mergeConflict:
       'La zone sélectionnée contient des cellules déjà fusionnées. Passez à «Sélectionner une cellule», séparez-les, puis réessayez la fusion.',
     notMerged: 'La cellule sélectionnée n’est pas fusionnée : il n’y a rien à séparer.',
