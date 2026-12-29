@@ -1,7 +1,7 @@
 /** Global navigation by activity, with the subsections visible in their context. */
 
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { Outlet, useLocation } from 'react-router'
 import { useI18n } from '../i18n'
 import { apiGet } from '../lib/api'
 import { useInferenceSyncQuery } from '../lib/queries'
@@ -18,6 +18,7 @@ import { ActiveRunsIndicator } from './RunControls'
 import { isCanvasWorkspacePath } from './routes'
 import { useRouteDocumentTitle } from './routeTitles'
 import { Menu, PageSkeleton } from './ui'
+import { GuardedLink, GuardedNavLink } from './unsavedChanges'
 
 // The project is the container of the work (docs/UX_SIMPLIFICATION.md): the
 // main navigation chooses between projects and the instance's models, and
@@ -73,13 +74,13 @@ function AccountMenu() {
         </span>
       )}
       {update?.update_available && update.latest && (
-        <NavLink
+        <GuardedNavLink
           to="/settings?s=environment"
           className="badge no-underline"
           title={t('settings.envUpdateTitle', { version: update.latest })}
         >
           {t('app.updateAvailable', { version: update.latest })}
-        </NavLink>
+        </GuardedNavLink>
       )}
       <Menu
         label={<span className="max-w-[14ch] truncate">{user?.username ?? t('layout.menu')}</span>}
@@ -94,13 +95,13 @@ function AccountMenu() {
           </>
         )}
         {user?.role === 'admin' && (
-          <NavLink to="/users" className="menu-item">
+          <GuardedNavLink to="/users" className="menu-item">
             {t('nav.users')}
-          </NavLink>
+          </GuardedNavLink>
         )}
-        <NavLink to="/settings" className="menu-item">
+        <GuardedNavLink to="/settings" className="menu-item">
           {t('nav.settings')}
-        </NavLink>
+        </GuardedNavLink>
         <a
           href={HELP_URL}
           target="_blank"
@@ -198,7 +199,7 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
             }
           >
             {projects.map((p) => (
-              <Link
+              <GuardedLink
                 key={p.id}
                 to={switchProjectPath(pathname, p.id)}
                 aria-current={p.id === id ? 'page' : undefined}
@@ -206,7 +207,7 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
               >
                 <span className="truncate">{p.name}</span>
                 {p.id === id && <IconCheck size={12} className="ml-auto shrink-0" />}
-              </Link>
+              </GuardedLink>
             ))}
           </Menu>
         ) : (
@@ -215,20 +216,20 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
           </span>
         )}
         {PROJECT_TABS.map(({ section, key }) => (
-          <Link
+          <GuardedLink
             key={key}
             to={section ? projectPath(id, section) : projectPath(id)}
             aria-current={current === section ? 'page' : undefined}
             className="section-link"
           >
             {t(key)}
-          </Link>
+          </GuardedLink>
         ))}
       </nav>
       {current === 'fine-tuning' && (
         <nav aria-label={t('workflow.refineNav')} className="section-nav">
           {FINE_TUNING_STEPS.map(({ section, key, also }) => (
-            <Link
+            <GuardedLink
               key={section}
               to={projectPath(id, section)}
               aria-current={
@@ -237,7 +238,7 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
               className="section-link"
             >
               {t(key)}
-            </Link>
+            </GuardedLink>
           ))}
         </nav>
       )}
@@ -325,23 +326,23 @@ export default function Layout() {
         data-scrolled={scrolled || undefined}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2.5">
-          <Link
+          <GuardedLink
             to="/projects"
             className="flex min-h-[24px] items-center gap-2 text-[16px] font-semibold tracking-[-0.025em] text-[color:var(--color-ink)] no-underline hover:opacity-80"
           >
             <LogoMark size={20} />
             <span>Tabularium</span>
-          </Link>
+          </GuardedLink>
           <nav aria-label={t('app.navSections')} className="flex gap-4">
             {NAV.map(({ to, labelKey }) => (
-              <Link
+              <GuardedLink
                 key={to}
                 to={to}
                 aria-current={sectionOf(location.pathname) === to ? 'page' : undefined}
                 className="top-link"
               >
                 {t(labelKey)}
-              </Link>
+              </GuardedLink>
             ))}
           </nav>
           <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">

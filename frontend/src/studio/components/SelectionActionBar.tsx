@@ -1,14 +1,26 @@
-import { IconCheck, IconCopy, IconTrash } from '../../app/icons'
+import { useState } from 'react'
+import {
+  IconCheck,
+  IconCopy,
+  IconDown,
+  IconNext,
+  IconPrev,
+  IconTrash,
+  IconUp,
+} from '../../app/icons'
 import { Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
 import type { LabelDef } from '../../lib/types'
 import type { DisplayBlock } from '../types'
 
+const GROUP_MOVE_STEPS = [8, 20, 4] as const
+
 export interface SelectionActionBarProps {
   selectedBlocks: DisplayBlock[]
   labels: LabelDef[]
   canMerge: boolean
+  onMove?: (dx: number, dy: number) => void
   onBulkLabel?: (ids: string[], label: string) => void
   onBulkConfirmed?: (ids: string[], confirmed: boolean) => void
   onCopy?: (ids: string[]) => number | undefined
@@ -30,6 +42,7 @@ export default function SelectionActionBar({
   selectedBlocks,
   labels,
   canMerge,
+  onMove,
   onBulkLabel,
   onBulkConfirmed,
   onCopy,
@@ -41,9 +54,12 @@ export default function SelectionActionBar({
   lifted = false,
 }: SelectionActionBarProps) {
   const { t, tn } = useI18n()
+  const [stepIdx, setStepIdx] = useState(0)
   const isMulti = selectedBlocks.length >= 2
   const hasSingleActions = selectedBlocks.length === 1 && Boolean(onCopy || onDuplicate)
   if (!isMulti && !hasSingleActions) return null
+
+  const moveStep = GROUP_MOVE_STEPS[stepIdx]
 
   const ids = selectedBlocks.map((b) => b.id)
   const count = ids.length
@@ -75,6 +91,62 @@ export default function SelectionActionBar({
         {t('annotate.selectedCount', { n: count })}
       </span>
       <span aria-hidden="true" className="h-4 w-px shrink-0 bg-[color:var(--color-rule)]" />
+      {isMulti && onMove && (
+        <>
+          <div
+            role="group"
+            aria-label={t('annotate.bulkMoveGroupAria')}
+            className="inline-flex items-center gap-0.5"
+          >
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={t('annotate.bulkMoveLeft')}
+              title={t('annotate.bulkMoveLeft')}
+              onClick={() => onMove(-moveStep, 0)}
+            >
+              <IconPrev size={11} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={t('annotate.bulkMoveUp')}
+              title={t('annotate.bulkMoveUp')}
+              onClick={() => onMove(0, -moveStep)}
+            >
+              <IconUp size={11} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={t('annotate.bulkMoveDown')}
+              title={t('annotate.bulkMoveDown')}
+              onClick={() => onMove(0, moveStep)}
+            >
+              <IconDown size={11} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={t('annotate.bulkMoveRight')}
+              title={t('annotate.bulkMoveRight')}
+              onClick={() => onMove(moveStep, 0)}
+            >
+              <IconNext size={11} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm mono whitespace-nowrap"
+              aria-label={t('annotate.bulkMoveStepAria', { step: moveStep })}
+              title={t('annotate.bulkMoveStepAria', { step: moveStep })}
+              onClick={() => setStepIdx((i) => (i + 1) % GROUP_MOVE_STEPS.length)}
+            >
+              {moveStep}px
+            </button>
+          </div>
+          <span aria-hidden="true" className="h-4 w-px shrink-0 bg-[color:var(--color-rule)]" />
+        </>
+      )}
       {isMulti && onBulkLabel && labels.length > 0 && (
         <Select
           value={sharedLabel}

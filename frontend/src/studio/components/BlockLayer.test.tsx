@@ -270,4 +270,66 @@ describe('BlockLayer polygon vertex editing', () => {
     ;(polyLine.props.onDragEnd as (e: unknown) => void)({ target: fakeLineTarget })
     expect(groupPositions['polygon-vertex-handles']).toEqual({ x: 0, y: 0 })
   })
+
+  it('exposes at least 24x24 CSS px hit targets for polygon vertices and edge midpoints across zoom levels', () => {
+    for (const viewportK of [0.5, 1, 2]) {
+      recorded.length = 0
+      const { unmount } = render(
+        <BlockLayer
+          blocks={[polyBlock]}
+          selectedId="poly-1"
+          tool="select"
+          viewportK={viewportK}
+          showFlow={false}
+          imageNatural={{ w: 500, h: 400 }}
+          activeVertexIndex={1}
+          {...baseHandlers()}
+        />,
+      )
+
+      const minSceneHit = 24 / viewportK
+
+      // Midpoint hit circles have radius >= 12 / viewportK (diameter >= 24 CSS px)
+      const midpointHits = recorded.filter(
+        (n) => n.type === 'Circle' && String(n.props.name ?? '').startsWith('midpoint-hit-'),
+      )
+      expect(midpointHits).toHaveLength(4)
+      for (const hit of midpointHits) {
+        expect(Number(hit.props.radius) * 2).toBeGreaterThanOrEqual(minSceneHit)
+        expect(hit.props.fill).toBe('transparent')
+      }
+
+      // Vertex hitFunc draws a centered >= 24 / viewportK square while visual Rect stays 12px/14px
+      const vertices = recorded.filter(
+        (n) => n.type === 'Rect' && String(n.props.name ?? '').startsWith('polygon-vertex-'),
+      )
+      expect(vertices).toHaveLength(4)
+      for (const v of vertices) {
+        const hitFunc = v.props.hitFunc as (
+          ctx: {
+            beginPath: () => void
+            rect: (x: number, y: number, w: number, h: number) => void
+            closePath: () => void
+            fillStrokeShape: (shape: unknown) => void
+          },
+          shape: unknown,
+        ) => void
+        expect(typeof hitFunc).toBe('function')
+        const rectSpy = vi.fn()
+        const fakeCtx = {
+          beginPath: vi.fn(),
+          rect: rectSpy,
+          closePath: vi.fn(),
+          fillStrokeShape: vi.fn(),
+        }
+        hitFunc(fakeCtx, {})
+        expect(rectSpy).toHaveBeenCalledTimes(1)
+        const [, , w, h] = rectSpy.mock.calls[0] as [number, number, number, number]
+        expect(w).toBeGreaterThanOrEqual(minSceneHit)
+        expect(h).toBeGreaterThanOrEqual(minSceneHit)
+      }
+
+      unmount()
+    }
+  })
 })

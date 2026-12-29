@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { readFileSync } from 'node:fs'
+import { ConfirmProvider } from '../../app/confirm'
+import { UnsavedChangesProvider } from '../../app/unsavedChanges'
 import { apiGet, apiPut } from '../../lib/api'
 import ModelSettingsSection, { type ModelSettingsItem } from './ModelSettingsSection'
 import type { WorkflowFieldSpec } from './WorkflowFields'
@@ -365,5 +367,48 @@ describe('ModelSettingsSection', () => {
     fireEvent.keyDown(lastTab, { key: 'Home' })
     expect(essentialsTab).toHaveFocus()
     expect(essentialsTab).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('prompts via ConfirmProvider before discarding unsaved edits on model switch', async () => {
+    respond(MONKEY, item({ adapter_id: 'glm-ocr', display_name: 'GLM-OCR' }))
+    render(
+      <ConfirmProvider>
+        <UnsavedChangesProvider>
+          <ModelSettingsSection isAdmin />
+        </UnsavedChangesProvider>
+      </ConfirmProvider>,
+    )
+
+    const detail = await screen.findByLabelText('Dettaglio dell’immagine')
+    fireEvent.change(detail, { target: { value: '2000000' } })
+    expect(detail).toHaveValue(2000000)
+
+    const unloadDirty = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(unloadDirty)
+    expect(unloadDirty.defaultPrevented).toBe(true)
+
+    // Attempt to switch models: confirm dialog opens.
+    pickSelect('Modello supportato', 'glm-ocr')
+    expect(await screen.findByRole('dialog', { name: 'Modifiche non salvate' })).toBeInTheDocument()
+
+    // Canceling keeps MonkeyOCRv2-Parsing and its unsaved edit.
+    fireEvent.click(screen.getByRole('button', { name: 'Resta qui' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('combobox', { name: 'Modello supportato' })).toHaveTextContent(
+      'MonkeyOCRv2-Parsing',
+    )
+    expect(screen.getByLabelText('Dettaglio dell’immagine')).toHaveValue(2000000)
+
+    // Confirming switches to GLM-OCR and clears dirty state.
+    pickSelect('Modello supportato', 'glm-ocr')
+    fireEvent.click(await screen.findByRole('button', { name: 'Scarta modifiche' }))
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Modello supportato' })).toHaveTextContent(
+        'GLM-OCR',
+      ),
+    )
+    const unloadClean = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(unloadClean)
+    expect(unloadClean.defaultPrevented).toBe(false)
   })
 })
