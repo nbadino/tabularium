@@ -20,6 +20,17 @@ hide:
     <button type="button" class="tb-mark" aria-label="Replay the logo animation">
       <svg class="tb-hero-svg is-playing" viewBox="2 2 28 28" aria-hidden="true">
         <path class="tb-whole" d="M2 2h28v8.6H2zM2 12.4h8.4v7.7H2zM21.6 12.4H30v7.7h-8.4zM2 21.9h8.4V30H2zM21.6 21.9H30V30h-8.4zM12.2 12.4h7.6V30h-7.6z" />
+        <g class="tb-blueprint" aria-hidden="true">
+          <rect class="tb-bp-box" style="--bp-i:0; stroke:#5c4033" x="2" y="2" width="28" height="8.6" />
+          <rect class="tb-bp-box" style="--bp-i:1; stroke:#4b5d16" x="2" y="12.4" width="8.4" height="17.6" />
+          <rect class="tb-bp-box" style="--bp-i:2; stroke:#1f6b5e" x="12.2" y="12.4" width="7.6" height="17.6" />
+          <rect class="tb-bp-box" style="--bp-i:3; stroke:#7a5a12" x="21.6" y="12.4" width="8.4" height="17.6" />
+          <line class="tb-bp-line" style="--bp-i:0" x1="4" y1="5.2" x2="28" y2="5.2" />
+          <line class="tb-bp-line" style="--bp-i:1" x1="4" y1="7.8" x2="21" y2="7.8" />
+          <line class="tb-bp-line" style="--bp-i:2" x1="3.6" y1="16.2" x2="8.8" y2="16.2" />
+          <line class="tb-bp-line" style="--bp-i:3" x1="13.6" y1="20.1" x2="18.4" y2="20.1" />
+          <line class="tb-bp-line" style="--bp-i:4" x1="23" y1="25.8" x2="28.4" y2="25.8" />
+        </g>
         <g class="tb-parts">
           <rect class="tb-cell" style="--i:0" x="2" y="2" width="8.4" height="8.6" />
           <rect class="tb-cell" style="--i:1" x="12.2" y="2" width="7.6" height="8.6" />
@@ -106,13 +117,17 @@ hide:
       <div class="tb-sheet-frame">
         <div class="tb-sheet-bar">
           <span>Aden sea-borne trade, 1912–13</span>
-          <span>15 column sums verified live</span>
+          <span class="tb-sheet-bar__right">
+            <span>15 column sums verified live</span>
+            <button type="button" class="tb-replay-btn" data-aden-replay>Replay</button>
+          </span>
         </div>
         <div class="tb-sheet" role="region" aria-label="Scan and editable transcription" tabindex="0">
           <div>
             <div class="tb-scan">
               <img src="assets/aden-trade.jpg" width="1740" height="735" alt="Printed table on yellowed paper: imports and exports of Aden from 1908-09 to 1912-13, merchandise, treasure and totals">
               <i hidden aria-hidden="true"></i>
+              <span class="tb-read-line" aria-hidden="true" hidden></span>
             </div>
             <table>
               <colgroup>

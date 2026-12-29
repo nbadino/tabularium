@@ -239,6 +239,8 @@
     if (!section) return
     const tbody = section.querySelector('tbody[data-aden-body]')
     const box = section.querySelector('.tb-scan i')
+    const readLine = section.querySelector('.tb-read-line')
+    const replayBtn = section.querySelector('[data-aden-replay]')
     const status = section.querySelector('[data-sums-status]')
     const statusHead = section.querySelector('[data-sums-head]')
     const statusDetail = section.querySelector('[data-sums-detail]')
@@ -246,8 +248,11 @@
     if (!tbody || !status || !statusHead || !statusDetail || !resetBtn) return
 
     let grid = ADEN_ROWS.map((r) => [...r.values])
+    const rowEls = []
     const cellTds = ADEN_ROWS.map(() => [])
     const cellInputs = ADEN_ROWS.map(() => [])
+    let scanTimers = []
+    let userInteracted = false
 
     function moveHighlight(row, col) {
       if (!box) return
@@ -285,9 +290,83 @@
       resetBtn.hidden = !edited
     }
 
+    function cancelReadPass() {
+      while (scanTimers.length > 0) {
+        window.clearTimeout(scanTimers.pop())
+      }
+      if (readLine) {
+        readLine.classList.remove('is-sweeping')
+        readLine.hidden = true
+      }
+      for (const tr of rowEls) {
+        tr.removeAttribute('data-scan-state')
+      }
+      updateStatusAndStyles()
+    }
+
+    function playReadPass() {
+      if (prefersReducedMotion()) return
+      cancelReadPass()
+
+      grid = ADEN_ROWS.map((r) => [...r.values])
+      for (let r = 0; r < ADEN_ROWS.length; r += 1) {
+        for (let c = 0; c < YEARS.length; c += 1) {
+          cellInputs[r][c].value = formatNum(grid[r][c])
+          cellTds[r][c].removeAttribute('data-wrong')
+        }
+      }
+      for (const tr of rowEls) {
+        tr.dataset.scanState = 'pending'
+      }
+
+      status.removeAttribute('data-mismatch')
+      statusHead.textContent = `0 of ${SUM_COUNT} sums match`
+      statusDetail.textContent = 'Reading printed rows and checking column sums.'
+      resetBtn.hidden = true
+
+      if (readLine) {
+        readLine.hidden = false
+        readLine.classList.remove('is-sweeping')
+        void readLine.getBoundingClientRect()
+        readLine.classList.add('is-sweeping')
+      }
+
+      const ROW_TIMES = [240, 520, 820, 1140, 1440, 1740, 2040]
+      ROW_TIMES.forEach((time, r) => {
+        scanTimers.push(
+          window.setTimeout(() => {
+            if (rowEls[r]) rowEls[r].dataset.scanState = 'active'
+            if (r === 2) statusHead.textContent = `5 of ${SUM_COUNT} sums match`
+            if (r === 5) statusHead.textContent = `10 of ${SUM_COUNT} sums match`
+            if (r === 6) statusHead.textContent = `${SUM_COUNT} of ${SUM_COUNT} sums match`
+          }, time),
+        )
+        scanTimers.push(
+          window.setTimeout(() => {
+            if (rowEls[r]) rowEls[r].dataset.scanState = 'done'
+          }, time + 240),
+        )
+      })
+
+      scanTimers.push(
+        window.setTimeout(() => {
+          if (readLine) {
+            readLine.classList.remove('is-sweeping')
+            readLine.hidden = true
+          }
+          for (const tr of rowEls) {
+            tr.removeAttribute('data-scan-state')
+          }
+          scanTimers = []
+          updateStatusAndStyles()
+        }, 2420),
+      )
+    }
+
     tbody.innerHTML = ''
     ADEN_ROWS.forEach((rowDef, r) => {
       const tr = document.createElement('tr')
+      rowEls.push(tr)
       if (rowDef.kind === 'Total' || rowDef.kind === 'Grand total') {
         tr.setAttribute('data-total', '')
       }
@@ -313,13 +392,19 @@
         input.value = formatNum(grid[r][c])
 
         input.addEventListener('input', () => {
+          userInteracted = true
+          if (scanTimers.length > 0) cancelReadPass()
           const digits = input.value.replace(/\D/g, '').slice(0, 9)
           const n = digits ? Number(digits) : 0
           grid[r][c] = n
           input.value = formatNum(n)
           updateStatusAndStyles()
         })
-        input.addEventListener('focus', () => moveHighlight(r, c))
+        input.addEventListener('focus', () => {
+          userInteracted = true
+          if (scanTimers.length > 0) cancelReadPass()
+          moveHighlight(r, c)
+        })
         input.addEventListener('pointerenter', () => moveHighlight(r, c))
 
         td.appendChild(input)
@@ -332,6 +417,8 @@
     })
 
     resetBtn.addEventListener('click', () => {
+      userInteracted = true
+      cancelReadPass()
       grid = ADEN_ROWS.map((r) => [...r.values])
       for (let r = 0; r < ADEN_ROWS.length; r += 1) {
         for (let c = 0; c < YEARS.length; c += 1) {
@@ -341,7 +428,29 @@
       updateStatusAndStyles()
     })
 
+    if (replayBtn) {
+      replayBtn.addEventListener('click', () => {
+        playReadPass()
+      })
+    }
+
     updateStatusAndStyles()
+
+    if ('IntersectionObserver' in window) {
+      let playedOnce = false
+      const obs = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return
+          obs.disconnect()
+          if (!playedOnce && !userInteracted && !prefersReducedMotion()) {
+            playedOnce = true
+            playReadPass()
+          }
+        },
+        { threshold: 0.35 },
+      )
+      obs.observe(section)
+    }
   }
 
   function copyText(text) {
