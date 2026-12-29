@@ -78,7 +78,7 @@
   no foreign key cascade so deleting a table or page never destroys audit evidence.
 - `project_entities(id, project_id, kind, canonical_name, external_id, authority, notes,
   created_by, created_at)` and `entity_mentions(id, project_id, column_name, mention_norm,
-  mention_raw, entity_id, status, decided_by, decided_at)` (v41, `UNIQUE(project_id, column_name,
+  mention_raw, entity_id, status, decided_by, decided_at)` (v42, `UNIQUE(project_id, column_name,
   mention_norm)`, `ON DELETE SET NULL` on `project_entities(id)`): project-scoped canonical
   entities and explicit mention links (`adapters/entities.py`; see `57-entity-layer.md`).
 - `collections(id, project_id, name, created_at, updated_at)` (migration 21): named groups of

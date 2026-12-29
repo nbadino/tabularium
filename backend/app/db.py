@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "41"
+SCHEMA_VERSION = "42"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -1021,7 +1021,7 @@ _MIGRATIONS: list[tuple[str, str]] = [
     ),
     # Entity layer: project-scoped canonical entities and explicit mention links (no auto-confirmation).
     (
-        "41",
+        "42",
         """
         CREATE TABLE IF NOT EXISTS project_entities (
             id             INTEGER PRIMARY KEY AUTOINCREMENT,

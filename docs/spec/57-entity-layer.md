@@ -35,7 +35,7 @@ mention grouping (`summarize_mentions`), and explicit resolution (`resolve_cell_
   rejection), `suggested` (no active decision, >= 1 candidate), or `unresolved` (no active decision,
   no candidate).
 
-## Persistence (schema v41)
+## Persistence (schema v42)
 
 - **Column mapping**: `projects.settings_json["entity_columns"]` maps `{column_name: kind}`.
   Clearing all columns removes the `entity_columns` key.

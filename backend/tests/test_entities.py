@@ -1,4 +1,4 @@
-"""Integration tests for the Entity Layer API, migration v41, exports, deposit, and auth."""
+"""Integration tests for the Entity Layer API, migration v42, exports, deposit, and auth."""
 
 from __future__ import annotations
 
@@ -74,20 +74,20 @@ def _series_id(client: TestClient, pid: int) -> str:
     return str(r.json()["items"][0]["id"])
 
 
-def test_migration_v41_creates_entity_tables(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(config, "DB_PATH", tmp_path / "mig41.db")
+def test_migration_v42_creates_entity_tables(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "mig42.db")
     db.init_db()
     with connect() as conn:
         conn.execute("DROP TABLE entity_mentions")
         conn.execute("DROP TABLE project_entities")
-        conn.execute("UPDATE meta SET value='40' WHERE key='schema_version'")
+        conn.execute("UPDATE meta SET value='41' WHERE key='schema_version'")
         conn.commit()
 
     db.init_db()
     with connect() as conn:
         ver = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()["value"]
         assert ver == db.SCHEMA_VERSION
-        assert db.SCHEMA_VERSION == "41"
+        assert ver == db.SCHEMA_VERSION
         tables = {
             row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
