@@ -60,7 +60,7 @@ image = (
     # vLLM 0.19 alone brings Transformers 4, which does not know the `glm_ocr` architecture. A
     # separate step, as in the Vast recipe: vLLM's own metadata refuses Transformers 5.
     .pip_install(f"vllm=={VLLM_VERSION}", "huggingface_hub[hf_transfer]")
-    .pip_install("transformers==5.3.0", "glmocr[selfhosted]")
+    .pip_install("transformers==5.4.0", "glmocr[selfhosted]==0.1.5")
     .env(
         {
             "HF_HOME": "/weights/hf-cache",

@@ -1848,8 +1848,8 @@ def test_teleocr_cloud_provision_installs_official_architecture_plugin():
 
     glm = cm.build_provision_recipe("glm-ocr")
     assert glm["vllm_version"] == "0.19.0"
-    assert glm["transformers_version"] == "5.3.0"
-    assert "glmocr[selfhosted]" in glm["pip_extra"]
+    assert glm["transformers_version"] == "5.4.0"
+    assert "glmocr[selfhosted]==0.1.5" in glm["pip_extra"]
     assert glm["native_remote_port"] == 8890
     assert glm["native_gateway_b64"]
     assert b"from glmocr import GlmOcr" in base64.b64decode(glm["native_gateway_b64"])
