@@ -110,6 +110,9 @@ def serve():
             + os.environ.get("TABULARIUM_GLM_SPECULATIVE_TOKENS", "3")
             + "}"
         ),
+        # glmocr sends images of up to 6144 tokens: vLLM's own estimate refuses above 6084.
+        "--max-num-batched-tokens",
+        "8192",
         "--served-model-name",
         "glm-ocr",
     ]

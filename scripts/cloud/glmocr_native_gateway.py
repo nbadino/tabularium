@@ -18,6 +18,20 @@ from starlette.concurrency import run_in_threadpool
 
 _lock = asyncio.Lock()
 _parser = None
+_failures: list[str] = []
+
+
+def _record_failures(client) -> None:
+    """The SDK drops a region vLLM refused and returns the page without it, as if it were blank."""
+    process = client.process
+
+    def checked(request_data):
+        response, status = process(request_data)
+        if status != 200:
+            _failures.append(str(response.get("error") or f"HTTP {status}"))
+        return response, status
+
+    client.process = checked
 
 
 async def _startup() -> None:
@@ -36,6 +50,7 @@ async def _startup() -> None:
             "pipeline.ocr_api.connect_timeout": 1800,
         },
     )
+    _record_failures(_parser._pipeline.ocr_client)
 
 
 async def _shutdown() -> None:
@@ -83,7 +98,10 @@ def _parse(body: bytes, generation: dict, max_pixels: int | None) -> dict:
         if max_pixels is not None:
             previous["max_pixels"] = page_loader.max_pixels
             page_loader.max_pixels = max_pixels
+        _failures.clear()
         result = parser.parse(body, save_layout_visualization=False)
+        if _failures:
+            raise RuntimeError(f"{len(_failures)} regions not read: {_failures[0]}")
         return {"json_result": result.json_result, "markdown_result": result.markdown_result or ""}
     finally:
         for key, value in previous.items():

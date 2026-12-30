@@ -563,7 +563,19 @@ def test_glm_native_gateway_configures_the_official_selfhosted_sdk(monkeypatch):
     gateway = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gateway)
     captured = {}
-    parser = object()
+    client = SimpleNamespace(process=lambda _request: ({"error": "image too large"}, 400))
+
+    class Parser:
+        config_model = SimpleNamespace(
+            pipeline=SimpleNamespace(page_loader=SimpleNamespace(max_pixels=1))
+        )
+        _pipeline = SimpleNamespace(ocr_client=client)
+
+        def parse(self, _body, **_kwargs):
+            client.process({})
+            return SimpleNamespace(json_result=[[]], markdown_result="")
+
+    parser = Parser()
     monkeypatch.setitem(
         sys.modules,
         "glmocr",
@@ -586,6 +598,9 @@ def test_glm_native_gateway_configures_the_official_selfhosted_sdk(monkeypatch):
         },
     }
     assert gateway._parser is parser
+    # The SDK returns an empty page here: the reader must learn that it was not read.
+    with pytest.raises(RuntimeError, match="1 regions not read: image too large"):
+        gateway._parse(b"page", {}, None)
 
 
 def test_mineru_keeps_official_layout_and_full_table_context():

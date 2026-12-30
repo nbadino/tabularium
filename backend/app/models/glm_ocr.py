@@ -65,6 +65,10 @@ SPEC = ModelSpec(
             serve_args=(
                 "--speculative-config",
                 '{"method": "mtp", "num_speculative_tokens": 3}',
+                # glmocr sends images of up to 6144 tokens; vLLM's own estimate stops at 6084
+                # and refuses the larger ones, which a full newspaper page reaches.
+                "--max-num-batched-tokens",
+                "8192",
             ),
             source="README GLM-OCR: vLLM MTP ufficiale + SDK self-hosted PP-DocLayout/OCR",
         )
