@@ -113,6 +113,9 @@ def serve():
         # glmocr sends images of up to 6144 tokens: vLLM's own estimate refuses above 6084.
         "--max-num-batched-tokens",
         "8192",
+        # An image plus the longest answer glmocr asks for (8192).
+        "--max-model-len",
+        "16384",
         # Without a size, vLLM builds a dummy video that takes 17 GB of RAM at start-up.
         "--limit-mm-per-prompt",
         '{"image": 1, "video": {"count": 0, "num_frames": 2, "width": 112, "height": 112}}',

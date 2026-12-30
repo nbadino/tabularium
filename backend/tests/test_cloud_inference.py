@@ -1842,7 +1842,7 @@ def test_vast_setup_ends_at_once_when_the_model_server_is_killed(tmp_path):
         timeout=90,
         check=False,
     )
-    assert "!! The model server stopped (exit code 137" in result.stderr
+    assert "!! The system killed the model server (exit code 137)" in result.stderr
     assert result.returncode == 137
     assert time.monotonic() - started < 20
 
@@ -1887,6 +1887,14 @@ def test_vast_ram_check_reads_the_container_limit(tmp_path, files, expected):
         check=True,
     )
     assert result.stdout.strip() == expected
+
+
+def test_glm_ocr_recipe_fits_the_vendor_requests_on_a_small_gpu():
+    """The model's own 131072 tokens did not start on 12 GB; an image and its answer need 14336."""
+    from app.services import serve_recipes
+
+    args = serve_recipes.recipe_for("glm-ocr").serve_args
+    assert 6144 + 8192 < int(args[args.index("--max-model-len") + 1]) <= 32768
 
 
 def test_glm_ocr_recipe_keeps_the_dummy_video_small():

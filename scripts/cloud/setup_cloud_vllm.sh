@@ -732,7 +732,11 @@ wait_for_pair() {
   RESULT=$?
   set -e
   if ! kill -0 "$MODEL_PID" 2>/dev/null; then
-    echo "!! The model server stopped (exit code $RESULT; 137 = killed by the system, usually for lack of RAM)." >&2
+    if [ "$RESULT" = 137 ]; then
+      echo "!! The system killed the model server (exit code 137), usually for lack of RAM." >&2
+    else
+      echo "!! The model server stopped (exit code $RESULT): the reason is in the lines above." >&2
+    fi
   fi
   exit "$RESULT"
 }
