@@ -2243,10 +2243,9 @@ def build_provision_recipe(
         draft_model_path=draft_model_dir,
         settings=user_settings,
     )
-    signature_argv = list(argv)
-    for index, value in enumerate(signature_argv[:-1]):
-        if value == "--api-key":
-            signature_argv[index + 1] = "<configured>"
+    signature_argv = [
+        "--api-key=<configured>" if value.startswith("--api-key=") else value for value in argv
+    ]
     config_signature = hashlib.sha256(
         json.dumps(
             {

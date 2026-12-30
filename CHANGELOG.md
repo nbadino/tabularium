@@ -56,7 +56,8 @@ Notable changes to Tabularium. The format follows
 - MinerU2.5, GLM-OCR and TeleOCR read pages on Modal, through the same vendor service used on Vast.ai.
   Before, their server started but no page could be read. Pages that take longer than Modal's 150-second
   request limit are read too. **Deploy these endpoints again.**
-- A Modal endpoint starts also when its API key begins with a dash, and vLLM no longer writes the key in its log.
+- A server on Modal or Vast.ai starts also when its API key begins with a dash, and vLLM no longer writes the key
+  in its log. On Vast.ai the key no longer shows in the process list, except with Unlimited-OCR-2.
 
 ## [0.10.0] - 2026-12-23
 

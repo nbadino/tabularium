@@ -84,11 +84,11 @@ def test_unlimited2_is_served_by_sglang_with_the_vendor_environment():
     recipe = serve_recipes.recipe_for("unlimited-ocr-2")
     assert recipe.runtime == "sglang"
     assert not recipe.installs_vllm
-    argv = serve_recipes.serve_argv(recipe, model_path="/m", port=8000, api_key="k")
+    argv = serve_recipes.serve_argv(recipe, model_path="/m", port=8000, api_key="-k")
     assert argv[:4] == ["-m", "sglang.launch_server", "--model-path", "/m"]
     assert argv[argv.index("--chat-template") + 1] == "unlimited-ocr"
     assert "--enable-custom-logit-processor" in argv
-    assert argv[-4:] == ["--served-model-name", "Unlimited-OCR-2", "--api-key", "k"]
+    assert argv[-3:] == ["--served-model-name", "Unlimited-OCR-2", "--api-key=-k"]
     assert dict(recipe.serve_env)["SGLANG_UOCR_MAX_PAGE_TOKENS"] == "20000"
 
     local = get_adapter("unlimited-ocr-2").serve_command("/m", 8001)

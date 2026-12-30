@@ -179,7 +179,7 @@ def test_serve_argv_is_the_gateway_with_workflow_flags():
     assert argv[argv.index("--workers") + 1] == "3"
     assert "--math" in argv and "--no-math" not in argv
     assert argv[argv.index("--served-model-name") + 1] == "indra-ocr"
-    assert argv[argv.index("--api-key") + 1] == "s3cret"
+    assert "s3cret" not in " ".join(argv)  # the gateway reads it from the environment
     # Defaults are not written: the gateway's own (Indra's) apply.
     plain = serve_recipes.serve_argv(recipe, model_path="/m", port=1)
     assert "--threads" not in plain and "--math" not in plain
