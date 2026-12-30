@@ -2676,6 +2676,11 @@ _PHASE_SECTION = "---tabularium-phases---"
 _TAIL_SECTION = "---tabularium-tail---"
 _ALIVE_MARKER = "tabularium-alive"
 _DEAD_MARKER = "tabularium-dead"
+# The setup script, and what it replaces itself with: MonkeyOCRv2, vLLM, SGLang, Indra OCR.
+_SERVER_PROCESSES = (
+    "[t]abularium_setup_cloud_vllm.sh|[s]erve[.]py|[v]llm.entrypoints|[s]glang[.]launch_server"
+    "|[i]ndra_native_gateway[.]py"
+)
 
 # Errors that appear when the server dies, not the script: `serve.py` exits with a Python
 # traceback and no "!!" diagnostic, so without these markers a dead process would still look
@@ -2727,9 +2732,8 @@ def provision_log(host: str, port: int, *, user: str = "root", lines: int = 80) 
     # told from a slow one, and the UI lies forever.
     cmd = _ssh_base_args(host, port, user) + [
         # The square brackets keep the pattern from finding the probe itself: `pgrep -f`
-        # compares command lines, its own shell included. SGLang (Unlimited-OCR-2) replaces the
-        # setup script with `sglang.launch_server`.
-        f"if pgrep -f '[t]abularium_setup_cloud_vllm.sh|[s]erve[.]py|[v]llm.entrypoints|[s]glang[.]launch_server' > /dev/null 2>&1; "
+        # compares command lines, its own shell included.
+        f"if pgrep -f '{_SERVER_PROCESSES}' > /dev/null 2>&1; "
         f"then echo {_ALIVE_MARKER}; else echo {_DEAD_MARKER}; fi; "
         "pgrep -af '[t]abularium_idle_stop.py --minutes'; "
         f"if [ -f {REMOTE_LOG_PATH} ]; then "
@@ -2771,7 +2775,10 @@ def provision_log(host: str, port: int, *, user: str = "root", lines: int = 80) 
         # Unexpected format (different shell, truncated command): the tail stays readable even
         # without the markers section.
         markers_seen, log = output, output
-    ready = any(marker in line for line in markers_seen for marker in _PROVISION_READY)
+    started = any(marker in line for line in markers_seen for marker in _PROVISION_READY)
+    # The log outlives the server: after a crash, or a pause of the instance, it still says that
+    # the server started.
+    ready = started and not any(line.strip() == _DEAD_MARKER for line in output)
     # There is one log per instance, whatever model was prepared: without knowing whose it is,
     # the UI attributed a Qwen3-VL's failure to MonkeyOCRv2.
     adapter_id = next(
@@ -2832,7 +2839,10 @@ def provision_log(host: str, port: int, *, user: str = "root", lines: int = 80) 
     # breaks off without saying so.
     failed = bool(failure) or (not ready and not alive)
     if failed and not failure:
-        failure = log[-1] if log else "the setup process is no longer running"
+        if started:
+            failure = "the server had started but is no longer running: prepare the GPU again"
+        else:
+            failure = log[-1] if log else "the setup process is no longer running"
     # A dead process without an error line is the worst case: the script exited on a failed
     # command under `set -e` and the log ends halfway.
     return {

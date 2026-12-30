@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import time
@@ -1568,6 +1569,55 @@ def test_provision_log_calls_a_dead_process_failed(monkeypatch, tmp_path):
     assert out["failed"] is True
     assert out["phase"] == "failed"
     assert "Engine core initialization failed" in out["error"]
+
+
+@pytest.mark.parametrize(
+    ("marker", "last_line", "ready", "phase", "error"),
+    [
+        ("_ALIVE_MARKER", "", True, "ready", ""),
+        # A paused and resumed instance: the log is still there, the server is not.
+        ("_DEAD_MARKER", "", False, "failed", "no longer running"),
+        ("_DEAD_MARKER", "!! The system killed the model server", False, "failed", "killed"),
+    ],
+)
+def test_provision_log_does_not_call_a_stopped_server_ready(
+    monkeypatch, tmp_path, marker, last_line, ready, phase, error
+):
+    monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
+
+    class Result:
+        returncode = 0
+        stderr = ""
+        stdout = "\n".join(
+            [
+                getattr(cloud_manager, marker),
+                cloud_manager._PHASE_SECTION,
+                "INFO:     Application startup complete.",
+                last_line,
+                cloud_manager._TAIL_SECTION,
+                'INFO: "GET /v1/models HTTP/1.1" 200 OK',
+            ]
+        )
+
+    monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: Result())
+    out = cloud_manager.provision_log("ssh5.vast.ai", 34567)
+    assert (out["ready"], out["phase"], out["failed"]) == (ready, phase, not ready)
+    assert error in out["error"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "bash /root/tabularium_setup_cloud_vllm.sh --port 8888",
+        "/root/env/bin/python /root/MonkeyOCRv2/parsing/serve.py --port 8888",
+        "/root/env/bin/python -m vllm.entrypoints.cli.main serve /root/models/x",
+        "/root/env/bin/python -m sglang.launch_server --model-path /root/models/x",
+        "/root/env/bin/python /root/env/indra_native_gateway.py --model-dir /root/models/x",
+    ],
+)
+def test_every_vast_server_process_counts_as_alive(command):
+    """One the pattern misses would look stopped while it runs, as Indra OCR did."""
+    assert re.search(cloud_manager._SERVER_PROCESSES, command)
 
 
 def test_provision_log_keeps_a_live_setup_in_progress(monkeypatch, tmp_path):

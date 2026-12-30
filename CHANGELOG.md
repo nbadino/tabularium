@@ -64,6 +64,8 @@ Notable changes to Tabularium. The format follows
   empty. The RAM check before the installation now reads the limit of the rented container, not the RAM of the whole
   machine. When the model server of GLM-OCR or MinerU2.5 stops, the setup fails at once instead of waiting up to 30
   minutes on a paid GPU.
+- The Vast.ai panel no longer shows a server as ready after it stopped, for example when a paused GPU is started
+  again: it says that the GPU must be prepared again. Indra OCR no longer looks failed while it starts.
 
 ## [0.10.0] - 2026-12-23
 
