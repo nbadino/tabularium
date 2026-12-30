@@ -293,11 +293,34 @@ if [ "$GPU_FREE_VRAM_GB" -lt "$RECIPE_MIN_VRAM_GB" ]; then
 fi
 echo ">> VRAM preflight: ${GPU_FREE_VRAM_GB} GB free; recipe budget ${RECIPE_MIN_VRAM_GB} GB — OK."
 
+# KB still free under the container's own memory limit; prints nothing without a limit.
+# Rented machines are shared: /proc/meminfo shows the whole host, not the part we may use.
+container_free_kb() {
+  local limit usage stat cache
+  if [ -r "$1/memory.max" ]; then
+    limit=$(cat "$1/memory.max"); usage=$(cat "$1/memory.current"); stat="$1/memory.stat"
+    cache='^(in)?active_file$'
+  elif [ -r "$1/memory/memory.limit_in_bytes" ]; then
+    limit=$(cat "$1/memory/memory.limit_in_bytes"); usage=$(cat "$1/memory/memory.usage_in_bytes")
+    stat="$1/memory/memory.stat"; cache='^total_(in)?active_file$'
+  else
+    return 0
+  fi
+  [[ "$limit" =~ ^[0-9]+$ ]] || return 0
+  # The file cache counts as used but is given back on demand.
+  awk -v limit="$limit" -v usage="$usage" -v cache="$cache" \
+    '$1 ~ cache {usage -= $2} END {printf "%d\n", (limit - usage) / 1024}' "$stat"
+}
+
 # Read MemAvailable (not total RAM) so concurrent processes are accounted for.
 RAM_AVAILABLE_KB=$(awk '/^MemAvailable:/ {print $2; exit}' /proc/meminfo 2>/dev/null || true)
 if ! [[ "$RAM_AVAILABLE_KB" =~ ^[0-9]+$ ]]; then
   echo "!! RAM preflight failed: MemAvailable not readable from /proc/meminfo." >&2
   exit 2
+fi
+RAM_CONTAINER_KB=$(container_free_kb /sys/fs/cgroup || true)
+if [[ "$RAM_CONTAINER_KB" =~ ^-?[0-9]+$ ]] && [ "$RAM_CONTAINER_KB" -lt "$RAM_AVAILABLE_KB" ]; then
+  RAM_AVAILABLE_KB="$RAM_CONTAINER_KB"
 fi
 RAM_AVAILABLE_GB=$((RAM_AVAILABLE_KB / 1024 / 1024))
 if [ "$RAM_AVAILABLE_GB" -lt "$RECIPE_MIN_RAM_GB" ]; then
@@ -699,6 +722,21 @@ if [ -n "$API_KEY" ]; then
   echo ">> Authentication enabled with a secret API key."
 fi
 
+# Run the vendor gateway and the model server until one of them stops, then stop the other.
+wait_for_pair() {
+  # KILL for the gateway: while it waits for the model server it does not react to TERM, and
+  # the rented GPU would stay idle for as long as that wait lasts.
+  trap 'kill -KILL "$GATEWAY_PID" 2>/dev/null || true; kill "$MODEL_PID" 2>/dev/null || true; wait 2>/dev/null || true' EXIT TERM INT
+  set +e
+  wait -n "$GATEWAY_PID" "$MODEL_PID"
+  RESULT=$?
+  set -e
+  if ! kill -0 "$MODEL_PID" 2>/dev/null; then
+    echo "!! The model server stopped (exit code $RESULT; 137 = killed by the system, usually for lack of RAM)." >&2
+  fi
+  exit "$RESULT"
+}
+
 # The old server, when verified and replaceable, was already stopped before the VRAM check. Do
 # not kill unrelated GPU processes or listeners here.
 
@@ -758,12 +796,7 @@ if [ "$RECIPE_ADAPTER" = "glm-ocr" ]; then
   GATEWAY_PID=$!
   "$PY_BIN" "${SERVE_ARGV[@]}" >> "$REMOTE_LOG_PATH" 2>&1 < /dev/null &
   MODEL_PID=$!
-  trap 'kill "$GATEWAY_PID" "$MODEL_PID" 2>/dev/null || true; wait 2>/dev/null || true' EXIT TERM INT
-  set +e
-  wait -n "$GATEWAY_PID" "$MODEL_PID"
-  RESULT=$?
-  set -e
-  exit "$RESULT"
+  wait_for_pair
 fi
 
 if [ "$RECIPE_ADAPTER" = "mineru2.5" ]; then
@@ -822,12 +855,7 @@ PY
     --port "$RECIPE_NATIVE_REMOTE_PORT" --no-access-log \
     >> "$REMOTE_LOG_PATH" 2>&1 < /dev/null &
   GATEWAY_PID=$!
-  trap 'kill "$GATEWAY_PID" "$MODEL_PID" 2>/dev/null || true; wait 2>/dev/null || true' EXIT TERM INT
-  set +e
-  wait -n "$GATEWAY_PID" "$MODEL_PID"
-  RESULT=$?
-  set -e
-  exit "$RESULT"
+  wait_for_pair
 fi
 
 if [ "$RECIPE_RUNTIME" = "indra-native" ]; then

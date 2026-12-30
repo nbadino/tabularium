@@ -69,6 +69,10 @@ SPEC = ModelSpec(
                 # and refuses the larger ones, which a full newspaper page reaches.
                 "--max-num-batched-tokens",
                 "8192",
+                # At start-up vLLM builds a dummy video of 600 frames (17 GB of RAM) even with a
+                # limit of 0 videos: the size must be given too, or a 16 GB machine kills it.
+                "--limit-mm-per-prompt",
+                '{"image": 1, "video": {"count": 0, "num_frames": 2, "width": 112, "height": 112}}',
             ),
             source="README GLM-OCR: vLLM MTP ufficiale + SDK self-hosted PP-DocLayout/OCR",
         )
