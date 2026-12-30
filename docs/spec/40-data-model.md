@@ -76,6 +76,9 @@
   verdict, reader_id, read_at)` (v41): frozen random cell samples and blind readings
   (`adapters/audits.py`; see `56-quality-audit.md`). `block_id` and `page_id` intentionally have
   no foreign key cascade so deleting a table or page never destroys audit evidence.
+  `quality_audits.risk_snapshot_json` (v44, nullable): `{pages: {page_id: {score, checked, revision}},
+  strata: [...]}`, the risk of the open pages at the draw; `NULL` on audits drawn before v44
+  (see `58-selective-risk-control.md`).
 - `project_entities(id, project_id, kind, canonical_name, external_id, authority, notes,
   created_by, created_at)` and `entity_mentions(id, project_id, column_name, mention_norm,
   mention_raw, entity_id, status, decided_by, decided_at)` (v42, `UNIQUE(project_id, column_name,

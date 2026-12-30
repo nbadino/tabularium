@@ -341,7 +341,7 @@ export const en: Dict = {
     uncertified: 'Uncertified',
     notCalibrated: 'Not calibrated',
     certifiedSummary:
-      'Certified low risk: {lowRisk} of {population} pages at error bound {alpha}%, {confidence}% confidence.',
+      'Certified low risk: {lowRisk} of the {population} pages of the series awaiting review when the audit was drawn, error bound {alpha}%, {confidence}% confidence.',
     uncertifiedSummary: 'No certified threshold at error bound {alpha}%, {confidence}% confidence.',
     promptCloseAudit:
       'Close a blind quality audit in the Tables tab to calibrate selective risk control.',
@@ -371,6 +371,9 @@ export const en: Dict = {
     reasonNoNonemptyStrata: 'The selected audit contains no non-empty strata to calibrate.',
     reasonSomeStrata:
       'At least one non-empty stratum could not be certified at the target error bound.',
+    reasonNoCommonThreshold: 'No single threshold holds in every stratum.',
+    reasonOutdated:
+      'This calibration comes from a version that also certified pages it had not audited: calibrate again.',
     citationLabel: 'Citable summary',
     copyCitation: 'Copy citation',
     copied: 'Copied',
@@ -5251,7 +5254,11 @@ export const en: Dict = {
       reset_has_blocks:
         'the page has annotated blocks: the reset changes the coordinates. Pass ?confirm=true to delete them and start over.',
       restore_confirm: 'destructive restore: confirmation required',
+      risk_audit_no_scores:
+        'this audit was drawn before risk scores were saved with it: draw a new audit',
       risk_audit_not_closed: 'close the quality audit before calibrating selective risk control',
+      risk_audit_verified_only:
+        'this audit covers verified cells only, which says nothing about pages still to review: draw one over all rows',
       risk_no_closed_audit: 'no closed quality audit is available for this project',
       role_invalid: 'invalid role: {role}',
       row_columns_cardinality: 'row_columns: invalid number of inner boundaries',

@@ -33,6 +33,10 @@ with a 95 % Wilson score interval.
    and `rate: null` so auditors cannot stop early when results look favorable. Closing requires
    every cell to be read and every disagreement settled (`409 audit_incomplete` otherwise).
 
+The draw also freezes the risk score of the open pages (`risk_snapshot_json`), which selective risk
+control calibrates on. It is not returned by the audit endpoints, because it would hint at which
+pages look wrong while the audit is read blind.
+
 ## Statistics and invariants
 
 - **Unit**: individual cell (`(block_id, r, c)`), never whole-page clusters.

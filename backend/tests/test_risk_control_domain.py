@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 
 import pytest
 from app.domain import audit as audit_domain
@@ -288,3 +289,51 @@ def test_weighted_consensus_and_confidence_summary() -> None:
     assert weighted["confidence"]["mean_entropy"] == pytest.approx(0.1)
     assert weighted["confidence"]["min_margin"] == pytest.approx(2.0)
     assert weighted["confidence"]["min_logprob"] == pytest.approx(-0.2)
+
+
+def _obs(stratum: str, score: float, n: int, *, wrong: bool = False) -> list[rc.RiskObservation]:
+    return [
+        rc.RiskObservation(
+            item_id=f"{stratum}-{score}-{i}", stratum=stratum, score=score, is_error=wrong
+        )
+        for i in range(n)
+    ]
+
+
+def test_global_threshold_must_have_passed_in_every_stratum() -> None:
+    # A passes only at a high threshold, B only at a low one. The minimum of the two (0.45) was
+    # never certified in A, where all 5 audited cells below it are wrong.
+    a = _obs("A", 0.05, 5, wrong=True) + _obs("A", 0.6, 1000)
+    b = _obs("B", 0.05, 400) + _obs("B", 0.5, 100, wrong=True)
+    res = rc.calibrate_mondrian_ltt(a + b, alpha=0.02, delta=0.05)
+    assert res.strata["A"].certified and res.strata["B"].certified
+    assert res.certified is False
+    assert res.global_threshold is None
+    assert res.reason == "no_common_threshold"
+
+
+def test_stratum_without_audited_cells_blocks_the_certificate() -> None:
+    res = rc.calibrate_mondrian_ltt(
+        _obs("Tons", 0.05, 800), alpha=0.02, delta=0.05, required_strata=("Tons", "Port")
+    )
+    assert res.active_strata_count == 2
+    assert res.strata["Port"].reason == "no_observations"
+    assert res.certified is False
+
+
+def test_random_draw_keeps_the_promised_confidence_when_errors_cluster_on_pages() -> None:
+    # 400 pages of 25 cells; half the cells of 20 pages are wrong, so the true rate is 2.6%.
+    population = [i % 2 == 0 and page < 20 for page in range(400) for i in range(25)]
+    rate = sum(population) / len(population)
+    rng = random.Random(3)
+    runs = 400
+    false_certificates = sum(
+        rc.calibrate_ltt(
+            [rc.RiskObservation("c", "a", 0.05, wrong) for wrong in rng.sample(population, 1000)],
+            alpha=rate - 1e-4,
+            delta=0.05,
+            grid=(0.05,),
+        ).certified
+        for _ in range(runs)
+    )
+    assert false_certificates / runs <= 0.05

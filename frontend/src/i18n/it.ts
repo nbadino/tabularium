@@ -345,7 +345,7 @@ export const it = {
     uncertified: 'Non certificato',
     notCalibrated: 'Non calibrato',
     certifiedSummary:
-      'Basso rischio certificato: {lowRisk} di {population} pagine con errore massimo {alpha}%, confidenza {confidence}%.',
+      'Basso rischio certificato: {lowRisk} delle {population} pagine della serie ancora da rivedere all’estrazione dell’audit, errore massimo {alpha}%, confidenza {confidence}%.',
     uncertifiedSummary:
       'Nessuna soglia certificata con errore massimo {alpha}%, confidenza {confidence}%.',
     promptCloseAudit:
@@ -377,6 +377,9 @@ export const it = {
       'Nessuna soglia rispetta il limite di errore dopo la correzione Holm-Bonferroni.',
     reasonNoNonemptyStrata: "L'audit selezionato non contiene strati non vuoti da calibrare.",
     reasonSomeStrata: 'Almeno uno strato non vuoto non può essere certificato al limite indicato.',
+    reasonNoCommonThreshold: 'Nessuna soglia vale per tutti gli strati insieme.',
+    reasonOutdated:
+      'Questa calibrazione viene da una versione che certificava anche pagine non auditate: calibra di nuovo.',
     citationLabel: 'Frase citabile',
     copyCitation: 'Copia citazione',
     copied: 'Copiato',
@@ -5368,8 +5371,12 @@ export const it = {
       reset_has_blocks:
         'la pagina ha blocchi annotati: il reset cambia le coordinate. Passa ?confirm=true per eliminarli e ripartire.',
       restore_confirm: 'restore distruttivo: conferma richiesta',
+      risk_audit_no_scores:
+        'questo audit è stato estratto prima che i punteggi di rischio venissero salvati: estrai un nuovo audit',
       risk_audit_not_closed:
         'chiudi l’audit di qualità prima di calibrare il controllo del rischio',
+      risk_audit_verified_only:
+        'questo audit copre solo celle verificate e non dice nulla sulle pagine ancora da rivedere: estrai un audit su tutte le righe',
       risk_no_closed_audit: 'nessun audit di qualità chiuso è disponibile per questo progetto',
       role_invalid: 'ruolo non valido: {role}',
       row_columns_cardinality: 'row_columns: cardinalità dei confini interni non valida',

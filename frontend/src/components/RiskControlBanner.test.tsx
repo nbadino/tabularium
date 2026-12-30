@@ -109,7 +109,7 @@ const certifiedStatus: RiskControlStatus = {
         ],
       },
       citable_sentence:
-        'Selective risk control (Learn-Then-Test, Clopper-Pearson exact binomial bounds, Holm-Bonferroni step-down) certifies 6 of 10 pages (60.0%) below risk threshold 0.25, bounding the cell error rate at or below 2.0% with 95% confidence across 240 audited cells.',
+        'Selective risk control (Learn-Then-Test, Clopper-Pearson exact binomial bounds, Holm-Bonferroni step-down) places 6 of the 10 pages of the audited series that were awaiting review when the audit was drawn (60.0%) below risk threshold 0.25; at that time at most 2.0% of the legible, non-empty table cells on them were wrong (95% confidence, 240 audited cells).',
     },
     created_by: 1,
     created_at: '2026-01-01T00:00:00Z',
@@ -137,7 +137,7 @@ const certifiedStatus: RiskControlStatus = {
   low_risk_pages: 6,
   has_logprobs: false,
   citable_sentence:
-    'Selective risk control (Learn-Then-Test, Clopper-Pearson exact binomial bounds, Holm-Bonferroni step-down) certifies 6 of 10 pages (60.0%) below risk threshold 0.25, bounding the cell error rate at or below 2.0% with 95% confidence across 240 audited cells.',
+    'Selective risk control (Learn-Then-Test, Clopper-Pearson exact binomial bounds, Holm-Bonferroni step-down) places 6 of the 10 pages of the audited series that were awaiting review when the audit was drawn (60.0%) below risk threshold 0.25; at that time at most 2.0% of the legible, non-empty table cells on them were wrong (95% confidence, 240 audited cells).',
 }
 
 describe('RiskControlBanner', () => {
@@ -176,7 +176,7 @@ describe('RiskControlBanner', () => {
     )
     expect(
       await screen.findByText(
-        /Certified low risk: 6 of 10 pages at error bound 2%, 95% confidence/,
+        /Certified low risk: 6 of the 10 pages of the series .* error bound 2%, 95% confidence/,
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy citation' })).toBeInTheDocument()
@@ -187,6 +187,20 @@ describe('RiskControlBanner', () => {
     expect(container.textContent).not.toContain('·')
   })
 
+  it('explains why a certificate is missing when no threshold holds in every stratum', async () => {
+    setLocale('en')
+    vi.mocked(apiGet).mockResolvedValueOnce({
+      ...certifiedStatus,
+      certified: false,
+      reason: 'no_common_threshold',
+      citable_sentence: null,
+    })
+    renderBanner(true)
+    expect(
+      await screen.findByText(/No single threshold holds in every stratum/),
+    ).toBeInTheDocument()
+  })
+
   it('hides calibration controls for read-only viewers', async () => {
     setLocale('en')
     vi.mocked(apiGet).mockResolvedValueOnce(certifiedStatus)
@@ -194,7 +208,7 @@ describe('RiskControlBanner', () => {
 
     expect(
       await screen.findByText(
-        /Certified low risk: 6 of 10 pages at error bound 2%, 95% confidence/,
+        /Certified low risk: 6 of the 10 pages of the series .* error bound 2%, 95% confidence/,
       ),
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Calibrate' })).not.toBeInTheDocument()

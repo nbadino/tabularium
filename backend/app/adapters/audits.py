@@ -32,6 +32,9 @@ def _decode_audit(row: Any) -> dict[str, Any]:
         except (TypeError, ValueError):
             parsed = default
         item[dst] = parsed
+    # NULL: drawn before page risk was frozen at the draw (migration v44).
+    raw_snapshot = item.pop("risk_snapshot_json")
+    item["risk_snapshot"] = json.loads(raw_snapshot) if raw_snapshot else None
     return item
 
 
@@ -103,6 +106,7 @@ def create_audit_with_cells(
     strata_counts: dict[str, dict[str, Any]],
     created_by: int | None,
     cells: Sequence[dict[str, Any]],
+    risk_snapshot: dict[str, Any],
 ) -> dict[str, Any]:
     """Insert a quality audit header and all frozen sampled cells in one transaction."""
     created_at = _now_iso()
@@ -110,8 +114,8 @@ def create_audit_with_cells(
         cursor = conn.execute(
             "INSERT INTO quality_audits ("
             "project_id, series_key, columns_json, scope_json, seed, size, population, "
-            "strata_counts_json, created_by, created_at, closed_at"
-            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+            "strata_counts_json, created_by, created_at, closed_at, risk_snapshot_json"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
             (
                 project_id,
                 series_key,
@@ -123,6 +127,7 @@ def create_audit_with_cells(
                 json.dumps(strata_counts, ensure_ascii=False),
                 created_by,
                 created_at,
+                json.dumps(risk_snapshot, ensure_ascii=False),
             ),
         )
         audit_id = int(cursor.lastrowid or 0)

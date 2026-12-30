@@ -349,7 +349,7 @@ export const fr: Dict = {
     uncertified: 'Non certifié',
     notCalibrated: 'Non calibré',
     certifiedSummary:
-      'Faible risque certifié : {lowRisk} sur {population} pages à erreur maximale {alpha} %, confiance {confidence} %.',
+      'Faible risque certifié : {lowRisk} des {population} pages de la série encore à relire lors du tirage de l’audit, erreur maximale {alpha} %, confiance {confidence} %.',
     uncertifiedSummary:
       'Aucun seuil certifié à erreur maximale {alpha} %, confiance {confidence} %.',
     promptCloseAudit:
@@ -382,6 +382,9 @@ export const fr: Dict = {
     reasonNoNonemptyStrata: 'L’audit sélectionné ne contient aucune strate non vide à calibrer.',
     reasonSomeStrata:
       'Au moins une strate non vide n’a pas pu être certifiée au seuil d’erreur cible.',
+    reasonNoCommonThreshold: 'Aucun seuil ne vaut pour toutes les strates à la fois.',
+    reasonOutdated:
+      'Cette calibration vient d’une version qui certifiait aussi des pages non auditées : recalibrez.',
     citationLabel: 'Phrase citable',
     copyCitation: 'Copier la citation',
     copied: 'Copié',
@@ -5425,7 +5428,11 @@ export const fr: Dict = {
       reset_has_blocks:
         'la page contient des blocs annotés : la réinitialisation change les coordonnées. Passez ?confirm=true pour les supprimer et repartir de zéro.',
       restore_confirm: 'restauration destructive : confirmation requise',
+      risk_audit_no_scores:
+        'cet audit a été tiré avant l’enregistrement des scores de risque : tirez un nouvel audit',
       risk_audit_not_closed: 'clôturez l’audit de qualité avant de calibrer le contrôle du risque',
+      risk_audit_verified_only:
+        'cet audit ne couvre que des cellules vérifiées et ne dit rien des pages encore à relire : tirez un audit sur toutes les lignes',
       risk_no_closed_audit: 'aucun audit de qualité clôturé n’est disponible pour ce projet',
       role_invalid: 'rôle invalide : {role}',
       row_columns_cardinality: 'row_columns : nombre de limites internes invalide',

@@ -4,6 +4,10 @@ Pure domain module: values in, values out. Zero SQL, zero HTTP, zero PyTorch.
 Implements finite-sample distribution-free calibration over a fixed threshold grid using exact
 binomial tail probabilities in log-space, Holm-Bonferroni FWER step-down, and Mondrian
 per-stratum delta/G allocation with empty-cell isolation via ``domain.audit.EMPTY_STRATUM``.
+
+The binomial test is valid because the audit draws cells at random from a fixed set of tables:
+errors may cluster on pages, the draw does not. It therefore says something about the pages that
+were drawn from, with the scores they had at the draw, and about no other page.
 """
 
 from __future__ import annotations
@@ -346,8 +350,14 @@ def calibrate_mondrian_ltt(
     alpha: float = 0.02,
     delta: float = 0.05,
     grid: Sequence[float] | None = None,
+    required_strata: Sequence[str] = (),
 ) -> MondrianLttResult:
     """Run Mondrian LTT calibration across active non-empty strata with ``delta / G`` budget.
+
+    The global threshold is the largest one certified in *every* stratum. The error rate below a
+    threshold is not monotone, so the smallest of the strata's own thresholds proves nothing about
+    the other strata. ``required_strata`` names the strata of the population: one that received no
+    audited cell blocks the certificate instead of being forgotten.
 
     Empty cells (``EMPTY_STRATUM``) are isolated from the non-empty strata and evaluated
     separately so sparse tables never dilute the headline risk guarantee.
@@ -369,7 +379,7 @@ def calibrate_mondrian_ltt(
     overall = calibrate_ltt(non_empty, alpha=a, delta=d, grid=grid)
     empty_res = calibrate_ltt(empty_obs, alpha=a, delta=d, grid=grid) if empty_obs else None
 
-    active_names = sorted(by_stratum)
+    active_names = sorted(set(by_stratum) | (set(required_strata) - {EMPTY_STRATUM}))
     num_strata = len(active_names)
     if num_strata == 0:
         return MondrianLttResult(
@@ -388,22 +398,25 @@ def calibrate_mondrian_ltt(
 
     delta_g = d / num_strata
     strata_results = {
-        name: calibrate_ltt(by_stratum[name], alpha=a, delta=delta_g, grid=grid)
+        name: calibrate_ltt(by_stratum.get(name, []), alpha=a, delta=delta_g, grid=grid)
         for name in active_names
     }
     all_certified = all(res.certified for res in strata_results.values())
-    global_threshold = (
-        min(res.threshold for res in strata_results.values() if res.threshold is not None)
-        if all_certified
-        else None
+    common = set.intersection(
+        *({pt.threshold for pt in res.grid if pt.rejected} for res in strata_results.values())
     )
-    reason = None if all_certified else "some_strata_uncertified"
+    global_threshold = max(common) if common else None
+    reason: str | None = None
+    if not all_certified:
+        reason = "some_strata_uncertified"
+    elif global_threshold is None:
+        reason = "no_common_threshold"
 
     return MondrianLttResult(
         alpha=a,
         delta=d,
         delta_per_stratum=delta_g,
-        certified=all_certified,
+        certified=global_threshold is not None,
         all_strata_certified=all_certified,
         global_threshold=global_threshold,
         overall=overall,
@@ -431,8 +444,9 @@ def citable_risk_sentence(summary: Mapping[str, Any]) -> str:
     share = (low_risk / population * 100.0) if population > 0 else 0.0
     return (
         f"Selective risk control (Learn-Then-Test, Clopper-Pearson exact binomial bounds, "
-        f"Holm-Bonferroni step-down) certifies {low_risk} of {population} pages "
-        f"({share:.1f}%) below risk threshold {threshold:.2f}, bounding the cell error rate "
-        f"at or below {alpha_pct:.1f}% with {conf_pct:.0f}% confidence across {n_cells} "
-        f"audited cells."
+        f"Holm-Bonferroni step-down) places {low_risk} of the {population} pages of the audited "
+        f"series that were awaiting review when the audit was drawn ({share:.1f}%) below risk "
+        f"threshold {threshold:.2f}; at that time at most {alpha_pct:.1f}% of the legible, "
+        f"non-empty table cells on them were wrong ({conf_pct:.0f}% confidence, {n_cells} "
+        f"audited cells)."
     )

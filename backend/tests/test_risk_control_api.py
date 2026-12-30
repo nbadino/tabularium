@@ -100,6 +100,7 @@ def _create_closed_audit(
     verified_only: bool = False,
     closed: bool = True,
     verdicts: dict[int, str] | None = None,
+    snapshot: dict | None = None,
 ) -> int:
     scope = {"verified_only": verified_only, "continuations": True, "stratify": "none"}
     with connect() as conn:
@@ -120,6 +121,11 @@ def _create_closed_audit(
             ).lastrowid
             or 0
         )
+        if snapshot is not None:
+            conn.execute(
+                "UPDATE quality_audits SET risk_snapshot_json=? WHERE id=?",
+                (json.dumps(snapshot), audit_id),
+            )
         for i in range(n_cells):
             verdict = (verdicts or {}).get(i, "match")
             text = "10"
@@ -134,11 +140,11 @@ def _create_closed_audit(
     return audit_id
 
 
-def test_schema_v43_and_consensus_confidence_nullable(project_env) -> None:
+def test_schema_and_consensus_confidence_nullable(project_env) -> None:
     pid = project_env["project_id"]
     with connect() as conn:
         ver = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()["value"]
-        assert ver == db.SCHEMA_VERSION == "43"
+        assert ver == db.SCHEMA_VERSION == "44"
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(consensus_outputs)")}
         assert "confidence_json" in cols
         tables = {
@@ -239,9 +245,16 @@ def test_calibrate_review_queue_sort_and_deposit_scope_guard(project_env) -> Non
     good_page, good_block = _add_page(pid, "good.png", GOOD_TABLE, confirmed=0)
     bad_page, _bad_block = _add_page(pid, "bad.png", BAD_TABLE, confirmed=0)
 
+    snapshot = {
+        "pages": {
+            str(good_page): {"score": 0.15, "checked": True, "revision": 0},
+            str(bad_page): {"score": 0.8, "checked": True, "revision": 0},
+        },
+        "strata": ["__nonempty__"],
+    }
     # Underpowered audit (n=220, M=20 -> p=0.98^220=0.0117 > 0.05/20=0.0025) must stay uncertified.
     small_audit_id = _create_closed_audit(
-        pid, good_page, good_block, n_cells=220, verified_only=False
+        pid, good_page, good_block, n_cells=220, verified_only=False, snapshot=snapshot
     )
     # Verdict convention: ambiguous & auditor_misread are NOT dataset errors.
     # n=320 satisfies 0.98^320 = 0.00155 <= 0.05/20 = 0.0025 so Holm-Bonferroni certifies.
@@ -252,6 +265,7 @@ def test_calibrate_review_queue_sort_and_deposit_scope_guard(project_env) -> Non
         n_cells=320,
         verified_only=False,
         verdicts={0: "ambiguous", 1: "auditor_misread"},
+        snapshot=snapshot,
     )
     # Set real series_key matching the table series of good_page/bad_page.
     with TestClient(app) as client:
@@ -339,28 +353,115 @@ def test_calibrate_review_queue_sort_and_deposit_scope_guard(project_env) -> Non
         dp2 = json.loads(files2["datapackage.json"])
         assert "risk_control" not in dp2["provenance"]
 
-        # Newer calibration with verified_only=False must NOT shadow an earlier verified_only=True cert.
+        # Cells a person already verified say nothing about the pages still to review.
         verified_audit_id = _create_closed_audit(
-            pid, good_page, good_block, n_cells=320, verified_only=True
+            pid, good_page, good_block, n_cells=320, verified_only=True, snapshot=snapshot
         )
-        unverified_newer_id = _create_closed_audit(
-            pid, good_page, good_block, n_cells=320, verified_only=False
+        refused = client.post(
+            f"/api/projects/{pid}/risk-control/calibrate", json={"audit_id": verified_audit_id}
         )
-        cal_v = client.post(
-            f"/api/projects/{pid}/risk-control/calibrate",
-            json={"alpha": 0.02, "delta": 0.05, "audit_id": verified_audit_id},
+        assert refused.status_code == 409
+        # An audit drawn before scores were frozen cannot certify anything.
+        old_audit_id = _create_closed_audit(pid, good_page, good_block, n_cells=320)
+        refused = client.post(
+            f"/api/projects/{pid}/risk-control/calibrate", json={"audit_id": old_audit_id}
         )
-        assert cal_v.status_code == 200 and cal_v.json()["certified"] is True
-        cal_u = client.post(
-            f"/api/projects/{pid}/risk-control/calibrate",
-            json={"alpha": 0.02, "delta": 0.05, "audit_id": unverified_newer_id},
-        )
-        assert cal_u.status_code == 200 and cal_u.json()["certified"] is True
+        assert refused.status_code == 409
+        # Without an explicit audit, the usable one is picked, not the newest.
+        auto = client.post(f"/api/projects/{pid}/risk-control/calibrate", json={})
+        assert auto.status_code == 200, auto.text
+        assert auto.json()["calibration"]["audit_id"] == audit_id
 
-        cert = risk_control.deposit_certificate(
-            pid,
-            [verified_audit_id, unverified_newer_id],
-            verified_only=True,
+
+OTHER_TABLE = [["Ship", "Crew"], ["Ann", "7"], ["Total", "7"]]
+
+
+def test_certificate_covers_only_the_open_pages_the_audit_drew_from(project_env) -> None:
+    """Draw, read, close and calibrate through the API, with the state frozen at the draw."""
+    pid = project_env["project_id"]
+    good = [_add_page(pid, f"good{i}.png", GOOD_TABLE) for i in range(4)]
+    bad_page, _ = _add_page(pid, "bad.png", BAD_TABLE)
+    done_page, _ = _add_page(pid, "done.png", GOOD_TABLE, status="approved", confirmed=1)
+    other_page, _ = _add_page(pid, "other.png", OTHER_TABLE)
+    good_pages = {page for page, _block in good}
+
+    with TestClient(app) as client:
+        base = f"/api/projects/{pid}"
+        series = client.get(f"{base}/table-series").json()["items"]
+        sid = next(s["id"] for s in series if "Merch." in s["columns"])
+        audit = client.post(
+            f"{base}/quality-audits", json={"series_id": sid, "size": 1000, "seed": 1}
+        ).json()
+        assert "risk_snapshot" not in audit  # it would hint at which pages look wrong
+        # Every cell is read as the dataset has it.
+        with connect() as conn:
+            conn.execute(
+                "UPDATE quality_audit_cells SET reading=text_at_draw, verdict='match' "
+                "WHERE audit_id=?",
+                (audit["id"],),
+            )
+        assert client.post(f"{base}/quality-audits/{audit['id']}/close").status_code == 200
+
+        # A correction after the draw changes the live score, not the calibration.
+        with connect() as conn:
+            conn.execute(
+                "UPDATE tables SET grid_json=?, grid_hash=NULL WHERE block_id="
+                "(SELECT id FROM blocks WHERE page_id=?)",
+                (json.dumps(_grid(GOOD_TABLE)), bad_page),
+            )
+        res = client.post(
+            f"{base}/risk-control/calibrate",
+            json={"alpha": 0.25, "delta": 0.05, "audit_id": audit["id"]},
         )
-        assert cert is not None
-        assert cert["audit_id"] == verified_audit_id
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["certified"] is True
+        assert data["population_pages"] == 5  # the open pages of the series: 4 good, 1 bad
+        with connect() as conn:
+            on_open = conn.execute(
+                "SELECT COUNT(*) FROM quality_audit_cells WHERE audit_id=? AND page_id!=? "
+                "AND stratum!='__empty__'",
+                (audit["id"], done_page),
+            ).fetchone()[0]
+        assert data["calibration"]["calibration_cells"] == on_open
+
+        frozen = json.loads(
+            connect()
+            .execute("SELECT risk_snapshot_json FROM quality_audits WHERE id=?", (audit["id"],))
+            .fetchone()[0]
+        )
+        assert set(frozen["pages"]) == {str(p) for p in good_pages | {bad_page}}
+        assert frozen["pages"][str(bad_page)]["score"] > frozen["pages"][str(good[0][0])]["score"]
+
+        def tiers() -> dict[int, str]:
+            queue = client.get(f"{base}/review-queue?sort=risk").json()["items"]
+            return {item["page_id"]: item["risk_tier"] for item in queue}
+
+        now = tiers()
+        assert all(now[page] == "certified_low" for page in good_pages)
+        assert now[other_page] != "certified_low"  # another series: never audited
+
+        # A page changed since the draw is no longer the page that was certified.
+        changed = good[0][0]
+        with connect() as conn:
+            conn.execute(
+                "UPDATE pages SET annotation_revision=annotation_revision+1 WHERE id=?", (changed,)
+            )
+        assert tiers()[changed] != "certified_low"
+
+
+def test_calibration_saved_without_a_page_list_is_not_a_certificate(project_env) -> None:
+    pid = project_env["project_id"]
+    page_id, block_id = _add_page(pid, "p.png", GOOD_TABLE)
+    audit_id = _create_closed_audit(pid, page_id, block_id, n_cells=5)
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO risk_calibrations(project_id, audit_id, alpha, delta, certified, "
+            "threshold, summary_json, created_at) VALUES (?, ?, 0.02, 0.05, 1, 0.95, '{}', 'x')",
+            (pid, audit_id),
+        )
+    status = risk_control.get_status(pid)
+    assert status["certified"] is False
+    assert status["reason"] == "outdated_calibration"
+    assert status["citable_sentence"] is None
+    assert risk_control.deposit_certificate(pid, [audit_id], verified_only=False) is None
