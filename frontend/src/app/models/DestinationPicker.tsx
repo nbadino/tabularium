@@ -11,7 +11,7 @@ import { useI18n } from '../../i18n'
 import type { SystemInfo } from '../../lib/types'
 import { localRuntimeLabel } from '../../lib/vocab'
 import { IconWarn } from '../icons'
-import { Badge, Module } from '../ui'
+import { Badge, Module, Notice } from '../ui'
 import {
   type Destination,
   destinationVerdict,
@@ -40,6 +40,12 @@ export function DestinationPicker({ model, selected, caps, onSelect }: Destinati
       <p className="max-w-[72ch] text-xs text-[color:var(--color-ink-2)]">
         {t('modelsHub.chooseDestinationHint')}
       </p>
+
+      {model.may_omit_layout && (
+        <div className="mt-2">
+          <Notice tone="warn">{t('modelsHub.mayOmitLayout')}</Notice>
+        </div>
+      )}
 
       {/* What this machine can do, before the user chooses: without this, "Local" always looks
           possible and the refusal arrives after the click. */}

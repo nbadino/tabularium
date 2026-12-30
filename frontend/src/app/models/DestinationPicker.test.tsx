@@ -54,4 +54,15 @@ describe('DestinationPicker', () => {
     expect(card(/RunPod/)).toBeDisabled()
     expect(card(/LlamaIndex/)).toBeDisabled()
   })
+
+  it('warns before the destination that a model may return no block positions', () => {
+    const warning = /senza la posizione dei blocchi/
+    const props = { selected: null, caps: null, onSelect: vi.fn() }
+    const { rerender } = render(
+      <DestinationPicker {...props} model={{ ...uocr2, may_omit_layout: true }} />,
+    )
+    expect(screen.getByText(warning)).toBeInTheDocument()
+    rerender(<DestinationPicker {...props} model={uocr2} />)
+    expect(screen.queryByText(warning)).toBeNull()
+  })
 })

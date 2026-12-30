@@ -1633,6 +1633,8 @@ export const en: Dict = {
     continue: 'Continue →',
     noMatch: 'No model matches the search.',
     showDetails: 'Technical details',
+    mayOmitLayout:
+      'On dense pages, such as registers, this model can return the text without the position of the blocks: Tabularium refuses those pages. Try one page before a long job, or choose a model specialised in documents.',
     chooseDestinationHint:
       'Choose where the model runs. Options that cannot host it say so here, with the reason, instead of failing later.',
     recommended: 'Recommended',

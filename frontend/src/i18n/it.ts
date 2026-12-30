@@ -1665,6 +1665,8 @@ export const it = {
     continue: 'Continua →',
     noMatch: 'Nessun modello corrisponde alla ricerca.',
     showDetails: 'Dettagli tecnici',
+    mayOmitLayout:
+      'Sulle pagine fitte, come i registri, questo modello può restituire il testo senza la posizione dei blocchi: Tabularium rifiuta quelle pagine. Prova una pagina prima di un lavoro lungo, oppure scegli un modello specializzato in documenti.',
     chooseDestinationHint:
       'Scegli dove gira il modello. Le opzioni che non possono accoglierlo lo dicono qui, con la causa, invece di fallire dopo.',
     recommended: 'Consigliato',

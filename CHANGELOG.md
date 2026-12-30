@@ -66,6 +66,8 @@ Notable changes to Tabularium. The format follows
   minutes on a paid GPU.
 - The Vast.ai panel no longer shows a server as ready after it stopped, for example when a paused GPU is started
   again: it says that the GPU must be prepared again. Indra OCR no longer looks failed while it starts.
+- Qwen3-VL-8B warns, before you choose where to run it, that on dense pages it can return the text without the
+  position of the blocks, and that those pages are refused.
 
 ## [0.10.0] - 2026-12-23
 
