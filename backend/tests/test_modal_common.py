@@ -252,7 +252,7 @@ def test_start_and_wait_for_health_post_loop_exit_check(monkeypatch):
     # Without check_exit_after_deadline, returns without raising.
     mod.start_and_wait_for_health(["vllm", "serve", "m"], 8888, check_exit_after_deadline=False)
 
-    # With check_exit_after_deadline=True (modal_teleocr.py), raises RuntimeError.
+    # With check_exit_after_deadline=True (the page services), raises RuntimeError.
     ticks2 = iter([100.0, 701.0])
     monkeypatch.setattr(mod.time, "monotonic", lambda: next(ticks2))
     with pytest.raises(RuntimeError, match=r"vllm serve exited with code 1 during startup"):
@@ -359,7 +359,7 @@ def test_all_modal_scripts_import_cleanly_and_package_modal_common(monkeypatch):
 
 def test_modal_scripts_pass_expected_startup_parameters(monkeypatch, tmp_path):
     """modal_vllm keeps its `--` separator, parsing/serve.py label, and 300s timeout;
-    modal_teleocr keeps its post-loop exit check; other templates use defaults."""
+    the templates with a vendor page service publish it; other templates use defaults."""
 
     class FakeImage:
         def apt_install(self, *a, **k):
@@ -428,17 +428,38 @@ def test_modal_scripts_pass_expected_startup_parameters(monkeypatch, tmp_path):
     assert captured["port"] == 8888
     assert captured["kw"] == {}
 
-    # modal_teleocr.py
-    captured.clear()
-    teleocr = _import("modal_teleocr.py")
-    monkeypatch.setattr(
-        teleocr,
-        "start_and_wait_for_health",
-        lambda argv, port, **kw: captured.update(argv=argv, port=port, kw=kw),
-    )
-    teleocr.serve()
-    assert captured["port"] == 8888
-    assert captured["kw"] == {"check_exit_after_deadline": True}
+    # Models with a vendor page service: it owns the public port, vLLM stays inside.
+    fake_hf = types.ModuleType("huggingface_hub")
+    fake_hf.snapshot_download = lambda *a, **k: "/weights/teleocr"
+    monkeypatch.setitem(sys.modules, "huggingface_hub", fake_hf)
+    for name in ("GLMOCR_VLLM_PORT", "MINERU_VLLM_URL", "TELEOCR_MODEL", "TELEOCR_MODEL_PATH"):
+        monkeypatch.setenv(f"TABULARIUM_{name}", "")
+    for filename, gateway, vllm_port in (
+        ("modal_glm_ocr.py", "glmocr_native_gateway", 8887),
+        ("modal_mineru.py", "mineru_native_gateway", 8887),
+        ("modal_teleocr.py", "teleocr_native_gateway", None),
+    ):
+        started = []
+        mod = _import(filename)
+        if vllm_port:
+            monkeypatch.setattr(
+                mod,
+                "start_and_wait_for_health",
+                lambda argv, port, _log=started, **kw: _log.append(
+                    (argv[argv.index("--host") + 1], argv[argv.index("--port") + 1], port)
+                ),
+            )
+        monkeypatch.setattr(
+            mod,
+            "start_page_service",
+            lambda name, port, _log=started, **kw: _log.append((name, port, kw.get("vllm_port"))),
+        )
+        mod.serve()
+        assert started[-1] == (gateway, 8888, vllm_port)
+        assert started[:-1] == ([("127.0.0.1", "8887", 8887)] if vllm_port else [])
+    assert os.environ["TABULARIUM_GLMOCR_VLLM_PORT"] == "8887"
+    assert os.environ["TABULARIUM_MINERU_VLLM_URL"] == "http://127.0.0.1:8887"
+    assert os.environ["TABULARIUM_TELEOCR_MODEL_PATH"] == "/weights/teleocr"
 
     # modal_vllm.py
     captured.clear()
@@ -484,6 +505,10 @@ def test_modal_images_install_the_versions_of_the_vast_recipe():
         assert f'"TABULARIUM_VLLM_VERSION", "{recipe.vllm_version}"' in source, filename
         if recipe.transformers_version:
             assert f"transformers=={recipe.transformers_version}" in source, filename
+        for package in recipe.pip_extra:
+            # vLLM brings FastAPI and Uvicorn, and its own version makes the `[vllm]` extra moot.
+            if package not in ("fastapi", "uvicorn"):
+                assert package.replace("[vllm]", "") in source, filename
 
 
 def test_vast_setup_installs_transformers_after_vllm():

@@ -46,6 +46,7 @@ def test_modal_deploy_receives_saved_model_serving_overrides(monkeypatch):
                     "max_num_batched_tokens": 4096,
                 }
             },
+            "effective": {"serving": {"max_model_len": 8192}},
         },
     )
 
@@ -57,6 +58,7 @@ def test_modal_deploy_receives_saved_model_serving_overrides(monkeypatch):
     assert captured["env"]["TABULARIUM_SERVE_MAX_NUM_SEQS"] == "2"
     assert captured["env"]["TABULARIUM_SERVE_MAX_NUM_BATCHED_TOKENS"] == "4096"
     assert captured["env"]["TABULARIUM_MODAL_MAX_INPUTS"] == "2"
+    assert captured["env"]["TABULARIUM_TELEOCR_SETTINGS"] == '{"serving": {"max_model_len": 8192}}'
 
 
 def test_glm_modal_deploy_receives_the_configured_mtp_value(monkeypatch):

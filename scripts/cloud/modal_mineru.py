@@ -54,12 +54,14 @@ from modal_common import (  # noqa: E402
     MAX_INPUTS,
     MIN_CONTAINERS,
     start_and_wait_for_health,
+    start_page_service,
 )
 
 APP_NAME = "tabularium-mineru"
 MODEL_ID = os.environ.get("TABULARIUM_MODAL_MODEL", "opendatalab/MinerU2.5-Pro-2605-1.2B")
 GPU = os.environ.get("TABULARIUM_MODAL_GPU", "L4")
 PORT = 8888
+VLLM_PORT = 8887  # inside the container only: PORT is the page service
 VLLM_VERSION = os.environ.get("TABULARIUM_VLLM_VERSION", "0.21.0")
 
 
@@ -74,7 +76,7 @@ image = (
         # Only the base package: the logits processor that `--logits-processors` resolves at
         # runtime is here. The `[vllm]` extra declares vLLM <0.22.0, so the 0.21.0 pin avoids an
         # unsupported combination.
-        "mineru-vl-utils",
+        "mineru-vl-utils==2.0.8",
     )
     .env(
         {
@@ -86,6 +88,11 @@ image = (
         }
     )
     .add_local_file(_SCRIPT_DIR / "modal_common.py", remote_path="/root/modal_common.py")
+    .add_local_file(_SCRIPT_DIR / "modal_page_front.py", remote_path="/root/modal_page_front.py")
+    .add_local_file(
+        _SCRIPT_DIR / "mineru_native_gateway.py",
+        remote_path="/root/mineru_native_gateway.py",
+    )
 )
 
 app = modal.App(APP_NAME)
@@ -110,9 +117,9 @@ def serve():
         "serve",
         MODEL_ID,
         "--host",
-        "0.0.0.0",
+        "127.0.0.1",
         "--port",
-        str(PORT),
+        str(VLLM_PORT),
         "--logits-processors",
         "mineru_vl_utils:MinerULogitsProcessor",
         # It must coincide with the adapter and with the target set by the UI; the vLLM name is
@@ -120,4 +127,6 @@ def serve():
         "--served-model-name",
         "mineru2.5",
     ]
-    start_and_wait_for_health(argv, PORT)
+    start_and_wait_for_health(argv, VLLM_PORT)
+    os.environ["TABULARIUM_MINERU_VLLM_URL"] = f"http://127.0.0.1:{VLLM_PORT}"
+    start_page_service("mineru_native_gateway", PORT, vllm_port=VLLM_PORT)

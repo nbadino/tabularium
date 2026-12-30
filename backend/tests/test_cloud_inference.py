@@ -1767,6 +1767,8 @@ def test_serve_recipes_match_the_verified_modal_templates():
         assert recipe.hf_repo in source, adapter_id
         assert f'"{recipe.served_model_name}"' in source, adapter_id
         assert f'VLLM_VERSION", "{recipe.vllm_version}"' in source, adapter_id
+        if recipe.runtime == "teleocr-native":
+            continue  # the vendor's client runs the model: there is no `vllm serve` argv
         # Every flag of the recipe appears in the template's argv.
         for token in recipe.serve_args:
             if token.startswith("--"):

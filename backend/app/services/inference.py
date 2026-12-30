@@ -743,7 +743,7 @@ class VllmClient:
         if not self.native_url:
             raise RuntimeError(
                 "official TeleOCR runner not reachable: connect the Vast tunnel of the instance "
-                "prepared with the TeleOCR recipe"
+                "prepared with the TeleOCR recipe, or its Modal endpoint"
             )
         # TeleOCR is the only pipeline that also takes the layout mode as a header:
         # Detection or Segmentation, a choice the user makes in Settings.
@@ -817,7 +817,25 @@ class VllmClient:
                 data=buffer.getvalue(),
                 headers=headers,
                 timeout=max(self.timeout, 600),
+                reject_redirects=not self.is_modal,
             )
+            # Modal answers 303 every 150 s while the page is still being read: the address
+            # it gives waits for the same result. Followed only on the endpoint's own origin.
+            deadline = time.monotonic() + max(self.timeout, 1800)
+            while self.is_modal and response.status_code == 303 and time.monotonic() < deadline:
+                result_url = urljoin(parse_url, response.headers.get("Location", ""))
+                if urlsplit(result_url)[:2] != urlsplit(parse_url)[:2]:
+                    raise RuntimeError(f"unexpected redirect from the {vendor} endpoint")
+                response = safe_request(
+                    "GET",
+                    result_url,
+                    requests_module=requests,
+                    headers={k: v for k, v in headers.items() if k == "Authorization"},
+                    timeout=max(self.timeout, 600),
+                    reject_redirects=False,
+                )
+            if self.is_modal and 300 <= response.status_code < 400:
+                raise RuntimeError(f"official {vendor} pipeline: the page took too long")
             response.raise_for_status()
             return response.json()
         except requests.RequestException as exc:
@@ -865,7 +883,7 @@ class VllmClient:
         if not self.native_url:
             raise RuntimeError(
                 "official GLM-OCR pipeline not reachable: connect the Vast tunnel of the instance "
-                "prepared with the GLM-OCR recipe"
+                "prepared with the GLM-OCR recipe, or its Modal endpoint"
             )
         headers = self._native_vendor_headers("glm-ocr", "glmocr", include_max_pixels=True)
         payload = self._native_parse_page(image, headers=headers, vendor="GLM-OCR")
@@ -884,7 +902,7 @@ class VllmClient:
         if not self.native_url:
             raise RuntimeError(
                 "official MinerU pipeline not reachable: start the native runner of the selected "
-                "destination (Vast.ai or local MLX)"
+                "destination (Vast.ai, Modal or local MLX)"
             )
         headers = self._native_vendor_headers("mineru2.5", "mineru")
         payload = self._native_parse_page(image, headers=headers, vendor="MinerU")
@@ -2225,7 +2243,12 @@ class VllmClient:
             return self._test_google_connection(timeout=timeout)
         if getattr(self.adapter.capabilities, "serve_backend", "") == "llamaindex-api":
             return self._test_llamaindex_connection(timeout=timeout)
-        if self.native_url and not _recipe_serves_openai(self.adapter.adapter_id):
+        # On Modal `/v1/models` always answers, and it also checks the key.
+        if (
+            self.native_url
+            and not self.is_modal
+            and not _recipe_serves_openai(self.adapter.adapter_id)
+        ):
             return self._test_native_sidecar(timeout=timeout)
         started = time.perf_counter()
         try:
@@ -2576,6 +2599,9 @@ def _served_by_indra_gateway(adapter_id: str) -> bool:
 
 def _native_url(adapter_id: str, provider: str | None, url: str) -> str | None:
     """The sidecar URL of the adapters whose official pipeline is not on `/v1`."""
+    if adapter_id in {"teleocr", "glm-ocr", "mineru2.5"} and provider == "modal":
+        # One public port: the page service answers beside `/v1` (`modal_page_front.py`).
+        return url.rstrip("/").removesuffix("/v1").rstrip("/")
     if adapter_id in {"teleocr", "glm-ocr", "mineru2.5"} and provider == "vast":
         try:
             from . import cloud_manager

@@ -4349,8 +4349,6 @@ export const fr: Dict = {
         'PaddleOCR-VL-1.8 reconnaît le texte, les tableaux et les formules. Le déploiement VLM n’inclut pas la détection de mise en page Paddle : Tabularium utilise son détecteur OCR local pour les blocs et le GPU Paddle pour les crops, y compris les tableaux HTML.',
       modalMonkeyPerformance:
         'Profil performance : B-Parsing + draft DFlash, vLLM 0.25.1/CUDA 12.9 et conteneur chaud pour supprimer les cold starts. La qualité du modèle cible est préservée ; DFlash est pris en charge uniquement par B-Parsing.',
-      modalNoPageReading:
-        'Sur Modal, ce modèle ne peut pas encore lire les pages : le serveur démarre (et le GPU est facturé), mais il manque le service de l’éditeur qui découpe la page. Utilisez Vast.ai.',
       modalQwenGpu:
         'Ce modèle ne tient pas sur un GPU L4 : Tabularium utilise un L40S, environ 2 $ l’heure au lieu de 0,75 $.',
       modalTokenOk: 'Connecté',

@@ -41,12 +41,14 @@ from modal_common import (  # noqa: E402
     MAX_INPUTS,
     MIN_CONTAINERS,
     start_and_wait_for_health,
+    start_page_service,
 )
 
 APP_NAME = "tabularium-glm-ocr"
 MODEL_ID = os.environ.get("TABULARIUM_MODAL_MODEL", "zai-org/GLM-OCR")
 GPU = os.environ.get("TABULARIUM_MODAL_GPU", "L4")
 PORT = 8888
+VLLM_PORT = 8887  # inside the container only: PORT is the page service
 VLLM_VERSION = os.environ.get("TABULARIUM_VLLM_VERSION", "0.19.0")
 
 
@@ -58,7 +60,7 @@ image = (
     # vLLM 0.19 alone brings Transformers 4, which does not know the `glm_ocr` architecture. A
     # separate step, as in the Vast recipe: vLLM's own metadata refuses Transformers 5.
     .pip_install(f"vllm=={VLLM_VERSION}", "huggingface_hub[hf_transfer]")
-    .pip_install("transformers==5.3.0")
+    .pip_install("transformers==5.3.0", "glmocr[selfhosted]")
     .env(
         {
             "HF_HOME": "/weights/hf-cache",
@@ -67,6 +69,11 @@ image = (
         }
     )
     .add_local_file(_SCRIPT_DIR / "modal_common.py", remote_path="/root/modal_common.py")
+    .add_local_file(_SCRIPT_DIR / "modal_page_front.py", remote_path="/root/modal_page_front.py")
+    .add_local_file(
+        _SCRIPT_DIR / "glmocr_native_gateway.py",
+        remote_path="/root/glmocr_native_gateway.py",
+    )
 )
 
 app = modal.App(APP_NAME)
@@ -91,9 +98,12 @@ def serve():
         "serve",
         MODEL_ID,
         "--host",
-        "0.0.0.0",
+        "127.0.0.1",
         "--port",
-        str(PORT),
+        str(VLLM_PORT),
+        # The vendor's layout model shares the GPU.
+        "--gpu-memory-utilization",
+        "0.8",
         "--speculative-config",
         (
             '{"method": "mtp", "num_speculative_tokens": '
@@ -103,4 +113,6 @@ def serve():
         "--served-model-name",
         "glm-ocr",
     ]
-    start_and_wait_for_health(argv, PORT)
+    start_and_wait_for_health(argv, VLLM_PORT)
+    os.environ["TABULARIUM_GLMOCR_VLLM_PORT"] = str(VLLM_PORT)
+    start_page_service("glmocr_native_gateway", PORT, vllm_port=VLLM_PORT)

@@ -16,6 +16,7 @@ infrastructure, not a queue system.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -329,6 +330,11 @@ def start_deploy(
             env[f"TABULARIUM_SERVE_{key.upper()}"] = str(serving[key])
     if "max_num_seqs" in serving:
         env["TABULARIUM_MODAL_MAX_INPUTS"] = str(serving["max_num_seqs"])
+    if template.id in ("mineru", "teleocr"):
+        # The vendor's page service reads the same settings as on Vast.ai.
+        env[f"TABULARIUM_{template.id.upper()}_SETTINGS"] = json.dumps(
+            model_model_settings["effective"]
+        )
     if template.id == "glm-ocr":
         workflow = overrides.get("workflow", {})
         if "speculative_tokens" in workflow:

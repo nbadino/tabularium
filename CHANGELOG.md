@@ -51,8 +51,9 @@ Notable changes to Tabularium. The format follows
   never published, together with a vLLM that refuses it.
 - Qwen3-VL-8B on Modal uses an L40S GPU (about $2 an hour): on the L4 it ran out of memory and restarted
   for ever, while billing.
-- The Modal panel says that MinerU2.5, GLM-OCR and TeleOCR cannot read pages there yet. It used to say that
-  MinerU2.5 did.
+- MinerU2.5, GLM-OCR and TeleOCR read pages on Modal, through the same vendor service used on Vast.ai.
+  Before, their server started but no page could be read. Pages that take longer than Modal's 150-second
+  request limit are read too. **Deploy these endpoints again.**
 
 ## [0.10.0] - 2026-12-23
 
