@@ -7,6 +7,28 @@ quality audit has been closed, calibrates a finite-sample risk threshold using L
 Calibration never auto-approves pages or blocks. Every low-risk classification remains an
 advisory triage tier for human reviewers.
 
+## What a certificate says
+
+*When the audit was drawn, at most `alpha` of the legible, non-empty table cells on these pages were
+wrong, with confidence `1 - delta`.* "These pages" are the pages the audit drew cells from that were
+open (not approved) and checked at the draw, with a score at or below the threshold.
+
+- **Why the binomial test holds.** The audit draws cells at random, without replacement, from a fixed
+  set of tables. Errors may cluster on pages; the draw does not, so the count of wrong cells is
+  hypergeometric and the binomial tail is conservative. This is true only for the set that was drawn
+  from: the certificate never extends to other series, approved pages, or pages recognised later.
+- **Scores are frozen at the draw** (`quality_audits.risk_snapshot_json`, migration v44). A score
+  computed later has seen the audit's own corrections. A page whose `annotation_revision` changed
+  since the draw loses its `certified_low` tier.
+- **Refused:** audits with `verified_only` (`409 risk_audit_verified_only`: confirmed cells say nothing
+  about pages to review) and audits drawn before v44 (`409 risk_audit_no_scores`). A calibration saved
+  without its page list is reported as `outdated_calibration`, never as a certificate.
+- **What it takes.** With the default grid of 20 thresholds, one stratum and no error found, about
+  297 audited cells below the threshold certify 2 % at 95 % confidence, and about 117 certify 5 %.
+  Each further stratum needs its own.
+- **Not covered:** values missing from cells recorded as empty, illegible cells, rows never recognised.
+  Drawing audits or changing `alpha` until one certifies voids the stated confidence.
+
 ## 1. Layers and single ownership
 
 - Pure math and scoring: `backend/app/domain/risk_control.py` (Python stdlib only; zero SQL,
@@ -64,8 +86,10 @@ Each page receives a clamped score in `[0.0, 1.0]` combining three transparent c
   the largest rejected `lambda_j`, or `certified = False` / `threshold = None` with an explicit
   `reason`.
 - `calibrate_mondrian_ltt` isolates `EMPTY_STRATUM` from non-empty strata and allocates
-  `delta_g = delta / G` across the `G` active non-empty strata. A global threshold exists only
-  when every active non-empty stratum is certified, equal to `min(stratum.threshold)`.
+  `delta_g = delta / G` across the `G` non-empty strata of the eligible pages. The global threshold is
+  the largest one certified in **every** stratum (`no_common_threshold` when there is none): the error
+  rate below a threshold is not monotone, so the smallest of the strata's own thresholds may never
+  have passed in the others. A stratum that received no audited cell blocks the certificate.
 - Audit verdicts follow `backend/app/domain/audit.py`: illegible and unread cells are skipped;
   only `verdict == "dataset_wrong"` counts as an error.
 
@@ -78,7 +102,8 @@ Each page receives a clamped score in `[0.0, 1.0]` combining three transparent c
 - `POST /api/projects/{project_id}/risk-control/calibrate` (`ResourceWrite`: viewers receive
   `403`, non-members receive `404`). Validates `0.001 <= alpha <= 0.25`,
   `0.001 <= delta <= 0.25`, optional `audit_id`. Returns `404` for missing or cross-project
-  audits and `409` for unclosed audits or projects with no closed audit.
+  audits and `409` for unclosed audits, projects with no closed audit, and audits that cannot support
+  a certificate. Without `audit_id` it takes the newest closed audit that can.
 - `GET /api/projects/{project_id}/review-queue?sort=doubts|risk`: default `doubts` preserves
   existing order; every item includes additive `risk_score` and `risk_tier`.
 

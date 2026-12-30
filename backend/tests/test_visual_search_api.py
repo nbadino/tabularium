@@ -81,10 +81,10 @@ def _insert_page(
     return page_id
 
 
-def test_schema_v43_has_visual_index_pages(visual_env) -> None:
+def test_schema_has_visual_index_pages(visual_env) -> None:
     with connect() as conn:
         ver = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()["value"]
-        assert ver == db.SCHEMA_VERSION == "43"
+        assert ver == db.SCHEMA_VERSION
         tables = {
             row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }

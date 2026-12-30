@@ -112,6 +112,10 @@ export default function RiskControlBanner({
         return t('riskControl.reasonNoNonemptyStrata')
       case 'some_strata_uncertified':
         return t('riskControl.reasonSomeStrata')
+      case 'no_common_threshold':
+        return t('riskControl.reasonNoCommonThreshold')
+      case 'outdated_calibration':
+        return t('riskControl.reasonOutdated')
       default:
         return null
     }

@@ -14,7 +14,7 @@ from ..domain import audit as domain
 from ..domain import table_series as series_domain
 from ..errors import AppError
 from . import audit as auditsvc
-from . import dataset_builder, table_series
+from . import dataset_builder, risk_control, table_series
 from . import live as livesvc
 from . import pages as pagesvc
 from . import revisions as revisionsvc
@@ -215,6 +215,13 @@ def create_audit(
         "continuations": bool(continuations),
         "stratify": stratify,
     }
+    # Before any reading or correction: selective risk control calibrates on these scores.
+    risk_pages = risk_control.draw_snapshot(project_id, {c.page_id for c in candidates})
+    risk_strata = {
+        domain.stratum_for_cell(c.text, c.column_name, c.issue_date, stratify)
+        for c in candidates
+        if risk_pages.get(str(c.page_id), {}).get("checked")
+    }
     user_id = _user_id(actor)
     created = auditstore.create_audit_with_cells(
         project_id=project_id,
@@ -226,6 +233,10 @@ def create_audit(
         population=draw.population,
         strata_counts=draw.strata_counts,
         created_by=user_id,
+        risk_snapshot={
+            "pages": risk_pages,
+            "strata": sorted(risk_strata - {domain.EMPTY_STRATUM}),
+        },
         cells=[
             {
                 "stratum": c.stratum,

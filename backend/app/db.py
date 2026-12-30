@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "43"
+SCHEMA_VERSION = "44"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -1090,6 +1090,9 @@ _MIGRATIONS: list[tuple[str, str]] = [
             ON visual_index_pages(project_id, provider);
     """,
     ),
+    # Risk score, check state and revision of the open pages when an audit was drawn. NULL on the
+    # audits drawn before: they stay valid as audits and cannot calibrate risk control.
+    ("44", "ALTER TABLE quality_audits ADD COLUMN risk_snapshot_json TEXT;"),
 ]
 
 
@@ -1164,6 +1167,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
             "34",
             "38",
             "43",
+            "44",
         }:
             _execute_additive_migration(conn, ddl)
             conn.execute("UPDATE meta SET value=? WHERE key='schema_version'", (version,))

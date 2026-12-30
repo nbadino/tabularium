@@ -2,6 +2,10 @@
 
 Calibration never auto-approves pages or blocks. Thresholds come strictly from a closed blind
 quality audit using exact binomial Clopper-Pearson bounds and Holm-Bonferroni FWER control.
+
+A certificate covers the pages the audit drew cells from that were open and checked at the draw,
+with the scores they had then (``draw_snapshot``). Pages of other series, approved pages and pages
+changed since are outside it.
 """
 
 from __future__ import annotations
@@ -9,13 +13,14 @@ from __future__ import annotations
 import json
 import math
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from ..adapters import audits as auditstore
 from ..adapters import pages as pagestore
 from ..adapters import risk_control as riskstore
 from ..domain import risk_control as domain
+from ..domain.audit import EMPTY_STRATUM
 from ..errors import AppError
 from . import consensus, table_checks, table_series, value_layer
 
@@ -119,22 +124,46 @@ def _aggregate_page_confidence(
     return (mean_ent, min_mar)
 
 
-def _tier_for_page(
-    score: float,
-    *,
-    checked: bool,
-    certified: bool,
-    threshold: float | None,
-) -> str:
-    if not certified or threshold is None:
+def _tier_for_page(score: float, *, checked: bool, certified: bool, in_certificate: bool) -> str:
+    if not certified:
         return "uncalibrated"
     if not checked:
         return "high"
-    if score <= threshold:
+    if in_certificate:
         return "certified_low"
     if score < domain.UNCHECKED_RISK_FLOOR:
         return "medium"
     return "high"
+
+
+def _certified_pages(calibration: dict[str, Any] | None) -> dict[int, int] | None:
+    """``{page_id: revision at the draw}`` of a valid certificate, ``None`` without one.
+
+    A row saved without the list comes from a build that certified pages it had not audited.
+    """
+    if calibration is None or not calibration["certified"] or calibration["threshold"] is None:
+        return None
+    pages = (calibration.get("summary") or {}).get("certified_pages")
+    if not isinstance(pages, dict):
+        return None
+    return {int(page_id): int(revision) for page_id, revision in pages.items()}
+
+
+def draw_snapshot(project_id: int, page_ids: Collection[int]) -> dict[str, dict[str, Any]]:
+    """Freeze score, check state and revision of the open pages among ``page_ids``.
+
+    Taken when an audit is drawn: a score read later has seen the audit's own corrections.
+    """
+    scored = score_pages(project_id, include_done=False)["pages"]
+    return {
+        str(page_id): {
+            "score": info["risk_score"],
+            "checked": info["checked"],
+            "revision": info["revision"],
+        }
+        for page_id, info in scored.items()
+        if page_id in page_ids
+    }
 
 
 def score_pages(
@@ -158,7 +187,8 @@ def score_pages(
     confidences_by_page = riskstore.latest_consensus_confidences(project_id)
     parse_failures = _value_parse_failures_by_page(project_id)
     latest = riskstore.latest_calibration(project_id)
-    certified = bool(latest and latest["certified"] and latest["threshold"] is not None)
+    certified_pages = _certified_pages(latest)
+    certified = certified_pages is not None
     threshold = latest["threshold"] if (certified and latest is not None) else None
 
     page_map: dict[int, dict[str, Any]] = {}
@@ -189,13 +219,20 @@ def score_pages(
             min_margin=min_margin,
         )
         score = round(domain.score_item_risk(signals), 6)
-        tier = _tier_for_page(score, checked=checked, certified=certified, threshold=threshold)
+        revision = int(page["annotation_revision"])
+        tier = _tier_for_page(
+            score,
+            checked=checked,
+            certified=certified,
+            in_certificate=(certified_pages or {}).get(page_id) == revision,
+        )
         tier_counts[tier] += 1
         page_map[page_id] = {
             "page_id": page_id,
             "risk_score": score,
             "risk_tier": tier,
             "checked": checked,
+            "revision": revision,
             "has_logprobs": mean_entropy is not None or min_margin is not None,
             "signals": {
                 "sums_failed": signals.sums_failed,
@@ -258,19 +295,35 @@ def get_status(project_id: int, sums: dict[int, Any] | None = None) -> dict[str,
         }
 
     summary = latest.get("summary") or {}
-    sentence = summary.get("citable_sentence") or domain.citable_risk_sentence(summary)
+    certified = scored["certified"]
+    outdated = bool(latest["certified"]) and not certified
+    summary.pop("certified_pages", None)  # read above; one entry per page is too much to poll
     return {
         "calibrated": True,
-        "certified": bool(latest["certified"]),
-        "reason": summary.get("reason"),
-        "calibration": latest,
+        "certified": certified,
+        "reason": "outdated_calibration" if outdated else summary.get("reason"),
+        "calibration": {
+            **latest,
+            "certified": certified,
+            "threshold": latest["threshold"] if certified else None,
+        },
         "closed_audits": closed_audits,
         "tier_counts": scored["tier_counts"],
-        "population_pages": scored["population_pages"],
-        "low_risk_pages": int(scored["tier_counts"].get("certified_low", 0)),
+        # What the certificate counted at the draw, not today's queue.
+        "population_pages": latest["population_pages"] if certified else scored["population_pages"],
+        "low_risk_pages": latest["low_risk_pages"] if certified else 0,
         "has_logprobs": scored["has_logprobs"],
-        "citable_sentence": sentence,
+        "citable_sentence": None if outdated else domain.citable_risk_sentence(summary),
     }
+
+
+def _why_not_calibratable(audit: dict[str, Any]) -> str | None:
+    """Error code of a closed audit that cannot support a certificate, ``None`` when it can."""
+    if (audit.get("scope") or {}).get("verified_only"):
+        return "risk_audit_verified_only"
+    if audit.get("risk_snapshot") is None:
+        return "risk_audit_no_scores"
+    return None
 
 
 def calibrate(
@@ -288,24 +341,35 @@ def calibrate(
             raise AppError(404, "audit_not_found")
         if not audit.get("closed_at"):
             raise AppError(409, "risk_audit_not_closed")
+        blocked = _why_not_calibratable(audit)
+        if blocked:
+            raise AppError(409, blocked)
     else:
         closed_list = [a for a in auditstore.list_for_project(project_id) if a.get("closed_at")]
         if not closed_list:
             raise AppError(409, "risk_no_closed_audit")
-        audit = max(closed_list, key=lambda a: (str(a.get("closed_at") or ""), int(a["id"])))
+        usable = [a for a in closed_list if _why_not_calibratable(a) is None]
+        newest = max(
+            usable or closed_list, key=lambda a: (str(a.get("closed_at") or ""), int(a["id"]))
+        )
+        blocked = _why_not_calibratable(newest)
+        if blocked:
+            raise AppError(409, blocked)
+        audit = newest
 
     cells = auditstore.list_cells(int(audit["id"]))
-    resolved_sums = _compute_page_sums(project_id)
-    all_scored = score_pages(project_id, sums=resolved_sums, include_done=True)
-    open_scored = score_pages(project_id, sums=resolved_sums, include_done=False)
-    page_scores = all_scored["pages"]
+    snapshot = audit["risk_snapshot"]
+    # Only checked pages can be certified, so only they may calibrate.
+    eligible = {int(pid): info for pid, info in snapshot["pages"].items() if info["checked"]}
 
     observations: list[domain.RiskObservation] = []
     for cell in cells:
         if bool(cell.get("illegible")) or cell.get("reading") is None:
             continue
-        page_info = page_scores.get(int(cell["page_id"]))
-        score = float(page_info["risk_score"]) if page_info is not None else 1.0
+        page_info = eligible.get(int(cell["page_id"]))
+        if page_info is None:
+            continue
+        score = float(page_info["score"])
         # Follow domain/audit.py strictly: only verdict == "dataset_wrong" counts as an error.
         is_error = cell.get("verdict") == "dataset_wrong"
         observations.append(
@@ -317,20 +381,17 @@ def calibrate(
             )
         )
 
-    result = domain.calibrate_mondrian_ltt(observations, alpha=alpha, delta=delta)
-    population_pages = int(open_scored["population_pages"])
-    low_risk_pages = (
-        sum(
-            1
-            for info in open_scored["pages"].values()
-            if info["checked"]
-            and result.certified
-            and result.global_threshold is not None
-            and info["risk_score"] <= result.global_threshold
-        )
-        if result.certified and result.global_threshold is not None
-        else 0
+    result = domain.calibrate_mondrian_ltt(
+        observations, alpha=alpha, delta=delta, required_strata=snapshot["strata"]
     )
+    calibration_cells = sum(1 for obs in observations if obs.stratum != EMPTY_STRATUM)
+    population_pages = len(snapshot["pages"])
+    certified_pages = {
+        str(page_id): int(info["revision"])
+        for page_id, info in eligible.items()
+        if result.global_threshold is not None and info["score"] <= result.global_threshold
+    }
+    low_risk_pages = len(certified_pages)
 
     strata_payload = {name: res.to_dict() for name, res in result.strata.items()}
     summary: dict[str, Any] = {
@@ -344,7 +405,8 @@ def calibrate(
         "certified": result.certified,
         "all_strata_certified": result.all_strata_certified,
         "threshold": result.global_threshold,
-        "calibration_cells": len(observations),
+        "calibration_cells": calibration_cells,
+        "certified_pages": certified_pages,
         "low_risk_pages": low_risk_pages,
         "population_pages": population_pages,
         "overall": result.overall.to_dict(),
@@ -352,7 +414,6 @@ def calibrate(
             result.empty_stratum.to_dict() if result.empty_stratum is not None else None
         ),
         "reason": result.reason,
-        "has_logprobs": bool(all_scored["has_logprobs"]),
     }
     summary["citable_sentence"] = domain.citable_risk_sentence(summary)
 
@@ -363,7 +424,7 @@ def calibrate(
         delta=result.delta,
         certified=result.certified,
         threshold=result.global_threshold,
-        calibration_cells=len(observations),
+        calibration_cells=calibration_cells,
         low_risk_pages=low_risk_pages,
         population_pages=population_pages,
         strata=strata_payload,
@@ -396,7 +457,7 @@ def deposit_certificate(
     if not matching_ids:
         return None
     cert = riskstore.latest_certified_for_audits(project_id, matching_ids)
-    if cert is None or cert["audit_id"] is None:
+    if cert is None or cert["audit_id"] is None or _certified_pages(cert) is None:
         return None
     summary = cert.get("summary") or {}
     return {
@@ -408,6 +469,5 @@ def deposit_certificate(
         "calibration_cells": cert["calibration_cells"],
         "low_risk_pages": cert["low_risk_pages"],
         "population_pages": cert["population_pages"],
-        "citable_sentence": summary.get("citable_sentence")
-        or domain.citable_risk_sentence(summary),
+        "citable_sentence": domain.citable_risk_sentence(summary),
     }
