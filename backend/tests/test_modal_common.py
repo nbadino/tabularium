@@ -119,7 +119,8 @@ def test_apply_serving_overrides_inserts_before_double_dash_boundary(monkeypatch
 
 
 def test_start_and_wait_for_health_wires_api_key_and_polls_until_ready(monkeypatch, capsys):
-    monkeypatch.setenv("TABULARIUM_VLLM_API_KEY", "  tok-123  ")
+    monkeypatch.setenv("TABULARIUM_VLLM_API_KEY", "  -tok-123  ")
+    monkeypatch.setenv("VLLM_API_KEY", "")
     monkeypatch.setenv("TABULARIUM_SERVE_MAX_NUM_SEQS", "3")
     monkeypatch.delenv("TABULARIUM_SERVE_GPU_MEMORY_UTILIZATION", raising=False)
     monkeypatch.delenv("TABULARIUM_SERVE_DTYPE", raising=False)
@@ -156,60 +157,15 @@ def test_start_and_wait_for_health_wires_api_key_and_polls_until_ready(monkeypat
 
     mod.start_and_wait_for_health(["vllm", "serve", "m", "--port", "8888"], 8888)
 
-    assert launched == [
-        ["vllm", "serve", "m", "--port", "8888", "--api-key", "tok-123", "--max-num-seqs", "3"]
-    ]
+    # The key goes through vLLM's own variable: as an argument, a leading dash stops the server.
+    assert launched == [["vllm", "serve", "m", "--port", "8888", "--max-num-seqs", "3"]]
+    assert os.environ["VLLM_API_KEY"] == "-tok-123"
     assert urls == ["http://127.0.0.1:8888/health", "http://127.0.0.1:8888/health"]
     assert sleeps == [2]
     out = capsys.readouterr().out
     assert ">> Starting: vllm serve m --port 8888" in out
     assert "tok-123" not in out
     assert ">> vLLM ready on /health" in out
-
-
-def test_start_and_wait_for_health_supports_double_dash_api_key_separator(monkeypatch):
-    monkeypatch.setenv("TABULARIUM_VLLM_API_KEY", "tok-456")
-    monkeypatch.setenv("TABULARIUM_SERVE_DTYPE", "bfloat16")
-    monkeypatch.delenv("TABULARIUM_SERVE_GPU_MEMORY_UTILIZATION", raising=False)
-    monkeypatch.delenv("TABULARIUM_SERVE_MAX_MODEL_LEN", raising=False)
-    monkeypatch.delenv("TABULARIUM_SERVE_MAX_NUM_SEQS", raising=False)
-    monkeypatch.delenv("TABULARIUM_SERVE_MAX_NUM_BATCHED_TOKENS", raising=False)
-
-    mod = _load_modal_common()
-    launched: list[list[str]] = []
-
-    class FakeProc:
-        returncode = None
-
-        def poll(self):
-            return None
-
-    monkeypatch.setattr(
-        mod.subprocess, "Popen", lambda argv: (launched.append(list(argv)), FakeProc())[1]
-    )
-    monkeypatch.setattr(mod.urllib.request, "urlopen", lambda url, timeout=None: object())
-
-    mod.start_and_wait_for_health(
-        ["python", "/opt/MonkeyOCRv2/parsing/serve.py", "--port", "8888"],
-        8888,
-        api_key_separator=True,
-        process_label="parsing/serve.py",
-        startup_timeout_s=5 * 60,
-    )
-
-    assert launched == [
-        [
-            "python",
-            "/opt/MonkeyOCRv2/parsing/serve.py",
-            "--port",
-            "8888",
-            "--dtype",
-            "bfloat16",
-            "--",
-            "--api-key",
-            "tok-456",
-        ]
-    ]
 
 
 def test_start_and_wait_for_health_raises_on_early_crash(monkeypatch):
@@ -358,7 +314,7 @@ def test_all_modal_scripts_import_cleanly_and_package_modal_common(monkeypatch):
 
 
 def test_modal_scripts_pass_expected_startup_parameters(monkeypatch, tmp_path):
-    """modal_vllm keeps its `--` separator, parsing/serve.py label, and 300s timeout;
+    """modal_vllm keeps its parsing/serve.py label, and 300s timeout;
     the templates with a vendor page service publish it; other templates use defaults."""
 
     class FakeImage:
@@ -478,7 +434,6 @@ def test_modal_scripts_pass_expected_startup_parameters(monkeypatch, tmp_path):
     vllm_mod.serve()
     assert captured["port"] == 8888
     assert captured["kw"] == {
-        "api_key_separator": True,
         "process_label": "parsing/serve.py",
         "startup_timeout_s": 300,
     }

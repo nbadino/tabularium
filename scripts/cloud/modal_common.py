@@ -62,21 +62,15 @@ def start_and_wait_for_health(
     argv,
     port,
     *,
-    api_key_separator=False,
     process_label="vllm serve",
     startup_timeout_s=10 * 60,
     check_exit_after_deadline=False,
 ):
     """Wire Bearer API key, apply serving overrides, launch subprocess, and poll /health."""
-    argv = list(argv)
-    print(">> Starting:", " ".join(argv))  # before the key: the log must not hold it
-    api_key = os.environ.get("TABULARIUM_VLLM_API_KEY", "").strip()
-    if api_key:
-        if api_key_separator:
-            argv.extend(["--", "--api-key", api_key])
-        else:
-            argv.extend(["--api-key", api_key])
-
+    print(">> Starting:", " ".join(argv))
+    # In the environment, not in argv: vLLM logs its arguments, and takes a key that starts
+    # with a dash for another option.
+    os.environ["VLLM_API_KEY"] = os.environ.get("TABULARIUM_VLLM_API_KEY", "").strip()
     argv = apply_serving_overrides(argv)
     return _launch(argv, port, process_label, startup_timeout_s, check_exit_after_deadline)
 
