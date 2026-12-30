@@ -276,9 +276,8 @@ def test_glm_batch_budget_fits_the_largest_image_and_stays_adjustable(tmp_path, 
     init_db()
 
     defaults = model_settings.get_settings("glm-ocr")["recommended"]["serving"]
-    # The cloud recipe delegates max_model_len to vLLM; the local command's
-    # conservative 16k cap is not a Vast recommendation.
-    assert defaults["max_model_len"] is None
+    # Left to vLLM (131072), the server did not start on a 12 GB GPU, which the app offers.
+    assert defaults["max_model_len"] == 16384
     # Not vLLM's default: with it, a page of 6120 image tokens was refused (limit 6084).
     assert defaults["max_num_batched_tokens"] == 8192
     glm = model_settings.get_settings("glm-ocr")["recommended"]

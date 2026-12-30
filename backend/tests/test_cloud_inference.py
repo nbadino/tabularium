@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import os
 import shlex
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -1794,6 +1797,114 @@ def test_vast_server_key_stays_out_of_the_command_line():
     assert export < script.index('"$PY_BIN" "${SERVE_ARGV[@]}"')
     assert export < script.index('"$PY_BIN" -m uvicorn')
     assert "--api-key=<redacted>" in script
+
+
+@pytest.mark.skipif(
+    subprocess.run(["bash", "-c", "((BASH_VERSINFO[0] >= 5))"], check=False).returncode != 0,
+    reason="`wait -n` needs a bash newer than the one of macOS",
+)
+def test_vast_setup_ends_at_once_when_the_model_server_is_killed(tmp_path):
+    """The gateway waits up to 30 minutes for vLLM: a killed vLLM kept a paid GPU idle as long."""
+    from app.services import cloud_manager as cm
+
+    script = (Path(__file__).resolve().parents[2] / cm.SETUP_SCRIPT).read_text(encoding="utf-8")
+    fake_python = tmp_path / "python"
+    fake_python.write_text(
+        "#!/bin/bash\n"
+        'if [ "$2" = uvicorn ]; then trap "" TERM; for _ in {1..60}; do sleep 1; done; fi\n'
+        "kill -KILL $$\n"
+    )
+    fake_python.chmod(0o755)
+    tail = tmp_path / "tail.sh"
+    tail.write_text(
+        "set -euo pipefail\nSERVE_ARGV=(-m vllm)\n"
+        + script[script.index("# 6. Prepare serving flags") :]
+    )
+    started = time.monotonic()
+    result = subprocess.run(
+        ["bash", str(tail)],
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": str(tmp_path),
+            "API_KEY": "",
+            "HOST": "127.0.0.1",
+            "PORT": "8888",
+            "PY_BIN": str(fake_python),
+            "VENV_DIR": str(tmp_path),
+            "REMOTE_LOG_PATH": str(tmp_path / "log"),
+            "RECIPE_RUNTIME": "vllm",
+            "RECIPE_ADAPTER": "glm-ocr",
+            "RECIPE_NATIVE_GATEWAY_B64": "eA==",
+            "RECIPE_NATIVE_REMOTE_PORT": "8890",
+        },
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=False,
+    )
+    assert "!! The system killed the model server (exit code 137)" in result.stderr
+    assert result.returncode == 137
+    assert time.monotonic() - started < 20
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        (
+            {
+                "memory.max": "15032385536",
+                "memory.current": "6442450944",
+                "memory.stat": "anon 1\ninactive_file 1073741824\nactive_file 1073741824\n",
+            },
+            str(10 * 1024 * 1024),
+        ),
+        ({"memory.max": "max", "memory.current": "5", "memory.stat": ""}, ""),
+        (
+            {
+                "memory/memory.limit_in_bytes": "15032385536",
+                "memory/memory.usage_in_bytes": "6442450944",
+                "memory/memory.stat": "inactive_file 7\ntotal_inactive_file 2147483648\n",
+            },
+            str(10 * 1024 * 1024),
+        ),
+        ({}, ""),
+    ],
+)
+def test_vast_ram_check_reads_the_container_limit(tmp_path, files, expected):
+    """The host's RAM passed the check on a container of 14 GB, where vLLM was then killed."""
+    from app.services import cloud_manager as cm
+
+    script = (Path(__file__).resolve().parents[2] / cm.SETUP_SCRIPT).read_text(encoding="utf-8")
+    start = script.index("container_free_kb() {")
+    function = script[start : script.index("\n}\n", start) + 3]
+    (tmp_path / "memory").mkdir()
+    for name, content in files.items():
+        (tmp_path / name).write_text(content)
+    result = subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", function + 'container_free_kb "$1"', "_", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == expected
+
+
+def test_glm_ocr_recipe_fits_the_vendor_requests_on_a_small_gpu():
+    """The model's own 131072 tokens did not start on 12 GB; an image and its answer need 14336."""
+    from app.services import serve_recipes
+
+    args = serve_recipes.recipe_for("glm-ocr").serve_args
+    assert 6144 + 8192 < int(args[args.index("--max-model-len") + 1]) <= 32768
+
+
+def test_glm_ocr_recipe_keeps_the_dummy_video_small():
+    """vLLM's own dummy video takes 17 GB of RAM at start-up, also with a limit of 0 videos."""
+    from app.services import serve_recipes
+
+    args = serve_recipes.recipe_for("glm-ocr").serve_args
+    video = json.loads(args[args.index("--limit-mm-per-prompt") + 1])["video"]
+    assert video["count"] == 0
+    assert video["num_frames"] * video["width"] * video["height"] * 3 < 1_000_000
 
 
 def test_provision_recipe_carries_the_official_flags():

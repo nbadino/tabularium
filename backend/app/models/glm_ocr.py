@@ -69,6 +69,18 @@ SPEC = ModelSpec(
                 # and refuses the larger ones, which a full newspaper page reaches.
                 "--max-num-batched-tokens",
                 "8192",
+                # An image (6144) plus the longest answer glmocr asks for (8192). The model's own
+                # 131072 needs 8.5 GB for one request and does not start on a 12 GB GPU.
+                "--max-model-len",
+                "16384",
+                # The vendor's layout model shares the GPU and needs up to 2 GB: with 0.8, vLLM
+                # took 9.5 GB of an 11 GB GPU and no page could be read.
+                "--gpu-memory-utilization",
+                "0.6",
+                # At start-up vLLM builds a dummy video of 600 frames (17 GB of RAM) even with a
+                # limit of 0 videos: the size must be given too, or a 16 GB machine kills it.
+                "--limit-mm-per-prompt",
+                '{"image": 1, "video": {"count": 0, "num_frames": 2, "width": 112, "height": 112}}',
             ),
             source="README GLM-OCR: vLLM MTP ufficiale + SDK self-hosted PP-DocLayout/OCR",
         )
