@@ -260,7 +260,8 @@ Operational notes:
   capability below 8.0 (T4 = 7.5, V100 = 7.0). Valid serverless options are
   Ampere or newer.
   Qwen3-VL-8B is the exception: it does not fit on an L4 and uses an **L40S**
-  (≈ $2/h active).
+  (≈ $2/h active). On dense pages it can return the text without the position of the
+  blocks, and Tabularium refuses those pages: try one page before a long job.
 - **Vendor page services**: with MinerU2.5, GLM-OCR and TeleOCR the endpoint also
   answers on `/parse`, the service that splits and reads a whole page. Endpoints
   deployed with 0.10.0 or earlier do not have it: deploy them again.

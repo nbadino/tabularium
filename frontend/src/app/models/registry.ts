@@ -67,6 +67,8 @@ export interface ModelItem {
   host_blocker?: string | null
   /** Parses consecutive pages in one request, with cross-page context (e.g. Unlimited-OCR 2). */
   document_parsing?: boolean
+  /** On dense pages it can return the text without block positions: those pages are refused. */
+  may_omit_layout?: boolean
   runtime_ready?: boolean
   runtime_state?: string | null
   runtime_error?: string | null

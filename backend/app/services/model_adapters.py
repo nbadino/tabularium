@@ -148,6 +148,9 @@ class ModelCapabilities:
     # addition would be out-of-distribution text or would break the mode. It is the gate that
     # keeps the project hint from ending up where it is not understood.
     accepts_prompt_hint: bool = False
+    # Measured: on dense pages the model can return the text without the position of the
+    # blocks, and such a page is refused. The UI says so before a GPU is paid for.
+    may_omit_layout: bool = False
 
 
 class ModelAdapter(Protocol):
@@ -1331,6 +1334,9 @@ class Qwen3VlAdapter(_StubAdapter):
         # this property that runs locally on Apple Silicon, so the only one on which the table
         # schema hint can be tried without a CUDA GPU or a remote endpoint.
         accepts_prompt_hint=True,
+        # The vendor shows `qwenvl html` with the 235B model. The 8B returned no `data-bbox` on
+        # two register pages out of two (Modal L40S, vLLM 0.28.0, 2026-12-30).
+        may_omit_layout=True,
     )
 
     _PROMPTS = {

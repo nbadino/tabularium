@@ -418,6 +418,8 @@ def test_list_models_api_merges_capabilities_and_install_state():
         # Now it can be served locally (generic vllm serve): no longer "download only".
         assert by_id["glm-ocr"]["download_only"] is False
         assert by_id["glm-ocr"]["local_serve_ready"] is True
+        # What the destination step reads to warn before a GPU is paid for.
+        assert [i for i, item in by_id.items() if item["may_omit_layout"]] == ["qwen3-vl-8b"]
         assert by_id["qwen3-vl-8b"]["cloud_template"] == "qwen3-vl"
         assert by_id["teleocr"]["cloud_serve_ready"] is True
         assert by_id["teleocr"]["cloud_template"] == "teleocr"

@@ -1673,6 +1673,8 @@ export const fr: Dict = {
     continue: 'Continuer →',
     noMatch: 'Aucun modèle ne correspond à la recherche.',
     showDetails: 'Détails techniques',
+    mayOmitLayout:
+      'Sur les pages denses, comme les registres, ce modèle peut renvoyer le texte sans la position des blocs : Tabularium refuse ces pages. Essayez une page avant un long travail, ou choisissez un modèle spécialisé dans les documents.',
     chooseDestinationHint:
       'Choisissez où tourne le modèle. Les options qui ne peuvent pas l’accueillir le disent ici, avec la cause, au lieu d’échouer plus tard.',
     recommended: 'Recommandé',
