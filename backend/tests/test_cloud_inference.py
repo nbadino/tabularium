@@ -1775,6 +1775,27 @@ def test_serve_recipes_match_the_verified_modal_templates():
                 assert f'"{token}"' in source, f"{adapter_id}: {token} missing from the template"
 
 
+def test_vast_server_key_stays_out_of_the_command_line():
+    """As an argument, a key starting with a dash stopped vLLM, and `ps` and the logs showed it."""
+    from app.services import cloud_manager as cm
+    from app.services import serve_recipes
+
+    seen = set()
+    for model in serve_recipes.remote_models():
+        recipe = cm.build_provision_recipe(str(model["adapter_id"]), server_api_key="-s3cret")
+        with_key = [value for value in recipe["argv"] if "s3cret" in value]
+        # SGLang reads no variable: one token, which its parser cannot take for an option.
+        assert with_key == (["--api-key=-s3cret"] if recipe["runtime"] == "sglang" else [])
+        seen.add(recipe["runtime"])
+    assert {"sglang", "vllm", "monkeyocr", "indra-native"} <= seen
+
+    script = (Path(__file__).resolve().parents[2] / cm.SETUP_SCRIPT).read_text(encoding="utf-8")
+    export = script.index('export TABULARIUM_SERVER_API_KEY="$API_KEY" VLLM_API_KEY="$API_KEY"')
+    assert export < script.index('"$PY_BIN" "${SERVE_ARGV[@]}"')
+    assert export < script.index('"$PY_BIN" -m uvicorn')
+    assert "--api-key=<redacted>" in script
+
+
 def test_provision_recipe_carries_the_official_flags():
     from app.services import cloud_manager as cm
 

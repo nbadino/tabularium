@@ -81,7 +81,11 @@ def serve_argv(
     draft_model_path: str = "",
     settings: dict | None = None,
 ) -> list[str]:
-    """Complete serving command, recipe plus infrastructure."""
+    """Complete serving command, recipe plus infrastructure.
+
+    `api_key` appears only for SGLang. vLLM and the Indra gateway read it from the environment
+    (`setup_cloud_vllm.sh` exports it): out of `ps` and the logs, whatever its first character.
+    """
     if recipe.runtime == "teleocr-native":
         # The producer's pipeline owns the full document workflow in its
         # sidecar and constructs AsyncLLM directly.
@@ -92,7 +96,6 @@ def serve_argv(
             model_path=model_path,
             port=port,
             host=host,
-            api_key=api_key,
             lora_path=lora_path,
             draft_model_path=draft_model_path,
             served_model_name=served_model_name,
@@ -136,8 +139,9 @@ def serve_argv(
             f"{lora_name.strip() or recipe.served_model_name}={lora_path.strip()}",
         ]
     argv += ["--served-model-name", served_model_name or recipe.served_model_name]
-    if api_key.strip():
-        argv += ["--api-key", api_key.strip()]
+    if api_key.strip() and recipe.runtime == "sglang":
+        # One token: a key that starts with a dash would read as another option.
+        argv.append(f"--api-key={api_key.strip()}")
     return argv
 
 
@@ -147,7 +151,6 @@ def indra_gateway_argv(
     model_path: str,
     port: int,
     host: str,
-    api_key: str = "",
     lora_path: str = "",
     draft_model_path: str = "",
     served_model_name: str | None = None,
@@ -169,8 +172,6 @@ def indra_gateway_argv(
     argv += list(recipe.serve_args)
     argv = apply_workflow_overrides(recipe.adapter_id, argv, (settings or {}).get("workflow") or {})
     argv += ["--served-model-name", served_model_name or recipe.served_model_name]
-    if api_key.strip():
-        argv += ["--api-key", api_key.strip()]
     return argv
 
 

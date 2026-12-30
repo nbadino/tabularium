@@ -620,10 +620,9 @@ def flag_value(flag):
     except (ValueError, IndexError):
         return None
 
-safe_argv = list(argv)
-for index, value in enumerate(safe_argv[:-1]):
-    if value == "--api-key":
-        safe_argv[index + 1] = "<redacted>"
+safe_argv = [
+    "--api-key=<redacted>" if value.startswith("--api-key=") else value for value in argv
+]
 
 gpu_memory_utilization = flag_value("--gpu-memory-utilization")
 max_model_len = flag_value("--max-model-len")
@@ -692,10 +691,12 @@ if [ ${#SERVE_ARGV[@]} -eq 0 ] && [ "$RECIPE_RUNTIME" != "teleocr-native" ] && [
     --max-num-batched-tokens "$MAX_MODEL_LEN"
     --max-num-seqs 8
   )
-  if [ -n "$API_KEY" ]; then
-    SERVE_ARGV+=(--api-key "$API_KEY")
-    echo ">> Authentication enabled with a secret API key."
-  fi
+fi
+# In the environment, not in argv: `ps` and vLLM's log show the arguments, and a key that
+# starts with a dash would read as another option. The first is for the vendor gateways.
+export TABULARIUM_SERVER_API_KEY="$API_KEY" VLLM_API_KEY="$API_KEY"
+if [ -n "$API_KEY" ]; then
+  echo ">> Authentication enabled with a secret API key."
 fi
 
 # The old server, when verified and replaceable, was already stopped before the VRAM check. Do
@@ -749,7 +750,6 @@ if [ "$RECIPE_ADAPTER" = "glm-ocr" ]; then
   NATIVE_GATEWAY="$VENV_DIR/tabularium_glmocr_gateway.py"
   NATIVE_MODULE="tabularium_glmocr_gateway"
   printf '%s' "$RECIPE_NATIVE_GATEWAY_B64" | base64 -d > "$NATIVE_GATEWAY"
-  export TABULARIUM_SERVER_API_KEY="$API_KEY"
   export TABULARIUM_GLMOCR_VLLM_PORT="$PORT"
   "$PY_BIN" -m uvicorn "$NATIVE_MODULE:app" \
     --app-dir "$VENV_DIR" --host 127.0.0.1 \
@@ -773,7 +773,6 @@ if [ "$RECIPE_ADAPTER" = "mineru2.5" ]; then
   fi
   NATIVE_GATEWAY="$VENV_DIR/tabularium_mineru_gateway.py"
   printf '%s' "$RECIPE_NATIVE_GATEWAY_B64" | base64 -d > "$NATIVE_GATEWAY"
-  export TABULARIUM_SERVER_API_KEY="$API_KEY"
   # The native MinerUClient selects the server's exposed model id, which can
   # differ from the Hugging Face repo passed to vLLM (here `mineru2.5`).
   export TABULARIUM_MINERU_MODEL="$RECIPE_SERVED_MODEL_NAME"
