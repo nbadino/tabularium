@@ -59,9 +59,11 @@ Notable changes to Tabularium. The format follows
 - A server on Modal or Vast.ai starts also when its API key begins with a dash, and vLLM no longer writes the key
   in its log. On Vast.ai the key no longer shows in the process list, except with Unlimited-OCR-2.
 - GLM-OCR starts on Vast.ai machines with 16 GB of RAM and a 12 GB GPU. vLLM prepared a dummy video that took 17 GB,
-  and the system killed it; it also reserved GPU memory for texts eight times longer than the vendor asks for. The RAM check before the installation now reads the limit of the rented container, not the RAM of the
-  whole machine. When the model server of GLM-OCR or MinerU2.5 stops, the setup fails at once instead of waiting
-  up to 30 minutes on a paid GPU.
+  and the system killed it; it also reserved GPU memory for texts eight times longer than the vendor asks for, and
+  left too little to the vendor's layout model. A page whose layout fails now gives an error instead of coming out
+  empty. The RAM check before the installation now reads the limit of the rented container, not the RAM of the whole
+  machine. When the model server of GLM-OCR or MinerU2.5 stops, the setup fails at once instead of waiting up to 30
+  minutes on a paid GPU.
 
 ## [0.10.0] - 2026-12-23
 

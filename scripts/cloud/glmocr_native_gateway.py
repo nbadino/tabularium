@@ -21,9 +21,11 @@ _parser = None
 _failures: list[str] = []
 
 
-def _record_failures(client) -> None:
-    """The SDK drops a region vLLM refused and returns the page without it, as if it were blank."""
-    process = client.process
+def _record_failures(pipeline) -> None:
+    """The SDK drops a region vLLM refused, or a whole page whose layout failed (GPU out of
+    memory), and returns the rest as if that part were blank."""
+    client, detector = pipeline.ocr_client, pipeline.layout_detector
+    process, detect = client.process, detector.process
 
     def checked(request_data):
         response, status = process(request_data)
@@ -31,7 +33,15 @@ def _record_failures(client) -> None:
             _failures.append(str(response.get("error") or f"HTTP {status}"))
         return response, status
 
+    def checked_layout(*args, **kwargs):
+        try:
+            return detect(*args, **kwargs)
+        except Exception as exc:
+            _failures.append(f"page layout: {exc}")
+            raise
+
     client.process = checked
+    detector.process = checked_layout
 
 
 async def _startup() -> None:
@@ -50,7 +60,7 @@ async def _startup() -> None:
             "pipeline.ocr_api.connect_timeout": 1800,
         },
     )
-    _record_failures(_parser._pipeline.ocr_client)
+    _record_failures(_parser._pipeline)
 
 
 async def _shutdown() -> None:
@@ -101,7 +111,7 @@ def _parse(body: bytes, generation: dict, max_pixels: int | None) -> dict:
         _failures.clear()
         result = parser.parse(body, save_layout_visualization=False)
         if _failures:
-            raise RuntimeError(f"{len(_failures)} regions not read: {_failures[0]}")
+            raise RuntimeError(f"{len(_failures)} parts of the page not read: {_failures[0]}")
         return {"json_result": result.json_result, "markdown_result": result.markdown_result or ""}
     finally:
         for key, value in previous.items():

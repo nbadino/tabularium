@@ -73,9 +73,10 @@ SPEC = ModelSpec(
                 # 131072 needs 8.5 GB for one request and does not start on a 12 GB GPU.
                 "--max-model-len",
                 "16384",
-                # The vendor's layout model shares the GPU.
+                # The vendor's layout model shares the GPU and needs up to 2 GB: with 0.8, vLLM
+                # took 9.5 GB of an 11 GB GPU and no page could be read.
                 "--gpu-memory-utilization",
-                "0.8",
+                "0.6",
                 # At start-up vLLM builds a dummy video of 600 frames (17 GB of RAM) even with a
                 # limit of 0 videos: the size must be given too, or a 16 GB machine kills it.
                 "--limit-mm-per-prompt",
