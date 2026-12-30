@@ -24,7 +24,13 @@ CONTAINER_ENV = {
     name: value
     for name, value in os.environ.items()
     if name.startswith(("TABULARIUM_MODAL_", "TABULARIUM_SERVE_", "TABULARIUM_GLM_"))
-    or name in ("TABULARIUM_VLLM_API_KEY", "TABULARIUM_VLLM_VERSION")
+    or name
+    in (
+        "TABULARIUM_VLLM_API_KEY",
+        "TABULARIUM_VLLM_VERSION",
+        "TABULARIUM_MINERU_SETTINGS",
+        "TABULARIUM_TELEOCR_SETTINGS",
+    )
 }
 SERVING_OVERRIDES = {
     "--gpu-memory-utilization": os.environ.get("TABULARIUM_SERVE_GPU_MEMORY_UTILIZATION"),
@@ -56,22 +62,31 @@ def start_and_wait_for_health(
     argv,
     port,
     *,
-    api_key_separator=False,
     process_label="vllm serve",
     startup_timeout_s=10 * 60,
     check_exit_after_deadline=False,
 ):
     """Wire Bearer API key, apply serving overrides, launch subprocess, and poll /health."""
-    argv = list(argv)
-    print(">> Starting:", " ".join(argv))  # before the key: the log must not hold it
-    api_key = os.environ.get("TABULARIUM_VLLM_API_KEY", "").strip()
-    if api_key:
-        if api_key_separator:
-            argv.extend(["--", "--api-key", api_key])
-        else:
-            argv.extend(["--api-key", api_key])
-
+    print(">> Starting:", " ".join(argv))
+    # In the environment, not in argv: vLLM logs its arguments, and takes a key that starts
+    # with a dash for another option.
+    os.environ["VLLM_API_KEY"] = os.environ.get("TABULARIUM_VLLM_API_KEY", "").strip()
     argv = apply_serving_overrides(argv)
+    return _launch(argv, port, process_label, startup_timeout_s, check_exit_after_deadline)
+
+
+def start_page_service(gateway, port, *, vllm_port=None, model=""):
+    """Publish a vendor page service and, when it uses one, the vLLM started before it."""
+    os.environ["TABULARIUM_PAGE_GATEWAY"] = gateway
+    os.environ["TABULARIUM_PAGE_MODEL"] = model
+    os.environ["TABULARIUM_PAGE_VLLM_URL"] = f"http://127.0.0.1:{vllm_port}" if vllm_port else ""
+    os.environ["TABULARIUM_SERVER_API_KEY"] = os.environ.get("TABULARIUM_VLLM_API_KEY", "").strip()
+    argv = ["python", "-m", "uvicorn", "modal_page_front:app", "--app-dir", "/root"]
+    argv += ["--host", "0.0.0.0", "--port", str(port), "--no-access-log"]
+    return _launch(argv, port, gateway, 15 * 60, True)
+
+
+def _launch(argv, port, process_label, startup_timeout_s, check_exit_after_deadline):
     proc = subprocess.Popen(argv)
 
     deadline = time.monotonic() + startup_timeout_s

@@ -194,7 +194,6 @@ def serve():
     start_and_wait_for_health(
         argv,
         PORT,
-        api_key_separator=True,
         process_label="parsing/serve.py",
         startup_timeout_s=5 * 60,
     )

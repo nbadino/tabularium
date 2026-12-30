@@ -271,7 +271,7 @@ def test_monkey_dflash_is_official_default_and_can_be_disabled(tmp_path, monkeyp
         )
 
 
-def test_glm_uses_upstream_scheduler_default_and_allows_manual_batch_budget(tmp_path, monkeypatch):
+def test_glm_batch_budget_fits_the_largest_image_and_stays_adjustable(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "glm-settings.db")
     init_db()
 
@@ -279,7 +279,8 @@ def test_glm_uses_upstream_scheduler_default_and_allows_manual_batch_budget(tmp_
     # The cloud recipe delegates max_model_len to vLLM; the local command's
     # conservative 16k cap is not a Vast recommendation.
     assert defaults["max_model_len"] is None
-    assert defaults["max_num_batched_tokens"] is None
+    # Not vLLM's default: with it, a page of 6120 image tokens was refused (limit 6084).
+    assert defaults["max_num_batched_tokens"] == 8192
     glm = model_settings.get_settings("glm-ocr")["recommended"]
     assert glm["generation"] == {
         "max_tokens": 8192,

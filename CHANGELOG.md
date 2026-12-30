@@ -48,11 +48,15 @@ Notable changes to Tabularium. The format follows
   model served the base one. **Deploy again any Modal endpoint you already have.**
 - MonkeyOCRv2 on Modal starts again: its image installed a video library built for CUDA 13 on CUDA 12.9.
 - GLM-OCR installs again, on Vast.ai and on Modal: the recipe asked for a Transformers version that was
-  never published, together with a vLLM that refuses it.
+  never published, together with a vLLM that refuses it. It now installs 5.4.0, the first one with which the
+  vendor's page service starts; that service now gives the server's API key to vLLM and waits for it to load.
+  Large pages are no longer refused, and a page the model could not read gives an error instead of coming out empty.
 - Qwen3-VL-8B on Modal uses an L40S GPU (about $2 an hour): on the L4 it ran out of memory and restarted
   for ever, while billing.
-- The Modal panel says that MinerU2.5, GLM-OCR and TeleOCR cannot read pages there yet. It used to say that
-  MinerU2.5 did.
+- MinerU2.5, GLM-OCR and TeleOCR read pages on Modal, through the same vendor service used on Vast.ai.
+  Before, their server started but no page could be read. Pages that take longer than Modal's 150-second
+  request limit are read too. **Deploy these endpoints again.**
+- A Modal endpoint starts also when its API key begins with a dash, and vLLM no longer writes the key in its log.
 
 ## [0.10.0] - 2026-12-23
 

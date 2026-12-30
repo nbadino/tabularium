@@ -1767,6 +1767,8 @@ def test_serve_recipes_match_the_verified_modal_templates():
         assert recipe.hf_repo in source, adapter_id
         assert f'"{recipe.served_model_name}"' in source, adapter_id
         assert f'VLLM_VERSION", "{recipe.vllm_version}"' in source, adapter_id
+        if recipe.runtime == "teleocr-native":
+            continue  # the vendor's client runs the model: there is no `vllm serve` argv
         # Every flag of the recipe appears in the template's argv.
         for token in recipe.serve_args:
             if token.startswith("--"):
@@ -1846,8 +1848,8 @@ def test_teleocr_cloud_provision_installs_official_architecture_plugin():
 
     glm = cm.build_provision_recipe("glm-ocr")
     assert glm["vllm_version"] == "0.19.0"
-    assert glm["transformers_version"] == "5.3.0"
-    assert "glmocr[selfhosted]" in glm["pip_extra"]
+    assert glm["transformers_version"] == "5.4.0"
+    assert "glmocr[selfhosted]==0.1.5" in glm["pip_extra"]
     assert glm["native_remote_port"] == 8890
     assert glm["native_gateway_b64"]
     assert b"from glmocr import GlmOcr" in base64.b64decode(glm["native_gateway_b64"])

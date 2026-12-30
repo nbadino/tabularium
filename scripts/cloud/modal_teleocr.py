@@ -23,7 +23,7 @@ from modal_common import (  # noqa: E402
     MAX_CONTAINERS,
     MAX_INPUTS,
     MIN_CONTAINERS,
-    start_and_wait_for_health,
+    start_page_service,
 )
 
 APP_NAME = "tabularium-teleocr"
@@ -53,6 +53,11 @@ image = (
         }
     )
     .add_local_file(_SCRIPT_DIR / "modal_common.py", remote_path="/root/modal_common.py")
+    .add_local_file(_SCRIPT_DIR / "modal_page_front.py", remote_path="/root/modal_page_front.py")
+    .add_local_file(
+        _SCRIPT_DIR / "teleocr_native_gateway.py",
+        remote_path="/root/teleocr_native_gateway.py",
+    )
 )
 
 app = modal.App(APP_NAME)
@@ -71,25 +76,9 @@ app = modal.App(APP_NAME)
 @modal.concurrent(max_inputs=MAX_INPUTS)
 @modal.web_server(PORT, startup_timeout=1800)
 def serve():
-    """Start vLLM after loading TeleOCR's architecture plugin."""
-    argv = [
-        "vllm",
-        "serve",
-        MODEL_ID,
-        "--host",
-        "0.0.0.0",
-        "--port",
-        str(PORT),
-        "--trust-remote-code",
-        "--logits-processors",
-        "TeleOCR.vlm_utils.vlm_client.vllm_v1_no_repeat_ngram:VllmV1NoRepeatNGramLogitsProcessor",
-        "--dtype",
-        "bfloat16",
-        "--gpu-memory-utilization",
-        "0.95",
-        "--max-model-len",
-        "16384",
-        "--served-model-name",
-        "StarDoc-AI/TeleOCR",
-    ]
-    start_and_wait_for_health(argv, PORT, check_exit_after_deadline=True)
+    """Start the vendor's client, which runs the model in its own process as on Vast.ai."""
+    from huggingface_hub import snapshot_download
+
+    os.environ["TABULARIUM_TELEOCR_MODEL"] = "StarDoc-AI/TeleOCR"
+    os.environ["TABULARIUM_TELEOCR_MODEL_PATH"] = snapshot_download(MODEL_ID)
+    start_page_service("teleocr_native_gateway", PORT, model="StarDoc-AI/TeleOCR")

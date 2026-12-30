@@ -18,6 +18,20 @@ from starlette.concurrency import run_in_threadpool
 
 _lock = asyncio.Lock()
 _parser = None
+_failures: list[str] = []
+
+
+def _record_failures(client) -> None:
+    """The SDK drops a region vLLM refused and returns the page without it, as if it were blank."""
+    process = client.process
+
+    def checked(request_data):
+        response, status = process(request_data)
+        if status != 200:
+            _failures.append(str(response.get("error") or f"HTTP {status}"))
+        return response, status
+
+    client.process = checked
 
 
 async def _startup() -> None:
@@ -26,11 +40,17 @@ async def _startup() -> None:
 
     _parser = GlmOcr(
         mode="selfhosted",
-        api_key=os.environ.get("TABULARIUM_SERVER_API_KEY") or None,
         ocr_api_host="127.0.0.1",
         ocr_api_port=int(os.environ.get("TABULARIUM_GLMOCR_VLLM_PORT", "8888")),
         layout_device=os.environ.get("TABULARIUM_GLMOCR_LAYOUT_DEVICE") or None,
+        # `api_key=` sets the key of the vendor's cloud, not of this vLLM. The default wait of
+        # 30 s is shorter than vLLM's start, and on Vast.ai the two start together.
+        _dotted={
+            "pipeline.ocr_api.api_key": os.environ.get("TABULARIUM_SERVER_API_KEY") or None,
+            "pipeline.ocr_api.connect_timeout": 1800,
+        },
     )
+    _record_failures(_parser._pipeline.ocr_client)
 
 
 async def _shutdown() -> None:
@@ -78,7 +98,10 @@ def _parse(body: bytes, generation: dict, max_pixels: int | None) -> dict:
         if max_pixels is not None:
             previous["max_pixels"] = page_loader.max_pixels
             page_loader.max_pixels = max_pixels
+        _failures.clear()
         result = parser.parse(body, save_layout_visualization=False)
+        if _failures:
+            raise RuntimeError(f"{len(_failures)} regions not read: {_failures[0]}")
         return {"json_result": result.json_result, "markdown_result": result.markdown_result or ""}
     finally:
         for key, value in previous.items():

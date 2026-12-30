@@ -57,12 +57,18 @@ SPEC = ModelSpec(
             served_model_name="glm-ocr",
             runtime="vllm",
             vllm_version="0.19.0",
-            transformers_version="5.3.0",
+            # glmocr imports PPDocLayoutV3ImageProcessor, which exists from Transformers 5.4.0:
+            # its own ">=5.3.0" is one version too low.
+            transformers_version="5.4.0",
             native_remote_port=8890,
-            pip_extra=("glmocr[selfhosted]", "fastapi", "uvicorn"),
+            pip_extra=("glmocr[selfhosted]==0.1.5", "fastapi", "uvicorn"),
             serve_args=(
                 "--speculative-config",
                 '{"method": "mtp", "num_speculative_tokens": 3}',
+                # glmocr sends images of up to 6144 tokens; vLLM's own estimate stops at 6084
+                # and refuses the larger ones, which a full newspaper page reaches.
+                "--max-num-batched-tokens",
+                "8192",
             ),
             source="README GLM-OCR: vLLM MTP ufficiale + SDK self-hosted PP-DocLayout/OCR",
         )
