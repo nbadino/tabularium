@@ -26,10 +26,15 @@ async def _startup() -> None:
 
     _parser = GlmOcr(
         mode="selfhosted",
-        api_key=os.environ.get("TABULARIUM_SERVER_API_KEY") or None,
         ocr_api_host="127.0.0.1",
         ocr_api_port=int(os.environ.get("TABULARIUM_GLMOCR_VLLM_PORT", "8888")),
         layout_device=os.environ.get("TABULARIUM_GLMOCR_LAYOUT_DEVICE") or None,
+        # `api_key=` sets the key of the vendor's cloud, not of this vLLM. The default wait of
+        # 30 s is shorter than vLLM's start, and on Vast.ai the two start together.
+        _dotted={
+            "pipeline.ocr_api.api_key": os.environ.get("TABULARIUM_SERVER_API_KEY") or None,
+            "pipeline.ocr_api.connect_timeout": 1800,
+        },
     )
 
 

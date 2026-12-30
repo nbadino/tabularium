@@ -576,10 +576,14 @@ def test_glm_native_gateway_configures_the_official_selfhosted_sdk(monkeypatch):
 
     assert captured == {
         "mode": "selfhosted",
-        "api_key": "test-key",
         "ocr_api_host": "127.0.0.1",
         "ocr_api_port": 8123,
         "layout_device": None,
+        # `api_key=` would reach the vendor's cloud settings and leave vLLM answering 401.
+        "_dotted": {
+            "pipeline.ocr_api.api_key": "test-key",
+            "pipeline.ocr_api.connect_timeout": 1800,
+        },
     }
     assert gateway._parser is parser
 

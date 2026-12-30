@@ -49,7 +49,7 @@ Notable changes to Tabularium. The format follows
 - MonkeyOCRv2 on Modal starts again: its image installed a video library built for CUDA 13 on CUDA 12.9.
 - GLM-OCR installs again, on Vast.ai and on Modal: the recipe asked for a Transformers version that was
   never published, together with a vLLM that refuses it. It now installs 5.4.0, the first one with which the
-  vendor's page service starts.
+  vendor's page service starts; that service now gives the server's API key to vLLM and waits for it to load.
 - Qwen3-VL-8B on Modal uses an L40S GPU (about $2 an hour): on the L4 it ran out of memory and restarted
   for ever, while billing.
 - MinerU2.5, GLM-OCR and TeleOCR read pages on Modal, through the same vendor service used on Vast.ai.
