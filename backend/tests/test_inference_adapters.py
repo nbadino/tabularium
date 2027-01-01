@@ -895,3 +895,59 @@ def test_chat_errors_name_the_real_cause(monkeypatch):
         client._chat(Image.new("RGB", (10, 10)), "x")
     assert "non raggiungibile" not in str(info.value)
     assert "max_tokens too large" in str(info.value)
+
+
+def test_teleocr_ping_uses_native_sidecar_on_vast(monkeypatch):
+    adapter = model_adapters.get_adapter("teleocr")
+    client = infmod.VllmClient(
+        url="http://127.0.0.1:18888/v1",
+        adapter=adapter,
+        native_url="http://127.0.0.1:18889",
+        provider="vast",
+    )
+    called: list[str] = []
+
+    monkeypatch.setattr(
+        infmod,
+        "safe_request",
+        lambda *_a, **_kw: pytest.fail("TeleOCR on Vast has no /v1/models"),
+    )
+    monkeypatch.setattr(
+        client,
+        "_test_native_sidecar",
+        lambda timeout=10.0: called.append(f"native:{timeout}") or {"ok": True},
+    )
+
+    assert client.ping(timeout=7.5) is True
+    assert called == ["native:7.5"]
+
+
+def test_save_inference_config_normalizes_provider_for_legacy_active_profile(tmp_path, monkeypatch):
+    from app import config
+    from app.adapters import compute_profiles as profilestore
+    from app.adapters import inference_config as configstore
+    from app.db import init_db
+
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "legacy-profile.db")
+    init_db()
+    pid = profilestore.insert(
+        {
+            "name": "legacy-active",
+            "provider": "local",
+            "purpose": "inference",
+            "model_adapter_id": "monkeyocrv2-parsing",
+            "served_model_name": "MonkeyOCRv2",
+            "endpoint": "http://127.0.0.1:8888/v1",
+            "runtime_recipe_id": "default",
+            "generation_profile_id": "default",
+            "image_profile_id": "default",
+        }
+    )
+    profilestore.activate_only(pid)
+
+    infmod.save_inference_config(
+        {"url": "https://opencode.ai/v1", "model": "gemini-carbon", "provider": "opencode"}
+    )
+    active = configstore.active_profile()
+    assert active is not None
+    assert active["provider"] == "custom"

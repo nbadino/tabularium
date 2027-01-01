@@ -14,6 +14,8 @@ import shutil
 import subprocess
 import sys
 import threading
+import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -544,6 +546,27 @@ def list_models() -> list[dict]:
     return items
 
 
+def _replace_with_backup(staging: Path, dest: Path, on_installed: Callable[[], None]) -> None:
+    """Atomically swap `staging` into `dest`, restoring the previous directory on error."""
+    backup: Path | None = None
+    installed = False
+    if dest.exists():
+        backup = dest.with_name(f"{dest.name}.backup-{uuid.uuid4().hex}")
+        dest.rename(backup)
+    try:
+        staging.rename(dest)
+        installed = True
+        on_installed()
+    except Exception:
+        if installed and dest.exists():
+            shutil.rmtree(dest, ignore_errors=True)
+        if backup is not None and backup.exists():
+            backup.rename(dest)
+        raise
+    if backup is not None and backup.exists():
+        shutil.rmtree(backup, ignore_errors=True)
+
+
 def import_local(adapter_id: str, source: str | Path, *, force: bool = False) -> dict:
     """Install a checkpoint from a directory, for machines that cannot download one.
 
@@ -552,9 +575,8 @@ def import_local(adapter_id: str, source: str | Path, *, force: bool = False) ->
     leaves behind — the files under `<data>/models/<adapter>` and a state that the
     registry reads as installed. Nothing else in the application knows the difference.
 
-    The copy is staged next to the destination and renamed at the end, so an
-    interrupted import can never look like a complete checkpoint (`is_installed`
-    checks for `config.json` plus real weights, or LoRA adapter files).
+    The copy is staged next to the destination and swapped in via backup/rollback, so an
+    interrupted import or state write preserves any previously installed checkpoint.
     """
     from . import model_archive
 
@@ -579,20 +601,21 @@ def import_local(adapter_id: str, source: str | Path, *, force: bool = False) ->
     staging.parent.mkdir(parents=True, exist_ok=True)
     try:
         shutil.copytree(src, staging)
-        if dest.exists():
-            shutil.rmtree(dest)
-        staging.rename(dest)
+        _replace_with_backup(
+            staging,
+            dest,
+            lambda: _write_state(
+                adapter_id,
+                installed=True,
+                downloading=False,
+                imported_from=str(src),
+                imported_at=_now(),
+                size_bytes=_dir_size(dest),
+            ),
+        )
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)
         raise
-    _write_state(
-        adapter_id,
-        installed=True,
-        downloading=False,
-        imported_from=str(src),
-        imported_at=_now(),
-        size_bytes=_dir_size(dest),
-    )
     return install_state(adapter_id)
 
 
@@ -617,8 +640,6 @@ def import_model_source(
     structure and optional `tabularium-model.json` metadata, and atomically installs either
     into an existing `adapter_id` or a newly registered `custom-*` model.
     """
-    import uuid
-
     from . import custom_models, model_archive
 
     if archive_path is None and not str(source_path or "").strip():
@@ -671,17 +692,17 @@ def import_model_source(
             dest = models_dir(target_id)
             if dest.exists() and any(dest.iterdir()) and not force:
                 raise ValueError(f"{dest} already contains files: pass force=true to replace them")
-            if dest.exists():
-                shutil.rmtree(dest)
-            staging.rename(dest)
-            moved_to_dest = dest
-            _write_state(
-                target_id,
-                installed=True,
-                downloading=False,
-                imported_from=imported_from,
-                imported_at=_now(),
-                size_bytes=_dir_size(dest),
+            _replace_with_backup(
+                staging,
+                dest,
+                lambda: _write_state(
+                    target_id,
+                    installed=True,
+                    downloading=False,
+                    imported_from=imported_from,
+                    imported_at=_now(),
+                    size_bytes=_dir_size(dest),
+                ),
             )
             return {
                 "adapter_id": target_id,

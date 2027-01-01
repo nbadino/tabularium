@@ -443,3 +443,29 @@ def test_benchmark_does_not_misclassify_public_url_containing_localhost_or_127_a
     )
     assert alive_calls == []
     assert start_calls == []
+
+
+def test_resolve_non_metadata_endpoint_allows_private_lan_and_fails_closed(monkeypatch):
+    from app.errors import AppError
+    from app.services import url_security
+
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("10.20.30.40", port)
+    )
+    resolved = url_security.resolve_non_metadata_endpoint("https://idp.internal.local/auth")
+    assert resolved.pinned_ip == "10.20.30.40"
+
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("169.254.169.254", port)
+    )
+    with pytest.raises(AppError) as exc_info:
+        url_security.resolve_non_metadata_endpoint("https://rebind.example.org/token")
+    assert exc_info.value.code == "endpoint_link_local"
+
+    def _dns_fail(_host, _port, **_kw):
+        raise OSError("temporary DNS failure")
+
+    monkeypatch.setattr(socket, "getaddrinfo", _dns_fail)
+    with pytest.raises(AppError) as exc_info:
+        url_security.resolve_non_metadata_endpoint("https://unknown.example.org/token")
+    assert exc_info.value.code == "endpoint_unresolvable"

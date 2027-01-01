@@ -796,3 +796,133 @@ def test_connection_allows_private_lan_idp_and_blocks_dns_resolved_link_local(mo
     assert dns_blocked["ok"] is False
     assert dns_blocked["error_code"] == "oidc_discovery"
     assert called is False
+
+
+def test_save_app_settings_keeps_vault_secret_when_validation_fails() -> None:
+    _configure(oidc_client_secret="initial-secret")
+    with pytest.raises(ValueError, match="domain"):
+        settingssvc.save_app_settings(
+            {
+                "oidc_client_secret": "should-not-persist",
+                "oidc_allowed_domains": ["not a domain"],
+            }
+        )
+    assert settingssvc.get_app_settings()["oidc_client_secret_set"] is True
+    assert oidc.setup_from_settings(settingssvc.get_app_settings()).client_secret == (
+        "initial-secret"
+    )
+
+    with pytest.raises(ValueError, match="https"):
+        settingssvc.save_app_settings(
+            {
+                "oidc_client_secret_clear": True,
+                "oidc_issuer": "http://remote.example.org",
+            }
+        )
+    assert settingssvc.get_app_settings()["oidc_client_secret_set"] is True
+    assert oidc.setup_from_settings(settingssvc.get_app_settings()).client_secret == (
+        "initial-secret"
+    )
+
+    with pytest.raises(ValueError, match="client ID"):
+        settingssvc.save_app_settings(
+            {
+                "oidc_client_secret_clear": True,
+                "oidc_enabled": True,
+                "oidc_issuer": ISSUER,
+                "oidc_client_id": "",
+            }
+        )
+    assert oidc.setup_from_settings(settingssvc.get_app_settings()).client_secret == (
+        "initial-secret"
+    )
+
+
+def test_discovery_rejects_mismatched_or_missing_issuer_and_metadata_endpoints(monkeypatch) -> None:
+    oidc._DISCOVERY.pop(ISSUER, None)
+    setup = oidc.OidcSetup(
+        enabled=True,
+        issuer=ISSUER,
+        client_id="cid",
+        client_secret="",
+        scopes="openid",
+        allowed_domains=(),
+        button_label="SSO",
+        default_role="editor",
+    )
+    for bad_doc in (
+        _full_discovery(issuer=""),
+        _full_discovery(issuer="https://other.example.org"),
+        _full_discovery(token_endpoint="http://169.254.169.254/latest/meta-data"),
+        _full_discovery(userinfo_endpoint="http://metadata.google.internal/computeMetadata/v1"),
+    ):
+        oidc._DISCOVERY.pop(ISSUER, None)
+        monkeypatch.setattr(
+            oidc.httpx,
+            "get",
+            lambda url, timeout=10.0, follow_redirects=False, doc=bad_doc: _Response(doc),
+        )
+        with pytest.raises(oidc.OidcError) as exc_info:
+            oidc._discovery(setup)
+        assert exc_info.value.code == "oidc_discovery"
+
+
+def test_exchange_code_blocks_metadata_dns_and_redirects(monkeypatch) -> None:
+    import socket
+
+    setup = oidc.OidcSetup(
+        enabled=True,
+        issuer=ISSUER,
+        client_id="cid",
+        client_secret="secret",
+        scopes="openid email",
+        allowed_domains=(),
+        button_label="SSO",
+        default_role="editor",
+    )
+    # 1. Literal metadata token_endpoint blocked before HTTP call.
+    monkeypatch.setattr(oidc, "consume_state", lambda _s: ("verifier", "https://app.example/cb"))
+    monkeypatch.setattr(
+        oidc,
+        "_discovery",
+        lambda _s: _full_discovery(token_endpoint="http://169.254.169.254/token"),
+    )
+    monkeypatch.setattr(oidc.httpx, "post", lambda *a, **kw: pytest.fail("token POST must not run"))
+    with pytest.raises(oidc.OidcError, match="link-local"):
+        oidc.exchange_code(setup, "code", "state-1")
+
+    # 2. DNS-resolved metadata userinfo_endpoint blocked before HTTP call.
+    monkeypatch.setattr(oidc, "_discovery", lambda _s: _full_discovery())
+    monkeypatch.setattr(
+        oidc.httpx,
+        "post",
+        lambda url, data, timeout: _Response({"access_token": "tok"}),
+    )
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, type=0: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", port))
+        ],
+    )
+    monkeypatch.setattr(
+        oidc.httpx, "get", lambda *a, **kw: pytest.fail("userinfo GET must not run")
+    )
+    with pytest.raises(oidc.OidcError, match="link-local"):
+        oidc.exchange_code(setup, "code", "state-2")
+
+    # 3. Redirect from token_endpoint rejected.
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, type=0: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))
+        ],
+    )
+    monkeypatch.setattr(
+        oidc.httpx,
+        "post",
+        lambda url, data, timeout: _Response({}, status=302),
+    )
+    with pytest.raises(oidc.OidcError, match="redirect"):
+        oidc.exchange_code(setup, "code", "state-3")

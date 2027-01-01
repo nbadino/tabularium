@@ -82,3 +82,51 @@ def test_the_cli_imports_and_lists(tmp_path: Path, capsys) -> None:
     assert main(["models", "list", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert any(row["adapter_id"] == ADAPTER and row["installed"] for row in payload)
+
+
+def test_force_import_local_restores_previous_model_on_rename_failure(
+    tmp_path: Path, monkeypatch
+) -> None:
+    original = _checkpoint(tmp_path, "original")
+    (original / "marker.txt").write_text("old-version", encoding="utf-8")
+    model_registry.import_local(ADAPTER, original)
+
+    replacement = _checkpoint(tmp_path, "replacement")
+    (replacement / "marker.txt").write_text("new-version", encoding="utf-8")
+
+    real_rename = Path.rename
+
+    def fail_on_dest(self: Path, target: Path) -> Path:
+        if self.name.endswith(".importing") and target == model_registry.models_dir(ADAPTER):
+            raise OSError("rename refused")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", fail_on_dest)
+    with pytest.raises(OSError, match="rename refused"):
+        model_registry.import_local(ADAPTER, replacement, force=True)
+
+    assert (model_registry.models_dir(ADAPTER) / "marker.txt").read_text(encoding="utf-8") == (
+        "old-version"
+    )
+
+
+def test_force_import_model_source_restores_previous_model_on_state_failure(
+    tmp_path: Path, monkeypatch
+) -> None:
+    original = _checkpoint(tmp_path, "original-src")
+    (original / "marker.txt").write_text("old-version", encoding="utf-8")
+    model_registry.import_local(ADAPTER, original)
+
+    replacement = _checkpoint(tmp_path, "replacement-src")
+    (replacement / "marker.txt").write_text("new-version", encoding="utf-8")
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("state write failed")
+
+    monkeypatch.setattr(model_registry, "_write_state", boom)
+    with pytest.raises(RuntimeError, match="state write failed"):
+        model_registry.import_model_source(source_path=replacement, adapter_id=ADAPTER, force=True)
+
+    assert (model_registry.models_dir(ADAPTER) / "marker.txt").read_text(encoding="utf-8") == (
+        "old-version"
+    )

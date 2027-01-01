@@ -124,3 +124,70 @@ def test_a_redirect_to_another_site_never_gets_the_key(monkeypatch):
     with pytest.raises(RuntimeError, match="unexpected redirect"):
         _modal_client().mineru_native_page(Image.new("RGB", (8, 8)))
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "bad_raw_path",
+    [
+        "../metrics",
+        "%2e%2e/metrics",
+        "foo/../../metrics",
+        "models%5c..%5cmetrics",
+    ],
+)
+def test_front_rejects_path_traversal_without_calling_upstream(monkeypatch, bad_raw_path):
+    from fastapi import HTTPException
+
+    module = _front(monkeypatch, "http://127.0.0.1:8887")
+    with pytest.raises(HTTPException) as exc_info:
+        module._validate_v1_path(bad_raw_path)
+    assert exc_info.value.status_code == 400
+
+    called = False
+
+    def vllm(_request):
+        nonlocal called
+        called = True
+        return module.httpx.Response(200, json={"ok": True})
+
+    real = module.httpx.AsyncClient
+    monkeypatch.setattr(
+        module.httpx,
+        "AsyncClient",
+        lambda **kw: real(transport=module.httpx.MockTransport(vllm), **kw),
+    )
+    client = TestClient(module.app)
+    resp = client.get(f"/v1/{bad_raw_path}", headers=KEY)
+    assert resp.status_code in {400, 404}
+    assert called is False
+
+
+def test_front_enforces_body_size_limit_and_finite_timeout(monkeypatch):
+    module = _front(monkeypatch, "http://127.0.0.1:8887")
+    monkeypatch.setattr(module, "MAX_BODY_BYTES", 8)
+    timeouts = []
+
+    async def chunks():
+        yield b'{"ok": true}'
+
+    def vllm(_request):
+        return module.httpx.Response(200, content=chunks())
+
+    real = module.httpx.AsyncClient
+
+    def tracking_client(**kw):
+        timeouts.append(kw.get("timeout"))
+        return real(transport=module.httpx.MockTransport(vllm), **kw)
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", tracking_client)
+    client = TestClient(module.app)
+    assert client.post("/v1/chat/completions", headers=KEY, content=b"123456789").status_code == 413
+    assert client.post("/v1/chat/completions", headers=KEY, content=b"1234").status_code == 200
+    assert timeouts
+    assert timeouts[-1] is not None
+    assert timeouts[-1].read is not None
+
+
+def test_front_requires_bearer_prefix_on_list_models(monkeypatch):
+    client = TestClient(_front(monkeypatch, "").app)
+    assert client.get("/v1/models", headers={"Authorization": "k"}).status_code == 401
