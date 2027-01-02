@@ -5210,6 +5210,8 @@ export const fr: Dict = {
       email_unconfirmed: 'adresse e-mail non confirmée par un administrateur',
       endpoint_invalid_url:
         'point de terminaison invalide : utilisez une URL http(s) sans identifiants',
+      endpoint_link_local:
+        'les points de terminaison link-local ou de métadonnées cloud ne sont pas autorisés',
       endpoint_private:
         'les points de terminaison vers un réseau privé ou un service de métadonnées ne sont pas autorisés',
       endpoint_unresolvable: 'point de terminaison introuvable',

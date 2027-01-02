@@ -5155,6 +5155,7 @@ export const it = {
       email_taken: 'email già usata da un altro utente',
       email_unconfirmed: 'email non confermata da un amministratore',
       endpoint_invalid_url: 'endpoint non valido: usa un URL http(s) senza credenziali',
+      endpoint_link_local: 'endpoint link-local o verso servizi di metadata non consentito',
       endpoint_private: 'endpoint verso rete privata o metadata non consentito',
       endpoint_unresolvable: 'endpoint non risolvibile',
       entity_confirm_requires_entity: 'scegli o crea un’entità prima di confermare la menzione',
