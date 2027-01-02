@@ -5331,6 +5331,8 @@ export const it = {
       tag_invalid_offsets: 'intervallo di caratteri del tag non valido',
       tag_not_found: 'tag non trovato',
       revision_not_found: 'revisione non trovata',
+      revision_snapshot_corrupt:
+        'lo snapshot della revisione selezionata è illeggibile e non può essere ripristinato in sicurezza',
       training_auto_failed: 'impossibile avviare il training automatico',
       training_auto_not_found: 'job di training automatico non trovato',
       training_checkpoint_failed: 'operazione sul checkpoint non riuscita',

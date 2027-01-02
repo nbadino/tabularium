@@ -42,11 +42,47 @@ class ValidatedEndpoint:
     is_local: bool
 
 
+_NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")
+_NAT64_LOCAL = ipaddress.IPv6Network("64:ff9b:1::/48")
+
+
 def _unwrap_ip(address: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
     ip = ipaddress.ip_address(address)
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        return ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return ip.ipv4_mapped
+        if ip in _NAT64_WELL_KNOWN:
+            return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
     return ip
+
+
+def _is_loopback_ip(address: str) -> bool:
+    """True for this machine only: a NAT64 address is reached through the network's gateway."""
+    ip = ipaddress.ip_address(address)
+    if isinstance(ip, ipaddress.IPv6Address) and ip in _NAT64_WELL_KNOWN:
+        return False
+    return _unwrap_ip(address).is_loopback
+
+
+def _embedded_ips(
+    ip: ipaddress.IPv4Address | ipaddress.IPv6Address,
+) -> tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, ...]:
+    """Return `ip` plus any IPv4 addresses embedded via 6to4 or Teredo transition mechanisms."""
+    out: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = [ip]
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.sixtofour is not None:
+            out.append(ip.sixtofour)
+        if ip.teredo is not None:
+            server, client = ip.teredo
+            out.append(server)
+            out.append(client)
+    return tuple(out)
+
+
+def _is_blocked_remote_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip in _NAT64_LOCAL:
+        return True
+    return any(not addr.is_global or addr.is_multicast for addr in _embedded_ips(ip))
 
 
 def is_loopback_url(value: str) -> bool:
@@ -58,7 +94,7 @@ def is_loopback_url(value: str) -> bool:
     if host == "localhost":
         return True
     try:
-        return _unwrap_ip(host).is_loopback
+        return _is_loopback_ip(host)
     except ValueError:
         return False
 
@@ -118,7 +154,12 @@ def is_link_local_or_metadata_url(value: str) -> bool:
             ip = None
     if ip is None:
         return False
-    return ip.is_link_local or ip in _METADATA_IPS
+    return any(
+        addr.is_link_local
+        or addr in _METADATA_IPS
+        or (isinstance(addr, ipaddress.IPv6Address) and addr in _NAT64_LOCAL)
+        for addr in _embedded_ips(ip)
+    )
 
 
 def resolves_to_link_local_or_metadata(value: str) -> bool:
@@ -138,7 +179,12 @@ def resolves_to_link_local_or_metadata(value: str) -> bool:
             ip = _unwrap_ip(addr)
         except ValueError:
             continue
-        if ip.is_link_local or ip in _METADATA_IPS:
+        if any(
+            sub.is_link_local
+            or sub in _METADATA_IPS
+            or (isinstance(sub, ipaddress.IPv6Address) and sub in _NAT64_LOCAL)
+            for sub in _embedded_ips(ip)
+        ):
             return True
     return False
 
@@ -179,7 +225,7 @@ def resolve_endpoint(
         raise AppError(400, "endpoint_unresolvable")
 
     ips = [_unwrap_ip(addr) for addr in addresses]
-    local_host = all(ip.is_loopback for ip in ips)
+    local_host = all(_is_loopback_ip(addr) for addr in addresses)
     normalized = raw.rstrip("/") if strip_trailing_slash else raw
     if local_host and allow_local:
         return ValidatedEndpoint(
@@ -193,7 +239,7 @@ def resolve_endpoint(
     if parsed.scheme != "https":
         raise AppError(400, "remote_needs_https")
     for ip in ips:
-        if not ip.is_global or ip.is_multicast:
+        if _is_blocked_remote_ip(ip):
             raise AppError(400, "endpoint_private")
     return ValidatedEndpoint(
         url=normalized,

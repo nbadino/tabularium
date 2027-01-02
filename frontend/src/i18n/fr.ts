@@ -5389,6 +5389,8 @@ export const fr: Dict = {
       tag_invalid_offsets: 'bornes de caractères de la balise invalides',
       tag_not_found: 'balise introuvable',
       revision_not_found: 'révision introuvable',
+      revision_snapshot_corrupt:
+        'l’instantané de la révision sélectionnée est illisible et ne peut pas être restauré en toute sécurité',
       training_auto_failed: 'impossible de démarrer l’entraînement automatique',
       training_auto_not_found: 'tâche d’entraînement automatique introuvable',
       training_checkpoint_failed: 'l’opération sur le point de contrôle a échoué',

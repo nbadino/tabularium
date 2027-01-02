@@ -77,7 +77,8 @@ def _local_key(profile: dict[str, Any]) -> str:
     if not key and _uses_gateway(profile):
         from . import opencode_gateway
 
-        key = opencode_gateway.read_api_key()
+        if opencode_gateway.is_opencode_gateway_url(profile.get("endpoint")):
+            key = opencode_gateway.read_api_key()
     return key
 
 

@@ -16,7 +16,7 @@ from fastapi.responses import RedirectResponse
 
 from .. import config
 from ..adapters import api_tokens as tokenstore
-from ..db import connect
+from ..db import connect, write_transaction
 from ..errors import AppError
 from ..schemas import (
     ApiTokenCreated,
@@ -255,7 +255,7 @@ def accept_invite(payload: InviteAcceptIn, request: Request, response: Response)
         raise AppError(400, "auth_disabled")
     if not rate_limit.allow(f"invite:{_client_ip(request)}"):
         raise AppError(429, "too_many_attempts")
-    with connect() as conn:
+    with write_transaction() as conn:
         user = usersvc.accept_invite(conn, payload.token, payload.password)
     token, expires = authsvc.create_session(user["id"])
     authsvc.set_session_cookie(response, token, expires)
