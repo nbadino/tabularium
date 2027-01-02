@@ -2541,7 +2541,8 @@ def get_inference_config() -> dict:
         if provider == "opencode" or backend == "opencode-gateway":
             from . import opencode_gateway
 
-            api_key = opencode_gateway.read_api_key()
+            if opencode_gateway.is_opencode_gateway_url(url):
+                api_key = opencode_gateway.read_api_key()
 
     native_url = _native_url(adapter_id, provider, url)
 
@@ -2806,13 +2807,14 @@ def get_vllm_client(
     try:
         effective_url = url or cfg["url"]
         url_overridden = bool(url) and not _same_origin(url, cfg.get("url"))
+        # Empty values, not None: VllmClient reads None as "use the environment's key and headers".
         resolved_key = (
-            api_key if api_key is not None else (None if url_overridden else cfg.get("api_key"))
+            api_key if api_key is not None else ("" if url_overridden else cfg.get("api_key"))
         )
         resolved_headers = (
             extra_headers
             if extra_headers is not None
-            else (None if url_overridden else cfg.get("extra_headers"))
+            else ({} if url_overridden else cfg.get("extra_headers"))
         )
         # Closed models through the OpenCode gateway have no key in the vault at first use:
         # opencode already keeps it on the machine, so we take it from there instead of asking
@@ -2824,7 +2826,7 @@ def get_vllm_client(
             from . import opencode_gateway
 
             if opencode_gateway.is_opencode_gateway_url(effective_url):
-                resolved_key = opencode_gateway.read_api_key() or None
+                resolved_key = opencode_gateway.read_api_key() or resolved_key
         kwargs = {
             "url": effective_url,
             "model": model or cfg["model"],

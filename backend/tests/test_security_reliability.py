@@ -10,13 +10,14 @@ from pathlib import Path
 import pytest
 from app import config
 from app.adapters import store
+from app.api import system as system_api
 from app.db import connect, init_db, write_transaction
 from app.errors import AppError
 from app.main import app
 from app.services import benchmark as benchmod
 from app.services import inference as infmod
+from app.services import model_keys, url_security
 from app.services import revisions as revsvc
-from app.services import url_security
 from app.services.users import create_user
 from fastapi.testclient import TestClient
 
@@ -279,3 +280,75 @@ def test_r12_oracles_backup_admin_and_training_credential_ref(tmp_path: Path, mo
     assert bad_ref.status_code == 400
     assert bad_ref.json()["code"] == "vault_invalid"
     _ = admin["id"]
+
+
+def _env_credentials(monkeypatch) -> None:
+    monkeypatch.setattr(config, "VLLM_URL", "https://instance.example.com/v1")
+    monkeypatch.setattr(config, "VLLM_API_KEY", "env-secret")
+    monkeypatch.setattr(config, "VLLM_EXTRA_HEADERS", {"Modal-Key": "env-header"})
+
+
+def test_url_override_does_not_receive_environment_credentials(monkeypatch) -> None:
+    _env_credentials(monkeypatch)
+    other = infmod.get_vllm_client(url="https://attacker.example.com/v1")
+    assert other._headers() == {"Content-Type": "application/json"}
+    own = infmod.get_vllm_client()._headers()
+    assert own["Authorization"] == "Bearer env-secret"
+    assert own["Modal-Key"] == "env-header"
+
+
+def test_benchmark_target_does_not_receive_environment_credentials(monkeypatch) -> None:
+    _env_credentials(monkeypatch)
+    target = {"adapter_id": "monkeyocrv2-parsing", "model": "x"}
+    other = benchmod._target_client({**target, "url": "https://attacker.example.com/v1"})
+    assert other._headers() == {"Content-Type": "application/json"}
+    own = benchmod._target_client({**target, "url": "https://instance.example.com/v1"})
+    assert own._headers()["Authorization"] == "Bearer env-secret"
+    assert own._headers()["Modal-Key"] == "env-header"
+
+
+def test_opencode_key_is_not_sent_to_another_configured_endpoint(monkeypatch) -> None:
+    monkeypatch.setenv("TABULARIUM_OPENCODE_KEY", "opencode-secret")
+    google = "https://generativelanguage.googleapis.com/v1beta"
+    gateway = "https://opencode.ai/inference/go/google/v1beta"
+
+    for url, expected in ((google, ""), (gateway, "opencode-secret")):
+        infmod.save_inference_config(
+            {"enabled": True, "url": url, "model": "gemini-4-argon", "adapter_id": "gemini-argon"}
+        )
+        assert (infmod.get_inference_config()["api_key"] or "") == expected
+        assert (infmod.get_vllm_client().api_key or "") == expected
+        profile = {"provider": "custom", "model_adapter_id": "gemini-argon", "endpoint": url}
+        assert model_keys._local_key(profile) == expected
+
+
+def test_connection_test_does_not_send_the_opencode_key_elsewhere(monkeypatch) -> None:
+    monkeypatch.setattr(config, "AUTH_MODE", "off")
+    monkeypatch.setenv("TABULARIUM_OPENCODE_KEY", "opencode-secret")
+    monkeypatch.setattr(system_api, "validate_endpoint", lambda url, **_: url)
+    keys: list[str] = []
+
+    def _record(self, timeout=10.0):
+        keys.append(self.api_key)
+        return {"ok": True}
+
+    monkeypatch.setattr(infmod.VllmClient, "test_connection", _record)
+    with TestClient(app) as client:
+        for url in (
+            "https://generativelanguage.googleapis.com/v1beta",
+            "https://opencode.ai/inference/go/google/v1beta",
+        ):
+            res = client.post(
+                "/api/system/inference/test", json={"url": url, "adapter_id": "gemini-argon"}
+            )
+            assert res.status_code == 200, res.text
+    assert keys == ["", "opencode-secret"]
+
+
+def test_nat64_wrapped_loopback_is_not_local() -> None:
+    url = "http://[64:ff9b::7f00:1]:80/"
+    assert url_security.is_loopback_url(url) is False
+    with pytest.raises(AppError) as exc:
+        url_security.resolve_endpoint(url, allow_local=True)
+    assert exc.value.code == "remote_needs_https"
+    assert url_security.is_loopback_url("http://[::ffff:127.0.0.1]/") is True

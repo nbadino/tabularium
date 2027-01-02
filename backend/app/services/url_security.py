@@ -56,6 +56,14 @@ def _unwrap_ip(address: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
     return ip
 
 
+def _is_loopback_ip(address: str) -> bool:
+    """True for this machine only: a NAT64 address is reached through the network's gateway."""
+    ip = ipaddress.ip_address(address)
+    if isinstance(ip, ipaddress.IPv6Address) and ip in _NAT64_WELL_KNOWN:
+        return False
+    return _unwrap_ip(address).is_loopback
+
+
 def _embedded_ips(
     ip: ipaddress.IPv4Address | ipaddress.IPv6Address,
 ) -> tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, ...]:
@@ -86,7 +94,7 @@ def is_loopback_url(value: str) -> bool:
     if host == "localhost":
         return True
     try:
-        return _unwrap_ip(host).is_loopback
+        return _is_loopback_ip(host)
     except ValueError:
         return False
 
@@ -217,7 +225,7 @@ def resolve_endpoint(
         raise AppError(400, "endpoint_unresolvable")
 
     ips = [_unwrap_ip(addr) for addr in addresses]
-    local_host = all(ip.is_loopback for ip in ips)
+    local_host = all(_is_loopback_ip(addr) for addr in addresses)
     normalized = raw.rstrip("/") if strip_trailing_slash else raw
     if local_host and allow_local:
         return ValidatedEndpoint(

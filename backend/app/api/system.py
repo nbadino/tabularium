@@ -502,7 +502,8 @@ def test_inference_endpoint(payload: dict, user: CurrentUser) -> dict:
     ):
         from ..services import opencode_gateway
 
-        api_key = opencode_gateway.read_api_key()
+        if opencode_gateway.is_opencode_gateway_url(url):
+            api_key = opencode_gateway.read_api_key()
 
     provider = (
         "llamaindex"
