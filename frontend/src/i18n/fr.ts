@@ -343,6 +343,58 @@ export const fr: Dict = {
     emptyFiltered: 'Aucune page ne correspond aux filtres actifs.',
   },
 
+  riskControl: {
+    title: 'Contrôle sélectif du risque',
+    certified: 'Certifié',
+    uncertified: 'Non certifié',
+    notCalibrated: 'Non calibré',
+    certifiedSummary:
+      'Faible risque certifié : {lowRisk} sur {population} pages à erreur maximale {alpha} %, confiance {confidence} %.',
+    uncertifiedSummary:
+      'Aucun seuil certifié à erreur maximale {alpha} %, confiance {confidence} %.',
+    promptCloseAudit:
+      'Clôturez un audit de qualité à l’aveugle dans l’onglet Tableaux pour calibrer le contrôle sélectif du risque.',
+    promptCalibrate:
+      'Sélectionnez un audit de qualité clôturé et un seuil d’erreur cible pour calibrer les seuils de risque.',
+    openTables: 'Ouvrir Tableaux',
+    noLogprobs:
+      'Les logprobs de jetons ne sont pas fournis par le backend du modèle ; le score repose uniquement sur les contrôles et l’accord.',
+    advisoryNote:
+      'Aide au tri uniquement : la calibration n’approuve jamais les pages automatiquement.',
+    auditLabel: 'Audit',
+    auditOption: 'Audit #{id} ({series}, {size} cellules)',
+    alphaLabel: 'Erreur maximale',
+    confidenceLabel: 'Confiance',
+    calibrate: 'Calibrer',
+    calibrating: 'Calibration…',
+    detailsToggle: 'Détail par strate',
+    colStratum: 'Strate',
+    colAudited: 'Cellules auditées',
+    colErrors: 'Erreurs',
+    colThreshold: 'Seuil',
+    colUpperBound: 'Borne supérieure',
+    colStatus: 'Statut',
+    emptyStratumLabel: 'Cellules vides (isolées)',
+    reasonNotCalibrated: 'Aucune calibration n’a encore été enregistrée.',
+    reasonNoObservations: 'Aucune cellule auditée lisible n’était disponible pour la calibration.',
+    reasonNoThreshold:
+      'Aucun seuil n’a respecté l’erreur maximale après correction de Holm-Bonferroni.',
+    reasonNoNonemptyStrata: 'L’audit sélectionné ne contient aucune strate non vide à calibrer.',
+    reasonSomeStrata:
+      'Au moins une strate non vide n’a pas pu être certifiée au seuil d’erreur cible.',
+    citationLabel: 'Phrase citable',
+    copyCitation: 'Copier la citation',
+    copied: 'Copié',
+    sortLabel: 'Tri',
+    sortDoubts: 'Par points',
+    sortRisk: 'Par risque',
+    riskCol: 'Risque',
+    tierCertifiedLow: 'Faible risque',
+    tierMedium: 'Moyen',
+    tierHigh: 'Élevé',
+    tierUncalibrated: 'Non calibré',
+  },
+
   search: {
     title: 'Rechercher dans le texte',
     field: 'Mots à chercher',
@@ -369,8 +421,9 @@ export const fr: Dict = {
     previewAlt: 'Numérisation de {page}',
     noBox: 'Ce bloc n’a pas de position sur la page.',
     openStudio: 'Ouvrir dans le Studio',
-    modeSearch: 'Rechercher',
+    modeSearch: 'Recherche textuelle',
     modeReplace: 'Rechercher et remplacer',
+    modeVisual: 'Recherche visuelle',
     replaceField: 'Remplacer par',
     matchCase: 'Respecter la casse',
     wholeWord: 'Mot entier',
@@ -434,6 +487,38 @@ export const fr: Dict = {
     },
     confirmDeleteAction: 'Supprimer le texte trouvé',
     conflictPagesLabel: 'Pages en conflit :',
+  },
+
+  visualSearch: {
+    title: 'Recherche visuelle pré-OCR',
+    statusCount: '{indexed} sur {total} pages indexées',
+    unreadCount: '{count} non lues',
+    indexButton: 'Indexer les pages',
+    indexing: 'Indexation…',
+    indexResult: 'Indexées {indexed}, ignorées {skipped}, échecs {failed}.',
+    similarTitle: 'Trouver des pages visuellement similaires',
+    similarHint:
+      'Compare la mise en page et les filets sur CPU, y compris les pages non encore lues.',
+    sourcePageLabel: 'Page de référence',
+    selectPagePlaceholder: 'Choisir une page…',
+    includeUnread: 'Inclure les pages non lues',
+    searchSimilar: 'Chercher des similaires',
+    searching: 'Recherche…',
+    textSearchTitle: 'Recherche texte-image pré-OCR',
+    queryTextLabel: 'Requête visuelle',
+    queryPlaceholder: 'Décrivez un tableau, un en-tête ou un motif visuel…',
+    fuseLexical: 'Combiner avec la recherche textuelle (RRF)',
+    searchText: 'Rechercher',
+    sidecarOffBadge: 'Sidecar non configuré',
+    sidecarUnconfiguredHint:
+      'La recherche texte-image pré-OCR nécessite un service externe ColQwen2.5 ou ColModernVBert configuré via TABULARIUM_VISUAL_SEARCH_URL. La recherche par similarité ci-dessus fonctionne localement sur CPU.',
+    resultsCount: '{count} pages correspondantes',
+    noResults: 'Aucune page indexée correspondante.',
+    unreadBadge: 'non lue',
+    scoreLabel: 'Score {score}',
+    lexicalRankLabel: 'Rang texte #{rank}',
+    openStudio: 'Ouvrir dans le Studio',
+    thumbnailAlt: 'Aperçu de recherche visuelle pour {page}',
   },
 
   deposit: {
@@ -5340,6 +5425,8 @@ export const fr: Dict = {
       reset_has_blocks:
         'la page contient des blocs annotés : la réinitialisation change les coordonnées. Passez ?confirm=true pour les supprimer et repartir de zéro.',
       restore_confirm: 'restauration destructive : confirmation requise',
+      risk_audit_not_closed: 'clôturez l’audit de qualité avant de calibrer le contrôle du risque',
+      risk_no_closed_audit: 'aucun audit de qualité clôturé n’est disponible pour ce projet',
       role_invalid: 'rôle invalide : {role}',
       row_columns_cardinality: 'row_columns : nombre de limites internes invalide',
       row_columns_order:
@@ -5428,6 +5515,11 @@ export const fr: Dict = {
         'aucune offre Vast.ai datacenter sous {dph} $/h avec au moins {vram} Go : augmentez le budget ou désactivez « datacenter uniquement ». Les hôtes community ne sont pas utilisés à la place.',
       vast_no_offer: 'aucune offre Vast.ai ne respecte ces minimums',
       vault_invalid: "coffre d'identifiants non configuré ou invalide",
+      visual_invalid_query: 'indiquez une page de référence ou un texte de recherche visuelle',
+      visual_not_indexed: 'cette page n’est pas encore indexée pour la recherche visuelle',
+      visual_sidecar_unconfigured:
+        'aucun service visuel texte-image (TABULARIUM_VISUAL_SEARCH_URL) n’est configuré',
+      visual_sidecar_unreachable: 'le service de recherche visuelle ne répond pas',
       vllm_endpoint_unreachable: 'vLLM inaccessible ({url})',
       wait_session_end: 'attendez la fin de la reconnaissance avant de réessayer',
       work_annotator_only: 'Seul l’annotateur affecté peut soumettre cette page.',

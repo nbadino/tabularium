@@ -15,7 +15,7 @@ from typing import Any
 
 from ..adapters import assignment as workstore
 from ..adapters import pages as pagestore
-from . import consensus
+from . import consensus, risk_control
 
 DONE = {"approved", "exported"}
 _AGREED = {"digits": 0, "text": 0, "missing": 0}
@@ -47,12 +47,16 @@ def build(
     collection: str | None = None,
     doubt_kind: str | None = None,
     unassigned_only: bool = False,
+    sort: str = "doubts",
 ) -> dict[str, Any]:
     """`sums`: per page, the sums found in its tables (`checks`) and how many fail (`failed`)."""
+    if sort not in ("doubts", "risk"):
+        raise ValueError(f"Unsupported review queue sort: {sort}")
     pages, _ = pagestore.list_for_project(project_id)
     open_pages = [page for page in pages if page["status"] not in DONE]
     disagreements, pending = consensus.open_disagreements(project_id)
     work_by_page = {row["page_id"]: row for row in workstore.work_rows(project_id)}
+    scored = risk_control.score_pages(project_id, sums=sums, include_done=False)["pages"]
     collection_id_filter = (
         int(collection) if collection is not None and collection != "none" else None
     )
@@ -66,6 +70,7 @@ def build(
         checks = sums.get(page["id"])
         failed = checks.failed if checks else 0
         work = work_by_page.get(page["id"])
+        risk_info = scored.get(page["id"])
         item = {
             "page_id": page["id"],
             **{key: page[key] for key in ("rel_path", "pdf_page", "page_no", "status", "drafts")},
@@ -82,6 +87,8 @@ def build(
             "reviewer_name": work["reviewer_name"] if work else None,
             "work_state": work["state"] if work else "annotation",
             "work_version": work["version"] if work else 0,
+            "risk_score": float(risk_info["risk_score"]) if risk_info is not None else 0.55,
+            "risk_tier": str(risk_info["risk_tier"]) if risk_info is not None else "uncalibrated",
         }
         if collection == "none" and item["collection_id"] is not None:
             continue
@@ -99,14 +106,25 @@ def build(
             continue
         items.append(item)
     # The sort is stable: equal pages stay in the order of the archive.
-    items.sort(
-        key=lambda item: (
-            -item["doubts"],
-            -(item["sums_failed"] + item["digits"]),
-            item["checked"],
-            -item["drafts"],
+    if sort == "risk":
+        items.sort(
+            key=lambda item: (
+                -item["risk_score"],
+                -item["doubts"],
+                -(item["sums_failed"] + item["digits"]),
+                item["checked"],
+                -item["drafts"],
+            )
         )
-    )
+    else:
+        items.sort(
+            key=lambda item: (
+                -item["doubts"],
+                -(item["sums_failed"] + item["digits"]),
+                item["checked"],
+                -item["drafts"],
+            )
+        )
     return {
         "items": items,
         "unread": sum(not page["blocks"] for page in open_pages),

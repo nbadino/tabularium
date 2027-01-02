@@ -627,10 +627,16 @@ def _run_model(
                 project_id, int(output["page_id"]), client, cancel
             )
             if failure is None:
+                logprobs = getattr(client, "last_logprobs_summary", None)
                 runstore.mark_output(
                     output["id"],
                     "finished",
                     blocks_json=json.dumps(blocks, ensure_ascii=False),
+                    confidence_json=(
+                        json.dumps(logprobs, ensure_ascii=False)
+                        if isinstance(logprobs, dict)
+                        else None
+                    ),
                     ended_at=_now(),
                 )
                 with lock:
@@ -1137,7 +1143,7 @@ def page_comparison(
     if run is None:
         raise AppError(404, "consensus_run_not_found")
     by_key = {row["model_key"]: row for row in runstore.page_outputs(chosen, page_id)}
-    models, outputs = [], {}
+    models, outputs, confidences = [], {}, {}
     for model in run["models"]:
         row = by_key.get(model["key"])
         state = row["state"] if row else "missing"
@@ -1145,7 +1151,13 @@ def page_comparison(
         models.append({**model, "state": state, "error": error})
         if row and state == "finished":
             outputs[model["key"]] = row["blocks"]
-    comparison = metric.compare_page(outputs) if len(outputs) >= MIN_MODELS else None
+            if isinstance(row.get("confidence"), dict):
+                confidences[model["key"]] = row["confidence"]
+    comparison = (
+        metric.compare_page(outputs, model_confidences=confidences or None)
+        if len(outputs) >= MIN_MODELS
+        else None
+    )
     # The areas settled so far, by anyone: shared, never kept in one browser.
     resolved = consensus_decisions.resolved_for(chosen, page_id)
     return {

@@ -19,6 +19,8 @@ contract in [`AGENTS.md`](https://github.com/nbadino/tabularium/blob/main/AGENTS
 | [`55-value-layer.md`](55-value-layer.md) | Derived value rules, manual cell overrides, and typed exports | you touch table series values or exports |
 | [`56-quality-audit.md`](56-quality-audit.md) | Stratified cell audits, blind reading, Wilson CIs, and deposit evidence | you touch quality audits or deposit provenance |
 | [`57-entity-layer.md`](57-entity-layer.md) | Canonical project entities, explicit mention linking, and deposit `entities.csv` | you touch entity resolution or entity exports |
+| [`58-selective-risk-control.md`](58-selective-risk-control.md) | Learn-Then-Test risk calibration, Mondrian bounds, optional logprobs, and deposit certificates | you touch selective risk control or review-queue risk sorting |
+| [`59-pre-ocr-visual-search.md`](59-pre-ocr-visual-search.md) | Patch-level MaxSim retrieval, int8 quantization, CPU layout indexing, optional sidecar, and RRF fusion | you touch pre-OCR visual search |
 | [`60-taxonomy.md`](60-taxonomy.md) | Labels, page genres, native vocabularies and aliases | you touch labels or prefill mapping |
 | [`61-transcription-conventions.md`](61-transcription-conventions.md) | Per-project transcription rules | you touch annotation or export warnings |
 | [`70-training-center.md`](70-training-center.md) | Recipes, toolchains, environments, remote runs | you touch training |

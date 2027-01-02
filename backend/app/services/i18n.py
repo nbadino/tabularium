@@ -524,6 +524,12 @@ _IT: dict[str, str] = {
     "entity_mention_empty": "la menzione non può essere vuota",
     "entity_name_empty": "il nome canonico dell’entità non può essere vuoto",
     "entity_not_found": "entità non trovata nel progetto",
+    "risk_audit_not_closed": "chiudi l’audit di qualità prima di calibrare il controllo del rischio",
+    "risk_no_closed_audit": "nessun audit di qualità chiuso è disponibile per questo progetto",
+    "visual_invalid_query": "indica una pagina di riferimento oppure un testo di ricerca visiva",
+    "visual_not_indexed": "questa pagina non è ancora indicizzata per la ricerca visiva",
+    "visual_sidecar_unconfigured": "nessun servizio visivo testo-immagine (TABULARIUM_VISUAL_SEARCH_URL) è configurato",
+    "visual_sidecar_unreachable": "il servizio di ricerca visiva non risponde",
 }
 
 _EN: dict[str, str] = {
@@ -1012,6 +1018,12 @@ _EN: dict[str, str] = {
     "entity_mention_empty": "mention cannot be empty",
     "entity_name_empty": "entity canonical name cannot be empty",
     "entity_not_found": "entity not found in project",
+    "risk_audit_not_closed": "close the quality audit before calibrating selective risk control",
+    "risk_no_closed_audit": "no closed quality audit is available for this project",
+    "visual_invalid_query": "provide either a reference page or a visual search text query",
+    "visual_not_indexed": "this page has not been visually indexed yet",
+    "visual_sidecar_unconfigured": "no text-to-image visual search sidecar (TABULARIUM_VISUAL_SEARCH_URL) is configured",
+    "visual_sidecar_unreachable": "the visual search sidecar did not respond",
 }
 
 _FR: dict[str, str] = {
@@ -1500,6 +1512,12 @@ _FR: dict[str, str] = {
     "entity_mention_empty": "la mention ne peut pas être vide",
     "entity_name_empty": "le nom canonique de l’entité ne peut pas être vide",
     "entity_not_found": "entité introuvable dans le projet",
+    "risk_audit_not_closed": "clôturez l’audit de qualité avant de calibrer le contrôle du risque",
+    "risk_no_closed_audit": "aucun audit de qualité clôturé n’est disponible pour ce projet",
+    "visual_invalid_query": "indiquez une page de référence ou un texte de recherche visuelle",
+    "visual_not_indexed": "cette page n’est pas encore indexée pour la recherche visuelle",
+    "visual_sidecar_unconfigured": "aucun service visuel texte-image (TABULARIUM_VISUAL_SEARCH_URL) n’est configuré",
+    "visual_sidecar_unreachable": "le service de recherche visuelle ne répond pas",
 }
 
 CATALOG: dict[str, dict[str, str]] = {"it": _IT, "en": _EN, "fr": _FR}

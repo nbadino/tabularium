@@ -99,12 +99,14 @@ def test_domain_modules_are_actually_used() -> None:
         "inference",
         "otsl",
         "prefill",
+        "risk_control",
         "search_text",
         "table_guard",
         "table_headers",
         "table_series",
         "table_similarity",
         "values",
+        "visual_search",
         "vram",
     ]
 

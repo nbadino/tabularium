@@ -696,6 +696,8 @@ export interface ReviewQueueItem {
   reviewer_name?: string | null
   work_state?: 'annotation' | 'pending' | 'changes_requested' | 'approved'
   work_version?: number
+  risk_score?: number
+  risk_tier?: RiskTier
 }
 
 export interface ReviewQueueOut {
@@ -1934,4 +1936,135 @@ export interface QualityAuditDetail
 export interface QualityAuditListResponse {
   items: QualityAuditSummary[]
   what_size_buys: QualityAuditPrecisionRow[]
+}
+
+export type RiskTier = 'certified_low' | 'medium' | 'high' | 'uncalibrated'
+
+export interface RiskLttGridPoint {
+  threshold: number
+  n: number
+  k: number
+  empirical_risk: number | null
+  upper_bound: number
+  p_value: number
+  rejected: boolean
+}
+
+export interface RiskLttResult {
+  alpha: number
+  delta: number
+  certified: boolean
+  threshold: number | null
+  selected_n: number
+  selected_k: number
+  empirical_risk: number | null
+  upper_bound: number | null
+  p_value: number | null
+  reason: string | null
+  grid: RiskLttGridPoint[]
+}
+
+export interface RiskCalibration {
+  id: number
+  project_id: number
+  audit_id: number | null
+  alpha: number
+  delta: number
+  certified: boolean
+  threshold: number | null
+  calibration_cells: number
+  low_risk_pages: number
+  population_pages: number
+  strata: Record<string, RiskLttResult>
+  summary: {
+    audit_id?: number
+    series_key?: string
+    alpha?: number
+    delta?: number
+    delta_per_stratum?: number | null
+    active_strata_count?: number
+    certified?: boolean
+    all_strata_certified?: boolean
+    threshold?: number | null
+    calibration_cells?: number
+    low_risk_pages?: number
+    population_pages?: number
+    overall?: RiskLttResult
+    empty_stratum?: RiskLttResult | null
+    reason?: string | null
+    has_logprobs?: boolean
+    citable_sentence?: string
+  }
+  created_by: number | null
+  created_at: string
+}
+
+export interface RiskClosedAuditOption {
+  id: number
+  series_key: string
+  closed_at: string | null
+  size: number
+  population: number
+  scope: { verified_only?: boolean; continuations?: boolean; stratify?: string }
+}
+
+export interface RiskControlStatus {
+  calibrated: boolean
+  certified: boolean
+  reason: string | null
+  calibration: RiskCalibration | null
+  closed_audits: RiskClosedAuditOption[]
+  tier_counts: Record<RiskTier, number>
+  population_pages: number
+  low_risk_pages: number
+  has_logprobs: boolean
+  citable_sentence: string | null
+}
+
+export interface VisualSearchProviderInfo {
+  provider: string
+  model_name: string
+  indexed_pages: number
+  last_indexed_at: string | null
+}
+
+export interface VisualSearchStatus {
+  total_pages: number
+  unread_pages: number
+  indexed_pages: number
+  sidecar_configured: boolean
+  sidecar_model: string | null
+  providers: VisualSearchProviderInfo[]
+}
+
+export interface VisualSearchIndexResult {
+  provider: string
+  indexed: number
+  skipped: number
+  failed: number
+  errors: string[]
+}
+
+export interface VisualSearchHeatmapBox {
+  bbox: [number, number, number, number]
+  score: number
+}
+
+export interface VisualSearchHit {
+  page_id: number
+  rel_path: string
+  pdf_page: number | null
+  page_no: string | null
+  status: string
+  is_unread: boolean
+  score: number
+  boxes: VisualSearchHeatmapBox[]
+  lexical_rank: number | null
+}
+
+export interface VisualSearchQueryResponse {
+  provider: string
+  query_kind: 'similar_page' | 'text_to_image'
+  sidecar_configured: boolean
+  items: VisualSearchHit[]
 }

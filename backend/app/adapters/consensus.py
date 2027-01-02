@@ -82,14 +82,27 @@ def add_finished_outputs(
     blocks_by_model: dict[str, list[dict[str, Any]]],
     *,
     at: str,
+    confidences_by_model: dict[str, dict[str, Any] | None] | None = None,
 ) -> None:
     """Every model's reading of one page, in one transaction: a page is compared or absent."""
+    confs = confidences_by_model or {}
     with connect() as conn:
         conn.executemany(
-            "INSERT INTO consensus_outputs (run_id, page_id, model_key, state, blocks_json, started_at, ended_at) "
-            "VALUES (?,?,?, 'finished', ?, ?, ?)",
+            "INSERT INTO consensus_outputs "
+            "(run_id, page_id, model_key, state, blocks_json, confidence_json, started_at, ended_at) "
+            "VALUES (?,?,?, 'finished', ?, ?, ?, ?)",
             [
-                (run_id, page_id, key, json.dumps(blocks, ensure_ascii=False), at, at)
+                (
+                    run_id,
+                    page_id,
+                    key,
+                    json.dumps(blocks, ensure_ascii=False),
+                    json.dumps(confs[key], ensure_ascii=False)
+                    if isinstance(confs.get(key), dict)
+                    else None,
+                    at,
+                    at,
+                )
                 for key, blocks in blocks_by_model.items()
             ],
         )
@@ -195,7 +208,7 @@ def set_state(
 
 
 def mark_output(output_id: int, state: str, **values: Any) -> None:
-    allowed = {"blocks_json", "error", "started_at", "ended_at"}
+    allowed = {"blocks_json", "confidence_json", "error", "started_at", "ended_at"}
     fields = {key: value for key, value in values.items() if key in allowed}
     assignments = "".join(f", {key}=?" for key in fields)
     with connect() as conn:
@@ -258,10 +271,44 @@ def latest_finished(project_id: int) -> dict[int, tuple[int, list[tuple[str, str
     return out
 
 
+def _decode_confidence(raw: Any) -> dict[str, Any] | None:
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def latest_confidences_for_project(project_id: int) -> dict[int, list[dict[str, Any]]]:
+    """Per page, decoded non-null token logprob summaries from its latest non-superseded run."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT o.page_id, o.run_id, o.confidence_json FROM consensus_outputs o "
+            "JOIN pages p ON p.id = o.page_id "
+            "WHERE p.project_id=? AND p.deleted_at IS NULL AND o.state='finished' "
+            "  AND o.run_id > p.consensus_cleared_through "
+            "ORDER BY o.run_id ASC, o.id ASC",
+            (project_id,),
+        ).fetchall()
+    latest_run: dict[int, int] = {}
+    out: dict[int, list[dict[str, Any]]] = {}
+    for row in rows:
+        page_id, run_id = int(row["page_id"]), int(row["run_id"])
+        if latest_run.get(page_id) != run_id:
+            latest_run[page_id] = run_id
+            out[page_id] = []
+        decoded = _decode_confidence(row["confidence_json"])
+        if decoded is not None:
+            out[page_id].append(decoded)
+    return {pid: items for pid, items in out.items() if items}
+
+
 def page_outputs(run_id: int, page_id: int) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(
-            "SELECT model_key, state, blocks_json, error FROM consensus_outputs "
+            "SELECT model_key, state, blocks_json, confidence_json, error FROM consensus_outputs "
             "WHERE run_id=? AND page_id=? ORDER BY id",
             (run_id, page_id),
         ).fetchall()
@@ -269,6 +316,7 @@ def page_outputs(run_id: int, page_id: int) -> list[dict[str, Any]]:
     for row in rows:
         item = dict(row)
         item["blocks"] = json.loads(item.pop("blocks_json") or "[]")
+        item["confidence"] = _decode_confidence(item.pop("confidence_json", None))
         out.append(item)
     return out
 

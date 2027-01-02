@@ -33,7 +33,7 @@ from ..domain import table_series as domain
 from ..domain import values as value_domain
 from ..errors import AppError
 from . import entities as entity_service
-from . import quality_audit, table_series, value_layer
+from . import quality_audit, risk_control, table_series, value_layer
 from .table_checks import check_grid
 
 _NUMERIC_RULE_TYPES = frozenset({"number", "money", "quantity"})
@@ -631,6 +631,7 @@ def _readme(
         if sums["checked"]
         else "- The tables have no printed sums to check.",
         *_readme_audit_lines(made["error_rate_audit"]),
+        *([f"- {made['risk_control']['citable_sentence']}"] if made.get("risk_control") else []),
         "",
         "## How it was made",
         "",
@@ -805,6 +806,16 @@ def build(
             "series_audits": series_audits,
         }
 
+    matched_audit_ids = [int(info["audit"]["id"]) for info in audit_infos]
+    risk_cert = (
+        risk_control.deposit_certificate(
+            project_id,
+            matched_audit_ids,
+            verified_only=bool(verified_only),
+        )
+        if matched_audit_ids
+        else None
+    )
     made = {
         "software": f"Tabularium {config.VERSION}",
         "tables": sum(t.tables for t in tables),
@@ -822,6 +833,7 @@ def build(
             if any(t.active_entity_columns for t in tables)
             else {}
         ),
+        **({"risk_control": risk_cert} if risk_cert is not None else {}),
     }
     resources = [
         _resource(

@@ -250,6 +250,7 @@ def project_review_queue(
         Query(),
     ] = None,
     unassigned_only: Annotated[bool, Query()] = False,
+    sort: Annotated[Literal["doubts", "risk"], Query()] = "doubts",
 ) -> dict:
     """The pages left to review, the most doubtful first (`services/review_queue.py`)."""
     if collection is not None and collection != "none" and not collection.isdigit():
@@ -263,6 +264,7 @@ def project_review_queue(
         collection=collection,
         doubt_kind=doubt_kind,
         unassigned_only=unassigned_only,
+        sort=sort,
     )
 
 

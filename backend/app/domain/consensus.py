@@ -27,9 +27,12 @@ same block", how much they disagree and why.
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
+from collections.abc import Mapping
 from itertools import combinations
+from typing import Any
 
 from rapidfuzz.distance import Levenshtein
 
@@ -835,9 +838,88 @@ def _mean_pairwise(values: list, distance) -> float:
     return sum(distance(a, b) for a, b in pairs) / len(pairs)
 
 
-def compare_page(outputs: dict[str, list[dict]]) -> dict:
+def compute_model_weights(eval_scores: Mapping[str, float] | None) -> dict[str, float]:
+    """Convert empirical model evaluation scores in ``[0.0, 1.0]`` to normalized weights.
+
+    Each score is clamped to ``[0.0, 1.0]`` with floor ``0.2``, then scaled so the mean
+    weight across all valid models is ``1.0``. Empty or ``None`` input returns ``{}``.
+    """
+    if not eval_scores:
+        return {}
+    floored: dict[str, float] = {}
+    for key, raw in eval_scores.items():
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            continue
+        val = float(raw)
+        if not math.isfinite(val):
+            continue
+        floored[str(key)] = max(0.2, min(1.0, val))
+    if not floored:
+        return {}
+    mean = sum(floored.values()) / len(floored)
+    if mean <= 0.0:
+        return {}
+    return {key: val / mean for key, val in floored.items()}
+
+
+def _weighted_mean_pairwise(
+    values_by_model: dict[str, Any],
+    distance,
+    weights: Mapping[str, float] | None,
+) -> float:
+    if not weights:
+        return _mean_pairwise(list(values_by_model.values()), distance)
+    keys = list(values_by_model)
+    total_w = 0.0
+    weighted_sum = 0.0
+    for a, b in combinations(keys, 2):
+        wa = max(0.0, float(weights.get(a, 1.0)))
+        wb = max(0.0, float(weights.get(b, 1.0)))
+        pair_w = wa * wb
+        if pair_w <= 0.0:
+            continue
+        weighted_sum += pair_w * distance(values_by_model[a], values_by_model[b])
+        total_w += pair_w
+    if total_w <= 0.0:
+        return _mean_pairwise(list(values_by_model.values()), distance)
+    return weighted_sum / total_w
+
+
+def _summarize_model_confidences(
+    model_confidences: Mapping[str, Mapping[str, Any]],
+) -> dict[str, Any]:
+    entropies: list[float] = []
+    margins: list[float] = []
+    logprobs: list[float] = []
+    for entry in model_confidences.values():
+        if not isinstance(entry, Mapping):
+            continue
+        ent = entry.get("mean_entropy")
+        if not isinstance(ent, bool) and isinstance(ent, (int, float)) and math.isfinite(ent):
+            entropies.append(float(ent))
+        mar = entry.get("min_margin")
+        if not isinstance(mar, bool) and isinstance(mar, (int, float)) and math.isfinite(mar):
+            margins.append(float(mar))
+        lp = entry.get("min_logprob")
+        if not isinstance(lp, bool) and isinstance(lp, (int, float)) and math.isfinite(lp):
+            logprobs.append(float(lp))
+    return {
+        "has_logprobs": bool(entropies or margins or logprobs),
+        "mean_entropy": (sum(entropies) / len(entropies)) if entropies else None,
+        "min_margin": min(margins) if margins else None,
+        "min_logprob": min(logprobs) if logprobs else None,
+    }
+
+
+def compare_page(
+    outputs: dict[str, list[dict]],
+    *,
+    model_weights: Mapping[str, float] | None = None,
+    model_confidences: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict:
     """Clusters with their disagreement, and the page's overall agreement."""
     keys = list(outputs)
+    active_weights = model_weights if model_weights else None
     clusters = []
     for index, cluster in enumerate(match_blocks(outputs)):
         pieces = {
@@ -879,30 +961,37 @@ def compare_page(outputs: dict[str, list[dict]]) -> dict:
                 "conventions": list(table["conventions"]),
             }
         else:
-            texts = [
-                " ".join(str(block.get("content") or "") for block in blocks)
-                for blocks in pieces.values()
-            ]
+            texts_by_model = {
+                key: " ".join(str(block.get("content") or "") for block in blocks)
+                for key, blocks in pieces.items()
+            }
             if split:
                 # Pieces joined in reading order can interleave columns: words, any order.
-                texts = [_bag(value) for value in texts]
-            text = _mean_pairwise(texts, content_distance)
-            text_raw = _mean_pairwise(texts, text_distance)
-            found = classify_readings(texts)
-        layout = _mean_pairwise(list(model_boxes.values()), layout_distance)
+                texts_by_model = {key: _bag(value) for key, value in texts_by_model.items()}
+            text = _weighted_mean_pairwise(texts_by_model, content_distance, active_weights)
+            text_raw = _weighted_mean_pairwise(texts_by_model, text_distance, active_weights)
+            found = classify_readings(list(texts_by_model.values()))
+        layout = _weighted_mean_pairwise(model_boxes, layout_distance, active_weights)
         if missing:
             score = 1.0
         elif split:
             score = max(text, layout, SPLIT_MISMATCH)
         else:
             score = max(text, layout, 0.0 if label_agree else LABEL_MISMATCH)
+        if active_weights and model_labels:
+            votes: dict[str, float] = {}
+            for key, lbl in model_labels.items():
+                votes[lbl] = votes.get(lbl, 0.0) + max(0.0, float(active_weights.get(key, 1.0)))
+            chosen_label = min(votes, key=lambda lbl: (-votes[lbl], lbl))
+        else:
+            chosen_label = max(set(labels), key=labels.count) if labels else ""
         clusters.append(
             {
                 "id": index,
                 "members": cluster["members"],
                 "parts": cluster["parts"],
                 "split": split,
-                "label": max(set(labels), key=labels.count) if labels else "",
+                "label": chosen_label,
                 "labels": model_labels,
                 "bbox": union,
                 "text": text,
@@ -933,9 +1022,12 @@ def compare_page(outputs: dict[str, list[dict]]) -> dict:
         else:
             for kind in c["conventions"]:
                 conventions[kind] += 1
-    return {
+    result: dict[str, Any] = {
         "models": keys,
         "agreement": 1.0 - disagreement,
         "clusters": clusters,
         "conventions": {kind: n for kind, n in conventions.items() if n},
     }
+    if model_confidences is not None:
+        result["confidence"] = _summarize_model_confidences(model_confidences)
+    return result

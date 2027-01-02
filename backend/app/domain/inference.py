@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import math
 import re
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ..models.types import normalize_llamaindex_languages
@@ -311,6 +312,8 @@ def openai_request(
     stream: bool,
     system_prompt: str | None = None,
     sampling: dict[str, Any] | None = None,
+    logprobs: bool = False,
+    top_logprobs: int | None = None,
 ) -> dict[str, Any]:
     """Body of an OpenAI-compatible chat completion.
 
@@ -329,6 +332,10 @@ def openai_request(
     }
     if stream:
         payload["stream_options"] = {"include_usage": True}
+    if logprobs:
+        payload["logprobs"] = True
+        if top_logprobs is not None:
+            payload["top_logprobs"] = max(1, min(20, int(top_logprobs)))
     values = dict(sampling or {})
     no_repeat = values.pop("no_repeat_ngram_size", None)
     if no_repeat is not None:
@@ -341,6 +348,85 @@ def openai_request(
         }
     payload.update(values)
     return payload
+
+
+_LOW_CONF_LOGPROB = -0.693147  # ln(0.5)
+_PROB_EPS = 1e-12
+_LOG2 = math.log(2.0)
+
+
+def _finite_float(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    fval = float(value)
+    return fval if math.isfinite(fval) else None
+
+
+def summarize_openai_logprobs(
+    content_entries: Sequence[Mapping[str, Any]] | None,
+) -> dict[str, Any] | None:
+    """Summarize OpenAI/vLLM ``choices[0].logprobs.content`` token logprobs.
+
+    Returns ``None`` explicitly when no valid numeric logprob entries exist so callers
+    never fabricate confidence scores for backends that omit logprobs.
+    """
+    if not content_entries:
+        return None
+
+    logprobs: list[float] = []
+    entropies: list[float] = []
+    margins: list[float] = []
+    low_conf_tokens = 0
+
+    for entry in content_entries:
+        if not isinstance(entry, Mapping):
+            continue
+        lp = _finite_float(entry.get("logprob"))
+        if lp is None:
+            continue
+        logprobs.append(lp)
+        if lp < _LOW_CONF_LOGPROB:
+            low_conf_tokens += 1
+
+        candidates_raw = entry.get("top_logprobs")
+        cand_lps: list[float] = []
+        if isinstance(candidates_raw, Sequence) and not isinstance(candidates_raw, (str, bytes)):
+            for cand in candidates_raw:
+                if not isinstance(cand, Mapping):
+                    continue
+                clp = _finite_float(cand.get("logprob"))
+                if clp is not None:
+                    cand_lps.append(clp)
+
+        if len(cand_lps) >= 2:
+            ordered = sorted(cand_lps, reverse=True)
+            margins.append(ordered[0] - ordered[1])
+            max_lp = ordered[0]
+            weights = [math.exp(max(-700.0, min(0.0, val - max_lp))) for val in ordered]
+            total = sum(weights)
+            if total > 0.0:
+                probs = [w / total for w in weights]
+                raw_h = -sum(p * math.log(p) for p in probs if p > 0.0)
+                entropies.append(max(0.0, min(1.0, raw_h / math.log(len(probs)))))
+                continue
+
+        # Fallback: normalized binary entropy from token probability clamped safely to (0, 1).
+        prob = math.exp(max(-700.0, min(0.0, lp)))
+        prob = max(_PROB_EPS, min(1.0 - _PROB_EPS, prob))
+        bin_h = -(prob * math.log(prob) + (1.0 - prob) * math.log(1.0 - prob)) / _LOG2
+        entropies.append(max(0.0, min(1.0, bin_h)))
+
+    if not logprobs:
+        return None
+
+    return {
+        "token_count": len(logprobs),
+        "mean_logprob": sum(logprobs) / len(logprobs),
+        "min_logprob": min(logprobs),
+        "mean_entropy": sum(entropies) / len(entropies),
+        "min_margin": min(margins) if margins else None,
+        "low_conf_tokens": low_conf_tokens,
+    }
 
 
 # --- Server-side image grid (Qwen2-VL family) ----------------------------------------
