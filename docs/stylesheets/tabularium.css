@@ -138,19 +138,10 @@ body {
    ========================================================================== */
 
 .md-header {
-  background: rgb(255 255 255 / 0.92);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: var(--tb-sheet);
   color: var(--tb-ink);
   border-bottom: 1px solid var(--tb-rule);
   box-shadow: none;
-}
-
-/* Disable backdrop-filter while search is active so Material's fixed overlay is not clipped to header height. */
-[data-md-toggle="search"]:checked ~ .md-header {
-  background: var(--tb-sheet);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 .md-header--shadow {
@@ -335,9 +326,7 @@ body:has(.tb-home) .md-header__topic:first-child {
 }
 
 .md-tabs {
-  background: rgb(255 255 255 / 0.92);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: var(--tb-sheet);
   color: var(--tb-ink-2);
   border-bottom: 1px solid var(--tb-rule);
 }
@@ -729,7 +718,7 @@ body:not(:has(.tb-home)) {
 }
 
 .md-typeset:not(:has(.tb-home)) table:not([class]) tbody tr {
-  transition: background-color 120ms ease;
+  transition: background-color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .md-typeset:not(:has(.tb-home)) table:not([class]) tbody tr:hover td {
@@ -1392,27 +1381,6 @@ body:has(.tb-home) .md-footer {
   list-style: none;
 }
 
-.tb-eyebrow {
-  margin-bottom: 14px !important;
-  font-family: var(--tb-font-mono);
-  font-feature-settings: "zero" 1;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--tb-ink-3);
-}
-
-/* Use slightly darker ink on the warm table surface to maintain >= 4.5:1 contrast. */
-.tb-example .tb-eyebrow {
-  color: var(--tb-ink-2);
-}
-
-.tb-end .tb-eyebrow {
-  color: #a9a29c;
-}
-
 .tb-home h2 {
   font-size: clamp(30px, 4.2vw, 46px);
   line-height: 1.06;
@@ -1540,7 +1508,7 @@ body:has(.tb-home) .md-footer {
   font-size: 14px;
   font-weight: 500;
   text-decoration: none;
-  transition: color 140ms ease;
+  transition: color 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .tb-hero nav a:hover {
@@ -1926,10 +1894,6 @@ body:has(.tb-home) .md-footer {
   border-top: 1px solid var(--tb-rule-strong);
 }
 
-.tb-steps button.is-active {
-  border-left-color: var(--tb-sig);
-}
-
 .tb-steps b {
   display: block;
   color: var(--tb-ink);
@@ -1968,7 +1932,7 @@ body:has(.tb-home) .md-footer {
   max-width: 1020px;
   margin: 44px auto 0;
   border: 1px solid var(--tb-rule-strong);
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--tb-sheet);
   overflow: hidden;
 }
@@ -2070,16 +2034,6 @@ body:has(.tb-home) .md-footer {
 
 .tb-read-line[hidden] {
   display: none;
-}
-
-.tb-read-line::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  height: 16px;
-  background: linear-gradient(to bottom, transparent, rgb(163 0 14 / 0.08));
 }
 
 .tb-read-line.is-sweeping {
@@ -2346,21 +2300,20 @@ body:has(.tb-home) .md-footer {
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
-  padding: 20px 22px;
-  background: var(--tb-sheet);
-  border: 1px solid var(--tb-rule);
-  border-radius: 6px;
+  padding: 16px 0 6px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--tb-rule-strong);
+  border-radius: 0;
   color: var(--tb-ink) !important;
   text-decoration: none !important;
-  transition:
-    border-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-top-color 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .tb-start-card:hover,
 .tb-start-card:focus-visible {
-  border-color: var(--tb-ink);
-  background: var(--tb-sheet);
+  border-top-color: var(--tb-ink);
+  background: transparent;
 }
 
 .tb-start-card b {

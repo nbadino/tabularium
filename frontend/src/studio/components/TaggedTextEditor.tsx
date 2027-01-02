@@ -17,20 +17,25 @@ import type { BlockTagCreateInput } from '../usePageBlocks'
 const TAG_HIGHLIGHT_CLASS: Record<BlockTagType, string> = {
   abbreviation:
     'bg-[color:var(--color-sig-wash)] border-b-2 border-[color:var(--color-sig)] rounded-t-[2px]',
-  unclear: 'bg-amber-100/80 border-b-2 border-amber-600 rounded-t-[2px]',
-  gap: 'bg-stone-200/85 border-b-2 border-dashed border-stone-500 rounded-t-[2px]',
+  unclear:
+    'bg-[color:var(--color-warn-wash)] border-b-2 border-dotted border-[color:var(--color-warn)] rounded-t-[2px]',
+  gap: 'bg-[color:var(--color-fill-2)] border-b-2 border-dashed border-[color:var(--color-ink-3)] rounded-t-[2px]',
   strikethrough:
-    'bg-rose-100/70 border-b-2 border-rose-500 line-through decoration-rose-600 rounded-t-[2px]',
-  superscript: 'bg-indigo-100/70 border-b-2 border-indigo-500 rounded-t-[2px]',
+    'bg-[color:var(--color-sig-wash)] border-b border-[color:var(--color-sig)] line-through decoration-[color:var(--color-sig)] rounded-t-[2px]',
+  superscript:
+    'bg-[color:var(--color-fill)] border-b-2 border-double border-[color:var(--color-ink-2)] rounded-t-[2px]',
 }
 
 const TAG_CHIP_CLASS: Record<BlockTagType, string> = {
   abbreviation:
     'border-[color:var(--color-sig)]/40 bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig)]',
-  unclear: 'border-amber-600/40 bg-amber-50 text-amber-800',
-  gap: 'border-stone-500/40 bg-stone-100 text-stone-700',
-  strikethrough: 'border-rose-500/40 bg-rose-50 text-rose-700',
-  superscript: 'border-indigo-500/40 bg-indigo-50 text-indigo-700',
+  unclear:
+    'border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] text-[color:var(--color-warn)]',
+  gap: 'border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill-2)] text-[color:var(--color-ink-2)]',
+  strikethrough:
+    'border-[color:var(--color-sig)]/35 bg-[color:var(--color-sheet)] text-[color:var(--color-sig)] line-through',
+  superscript:
+    'border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] text-[color:var(--color-ink)]',
 }
 
 function attrKeyFor(tagType: BlockTagType): 'expansion' | 'alternative' | 'reason' | null {

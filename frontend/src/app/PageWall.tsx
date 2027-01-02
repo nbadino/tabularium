@@ -157,7 +157,7 @@ function PageCell({
         </div>
       )}
       <div
-        className="relative overflow-hidden rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] data-[checked]:border-[color:var(--color-sig)] data-[checked]:ring-1 data-[checked]:ring-[color:var(--color-sig)]"
+        className="relative overflow-hidden rounded-none border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] data-[checked]:border-[color:var(--color-sig)] data-[checked]:ring-1 data-[checked]:ring-[color:var(--color-sig)]"
         data-checked={checked || undefined}
       >
         {selection && (

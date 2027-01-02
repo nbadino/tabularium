@@ -83,7 +83,7 @@ it('the queue says why a page comes first, and tells an unchecked page from a cl
   })
   open('/projects/3/review')
   expect(
-    await screen.findByText('2 somme che non tornano · 1 numero letto diversamente'),
+    await screen.findByText('2 somme che non tornano, 1 numero letto diversamente'),
   ).toBeInTheDocument()
   expect(
     within(screen.getByRole('row', { name: /p8/ })).getByText(/Nessun controllo possibile/),

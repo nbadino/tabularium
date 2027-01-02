@@ -1422,8 +1422,8 @@ export const it = {
     p4: 'Ricette ufficiali',
     p4Body:
       'Prompt, coordinate e script di addestramento seguono il repository originale di ogni modello.',
-    license: 'Tabularium {version}, licenza MIT',
-    licenseOnly: 'Tabularium, licenza MIT',
+    license: 'Tabularium {version}',
+    licenseOnly: 'Tabularium',
     docs: 'Documentazione',
     source: 'Codice sorgente',
     cite: 'Citare',

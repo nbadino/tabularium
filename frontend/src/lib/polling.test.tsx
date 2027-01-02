@@ -89,7 +89,7 @@ const activeRun = (over: Partial<RecognitionRun> = {}): RecognitionRun => ({
 
 const idleModel: ModelItem = {
   adapter_id: 'indra-lloyds',
-  display_name: "Indra · Lloyd's registers",
+  display_name: "Indra — Lloyd's registers",
   tasks: ['table'],
   table_format: 'otsl',
   hf_repo: '',

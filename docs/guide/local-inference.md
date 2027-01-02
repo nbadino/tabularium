@@ -102,7 +102,7 @@ on borderless registers it is a fast first reading, not a finished table.
 > and products competing with LlamaIndex are excluded. Read the
 > [licence](https://huggingface.co/llamaindex/OCRia-nano/blob/v1.5.2/LICENSE) first.
 
-**Indra · Lloyd's registers** (`indra-lloyds`) runs in the same gateway and the same
+**Indra — Lloyd's registers** (`indra-lloyds`) runs in the same gateway and the same
 environment (plus SciPy), but it is not the vendor's pipeline: a recognizer fine-tuned
 on whole table lines of the *Lloyd's Shipping Index*, with a module of its own that
 flattens the page, finds the lines, reads each one in one piece and assembles the

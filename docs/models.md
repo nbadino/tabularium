@@ -47,7 +47,7 @@
 | Gemini 4 Argon | hosted API | hosted API | hosted API | — |
 | GLM-OCR | vLLM | — | yes | yes |
 | Indra OCR | ONNX Runtime | ONNX Runtime | yes | — |
-| Indra · Lloyd's registers | ONNX Runtime | ONNX Runtime | — | — |
+| Indra — Lloyd's registers | ONNX Runtime | ONNX Runtime | — | — |
 | LightOnOCR-3-1B | vLLM | — | yes | — |
 | MinerU2.5 | vLLM | MLX | yes | planned |
 | MonkeyOCRv2-Parsing | vLLM | — | yes | yes |

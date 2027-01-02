@@ -1,6 +1,6 @@
 import { LOCALE_LABELS, LOCALES, useI18n } from '../i18n'
 
-/** Compact IT · EN · FR locale switcher usable inside menus and auth screens. */
+/** Compact IT / EN / FR locale switcher usable inside menus and auth screens. */
 export function LocaleSwitch({ className = '' }: { className?: string }) {
   const { t, locale, setLocale } = useI18n()
   return (
@@ -14,10 +14,8 @@ export function LocaleSwitch({ className = '' }: { className?: string }) {
           <span
             key={`sep-${l}`}
             aria-hidden="true"
-            className="px-0.5 text-[color:var(--color-ink-3)]"
-          >
-            ·
-          </span>
+            className="mx-0.5 h-3 w-px bg-[color:var(--color-rule-strong)]"
+          />
         ),
         <button
           key={l}

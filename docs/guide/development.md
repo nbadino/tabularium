@@ -35,12 +35,12 @@ One backend process serves both the API and the built frontend:
 
 ```
 backend  (FastAPI + SQLite + Pillow/NumPy; model clients; subprocess for training)
-  services/   recognition sessions · table detection · OTSL encoding · dataset builder
-              trainer orchestration · VRAM preflight · runtimes · auth/permissions
+  services/   recognition sessions, table detection, OTSL encoding, dataset builder
+              trainer orchestration, VRAM preflight, runtimes, auth/permissions
 
 frontend (React 19 + Vite + TypeScript + Tailwind; Konva canvas; spreadsheet table workspace)
-  studio/     zoom/pan canvas · blocks · reading order · table workspace
-  app/        auth gate · layout · command palette · i18n (English / Italiano / Français)
+  studio/     zoom/pan canvas, blocks, reading order, table workspace
+  app/        auth gate, layout, command palette, i18n (English / Italiano / Français)
 ```
 
 The technical spec, the data conventions and the reasoning behind the design
