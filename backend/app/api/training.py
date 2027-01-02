@@ -237,6 +237,18 @@ def training_prepare_checkpoint(
     return result
 
 
+def _vast_credential_ref(raw: object) -> str:
+    """Allow only Vast.ai vault credential references on auto-training endpoints."""
+    import re  # noqa: PLC0415
+
+    ref = str(raw or "vault:vast_api_key").strip()
+    if ref != "vault:vast_api_key" and not (
+        ref.startswith("vault:vast_") and re.fullmatch(r"vault:[A-Za-z0-9_.:-]{1,120}", ref)
+    ):
+        raise AppError(400, "vault_invalid")
+    return ref
+
+
 @router.post("/api/projects/{project_id}/training/auto")
 def training_auto(
     project_id: int,
@@ -256,7 +268,7 @@ def training_auto(
     if not isinstance(cfg_in, dict):
         raise AppError(400, "training_config_missing")
     cfg = TrainConfig(**cfg_in).model_dump(exclude_unset=True)
-    ref = str(payload.get("credential_ref") or "vault:vast_api_key").strip()
+    ref = _vast_credential_ref(payload.get("credential_ref"))
     api_key = str(payload.get("api_key") or "").strip() or vault.get(ref)
     if not api_key:
         raise AppError(400, "vast_key_missing")
@@ -325,7 +337,7 @@ def training_auto_cancel(
     except FileNotFoundError as exc:
         raise_mapped_error(404, "training_auto_not_found", exc, logger=logger)
     payload = payload or {}
-    ref = str(payload.get("credential_ref") or "vault:vast_api_key").strip()
+    ref = _vast_credential_ref(payload.get("credential_ref"))
     api_key = str(payload.get("api_key") or "").strip() or vault.get(ref)
     try:
         return auto_training.cancel_auto(job_id, api_key)

@@ -49,8 +49,8 @@ def _adapter_or_none(adapter_id: str | None):
         return None
 
 
-@router.get("/api/system/backup", dependencies=[Depends(authsvc.get_current_user)])
-def backup_status() -> dict:
+@router.get("/api/system/backup")
+def backup_status(_user: AdminUser) -> dict:
     return {"integrity": backupsvc.integrity(), "items": backupsvc.list_backups()}
 
 
@@ -502,7 +502,8 @@ def test_inference_endpoint(payload: dict, user: CurrentUser) -> dict:
     ):
         from ..services import opencode_gateway
 
-        api_key = opencode_gateway.read_api_key()
+        if opencode_gateway.is_opencode_gateway_url(url):
+            api_key = opencode_gateway.read_api_key()
 
     provider = (
         "llamaindex"

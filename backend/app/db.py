@@ -12,7 +12,8 @@ import logging
 import os
 import re
 import sqlite3
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 
 from . import config
 
@@ -1066,6 +1067,23 @@ def connect() -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 30000")
     return conn
+
+
+@contextmanager
+def write_transaction() -> Iterator[sqlite3.Connection]:
+    """Open a SQLite connection holding a `BEGIN IMMEDIATE` write lock for the whole block."""
+    conn = connect()
+    conn.isolation_level = None
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+        conn.execute("COMMIT")
+    except Exception:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
 
 
 def _ensure_columns(conn: sqlite3.Connection) -> None:

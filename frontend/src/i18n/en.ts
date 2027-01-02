@@ -5216,6 +5216,8 @@ export const en: Dict = {
       tag_invalid_offsets: 'invalid tag character offsets',
       tag_not_found: 'tag not found',
       revision_not_found: 'revision not found',
+      revision_snapshot_corrupt:
+        'the selected revision snapshot is unreadable and cannot be restored safely',
       training_auto_failed: 'unable to start automatic training',
       training_auto_not_found: 'automatic training job not found',
       training_checkpoint_failed: 'checkpoint operation failed',

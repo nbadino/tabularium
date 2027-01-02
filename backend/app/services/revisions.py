@@ -109,6 +109,19 @@ def _parse_json_dict(raw: str | None) -> dict[str, Any]:
         return {}
 
 
+def _parse_snapshot_strict(raw: str | None) -> dict[str, Any]:
+    """Parse a revision snapshot JSON strictly so corrupt data never wipes existing blocks."""
+    if not raw:
+        raise AppError(409, "revision_snapshot_corrupt")
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        raise AppError(409, "revision_snapshot_corrupt") from exc
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("blocks"), list):
+        raise AppError(409, "revision_snapshot_corrupt")
+    return parsed
+
+
 def record_snapshot(
     conn: sqlite3.Connection,
     page_id: int,
@@ -246,6 +259,7 @@ def restore_page_revision(
         target = revstore.get_revision(writer.conn, page_id, revision_id)
         if target is None:
             raise AppError(404, "revision_not_found")
+        target_snapshot = _parse_snapshot_strict(target.get("snapshot_json"))
 
         pre_revision = int(page["annotation_revision"])
         if expected_revision is not None:
@@ -270,7 +284,6 @@ def restore_page_revision(
                 trigger="autosave",
             )
 
-        target_snapshot = _parse_json_dict(target.get("snapshot_json"))
         revstore.apply_snapshot(writer.conn, page_id, target_snapshot)
 
         new_revision = writer.revision(page_id)

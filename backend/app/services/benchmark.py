@@ -114,11 +114,19 @@ def _target_client(target: dict):
     ):
         from . import opencode_gateway
 
-        api_key = opencode_gateway.read_api_key() or None
+        if opencode_gateway.is_opencode_gateway_url(target.get("url")):
+            api_key = opencode_gateway.read_api_key() or None
+    url = target.get("url") or None
+    extra_headers: dict[str, str] | None = None
+    if url and not infmod._same_origin(url, infmod.get_inference_config().get("url")):
+        # Empty values, not None: VllmClient reads None as "use the environment's key and headers".
+        api_key = api_key or ""
+        extra_headers = {}
     return infmod.VllmClient(
-        url=target.get("url") or None,
+        url=url,
         model=target.get("model") or None,
         api_key=api_key,
+        extra_headers=extra_headers,
         adapter=adapter,
         provider=target.get("provider"),
     )
