@@ -5044,6 +5044,7 @@ export const en: Dict = {
       email_taken: 'email already used by another user',
       email_unconfirmed: 'email not confirmed by an administrator',
       endpoint_invalid_url: 'invalid endpoint: use an http(s) URL without credentials',
+      endpoint_link_local: 'link-local or cloud metadata endpoints are not allowed',
       endpoint_private: 'endpoints on a private network or metadata service are not allowed',
       endpoint_unresolvable: 'endpoint cannot be resolved',
       entity_confirm_requires_entity: 'choose or create an entity before confirming a mention',

@@ -210,6 +210,60 @@ def validate_endpoint(value: str, *, allow_local: bool = False) -> str:
     return resolve_endpoint(value, allow_local=allow_local, strip_trailing_slash=True).url
 
 
+def resolve_non_metadata_endpoint(
+    value: str,
+    *,
+    strip_trailing_slash: bool = False,
+) -> ValidatedEndpoint:
+    """Validate an HTTP(S) URL allowing private LAN/loopback while blocking link-local/metadata.
+
+    Fails closed on DNS errors and returns the resolved IP so callers can pin the connection
+    against DNS rebinding.
+    """
+    raw = (value or "").strip()
+    parsed = urlparse(raw)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+    ):
+        raise AppError(400, "endpoint_invalid_url")
+    try:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except ValueError as exc:
+        raise AppError(400, "endpoint_invalid_url") from exc
+    if is_link_local_or_metadata_url(raw):
+        raise AppError(400, "endpoint_link_local")
+    host = parsed.hostname.rstrip(".").lower()
+    try:
+        addrinfo = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise AppError(400, "endpoint_unresolvable") from exc
+    addresses: list[str] = []
+    seen: set[str] = set()
+    for item in addrinfo:
+        addr = item[4][0]
+        if addr not in seen:
+            seen.add(addr)
+            addresses.append(addr)
+    if not addresses:
+        raise AppError(400, "endpoint_unresolvable")
+    for addr in addresses:
+        ip = _unwrap_ip(addr)
+        if ip.is_link_local or ip in _METADATA_IPS:
+            raise AppError(400, "endpoint_link_local")
+    normalized = raw.rstrip("/") if strip_trailing_slash else raw
+    return ValidatedEndpoint(
+        url=normalized,
+        hostname=host,
+        port=port,
+        scheme=parsed.scheme,
+        pinned_ip=addresses[0],
+        is_local=all(_unwrap_ip(addr).is_loopback for addr in addresses),
+    )
+
+
 def _loopback_endpoint_key(value: str) -> tuple[str, int, str] | None:
     """Canonical key `(scheme, port, path)` for a loopback URL, or None if not loopback."""
     parsed = urlparse((value or "").strip())
@@ -393,6 +447,43 @@ def safe_request(
         else:
             session.close()
 
+    status = getattr(resp, "status_code", 200)
+    if reject_redirects and isinstance(status, int) and 300 <= status < 400:
+        close = getattr(resp, "close", None)
+        if callable(close):
+            close()
+        raise requests.TooManyRedirects(f"unexpected redirect (HTTP {status})", response=resp)
+    return resp
+
+
+def safe_non_metadata_request(
+    method: str,
+    url: str,
+    *,
+    timeout: float = 10.0,
+    data: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+    reject_redirects: bool = True,
+) -> requests.Response:
+    """Execute an HTTP(S) request blocking link-local/metadata IPs with DNS pinning.
+
+    Unlike `safe_request`, private LAN and loopback addresses remain permitted (for
+    self-hosted identity providers). Redirects are disabled and refused by default.
+    """
+    validated = resolve_non_metadata_endpoint(url, strip_trailing_slash=False)
+    session = requests.Session()
+    adapter = _make_pinned_adapter(validated.pinned_ip)
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    try:
+        kwargs: dict[str, Any] = {"timeout": timeout, "allow_redirects": False}
+        if data is not None:
+            kwargs["data"] = data
+        if headers is not None:
+            kwargs["headers"] = headers
+        resp = session.request(method.upper(), validated.url, **kwargs)
+    finally:
+        session.close()
     status = getattr(resp, "status_code", 200)
     if reject_redirects and isinstance(status, int) and 300 <= status < 400:
         close = getattr(resp, "close", None)

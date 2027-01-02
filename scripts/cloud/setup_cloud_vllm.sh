@@ -240,32 +240,51 @@ if [ "$REPLACE_RUNNING_SERVER" = "1" ]; then
     echo "!! Cannot replace the server: ss is not available to identify the listener of port $PORT safely." >&2
     exit 2
   fi
-  LISTENER_INFO=$(ss -H -ltnp "sport = :$PORT" 2>/dev/null || true)
-  if [ -n "$LISTENER_INFO" ]; then
-    SERVER_PIDS=$(printf '%s\n' "$LISTENER_INFO" | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u || true)
-    if [ -z "$SERVER_PIDS" ]; then
-      echo "!! Cannot replace the server: the listener on port $PORT exposes no verifiable PID; no process was stopped." >&2
+  stop_tabularium_listener() {
+    local target_port="$1"
+    local label="$2"
+    local listener_info server_pids server_pid server_cmd alive
+    listener_info=$(ss -H -ltnp "sport = :$target_port" 2>/dev/null || true)
+    if [ -z "$listener_info" ]; then
+      return 0
+    fi
+    server_pids=$(printf '%s\n' "$listener_info" | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u || true)
+    if [ -z "$server_pids" ]; then
+      echo "!! Cannot replace the server: the listener on port $target_port exposes no verifiable PID; no process was stopped." >&2
       exit 2
     fi
-    for server_pid in $SERVER_PIDS; do
+    for server_pid in $server_pids; do
       if [ ! -r "/proc/$server_pid/cmdline" ]; then continue; fi
-      SERVER_CMD=$(tr '\0' ' ' < "/proc/$server_pid/cmdline")
-      if [[ "$SERVER_CMD" != *"serve.py"* && "$SERVER_CMD" != *"vllm.entrypoints"* && "$SERVER_CMD" != *"indra_native_gateway.py"* ]]; then
-        echo "!! Cannot replace the server: PID $server_pid on port $PORT is not a recognised vLLM server; no process was stopped." >&2
+      server_cmd=$(tr '\0' ' ' < "/proc/$server_pid/cmdline")
+      if [[ "$server_cmd" != *"serve.py"* && "$server_cmd" != *"vllm.entrypoints"* && "$server_cmd" != *"indra_native_gateway.py"* && "$server_cmd" != *"sglang.launch_server"* && "$server_cmd" != *"tabularium_teleocr_gateway"* && "$server_cmd" != *"tabularium_glmocr_gateway"* && "$server_cmd" != *"tabularium_mineru_gateway"* ]]; then
+        echo "!! Cannot replace the server: PID $server_pid on port $target_port is not a recognised Tabularium server; no process was stopped." >&2
         exit 2
       fi
     done
-    echo ">> Controlled stop of the Tabularium server on port $PORT before the VRAM preflight..."
-    for server_pid in $SERVER_PIDS; do kill -TERM "$server_pid" 2>/dev/null || true; done
+    echo ">> Controlled stop of the Tabularium server ($label) on port $target_port before the VRAM preflight..."
+    for server_pid in $server_pids; do kill -TERM "$server_pid" 2>/dev/null || true; done
     for _ in $(seq 1 15); do
       alive=0
-      for server_pid in $SERVER_PIDS; do kill -0 "$server_pid" 2>/dev/null && alive=1 || true; done
+      for server_pid in $server_pids; do kill -0 "$server_pid" 2>/dev/null && alive=1 || true; done
       [ "$alive" = "0" ] && break
       sleep 1
     done
-    for server_pid in $SERVER_PIDS; do kill -KILL "$server_pid" 2>/dev/null || true; done
+    for server_pid in $server_pids; do kill -KILL "$server_pid" 2>/dev/null || true; done
     sleep 2
+  }
+  LISTENER_INFO=$(ss -H -ltnp "sport = :$PORT" 2>/dev/null || true)
+  if [ -n "$LISTENER_INFO" ]; then
+    stop_tabularium_listener "$PORT" "primary"
   fi
+  SEEN_PORTS=" $PORT "
+  for native_port in 8889 8890 8891 "$RECIPE_NATIVE_REMOTE_PORT"; do
+    [ -n "$native_port" ] || continue
+    case "$SEEN_PORTS" in
+      *" $native_port "*) continue ;;
+    esac
+    SEEN_PORTS="${SEEN_PORTS}${native_port} "
+    stop_tabularium_listener "$native_port" "native gateway"
+  done
 fi
 
 # Check free VRAM, not just the GPU's advertised total: another process may

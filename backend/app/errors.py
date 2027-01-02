@@ -112,6 +112,7 @@ ERROR_CODES: frozenset[str] = frozenset(
         "email_taken",
         "email_unconfirmed",
         "endpoint_invalid_url",
+        "endpoint_link_local",
         "endpoint_private",
         "endpoint_unresolvable",
         "entity_confirm_requires_entity",

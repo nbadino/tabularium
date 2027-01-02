@@ -2937,3 +2937,109 @@ def test_control_runpod_endpoint_rejects_path_traversal_with_zero_outbound_reque
         vault.delete("runpod_api_key")
         server.shutdown()
         server.server_close()
+
+
+def test_start_ssh_tunnel_rejects_option_injection_and_disallowed_key_path(monkeypatch, tmp_path):
+    key_file = tmp_path / "tabularium_vast_ed25519"
+    key_file.write_text("fake-key", encoding="utf-8")
+    monkeypatch.setattr(cloud_manager, "ssh_key_path", lambda: key_file)
+    captured: dict = {}
+
+    class Proc:
+        pid = 5150
+
+        def poll(self):
+            return None
+
+    def fake_popen(cmd, **kwargs):
+        captured["cmd"] = cmd
+        return Proc()
+
+    monkeypatch.setattr(cloud_manager.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(cloud_manager.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(cloud_manager, "_persist_tunnel_job", lambda info, pid: 10)
+
+    for bad_host in ("-oProxyCommand=id", "gpu.example;id", "gpu example"):
+        with pytest.raises(ValueError, match="SSH host"):
+            cloud_manager.start_ssh_tunnel(bad_host, 2222)
+    for bad_user in ("-oProxyCommand=id", "root;id", "Root"):
+        with pytest.raises(ValueError, match="SSH user"):
+            cloud_manager.start_ssh_tunnel("gpu.example", 2222, user=bad_user)
+    with pytest.raises(ValueError, match="SSH port"):
+        cloud_manager.start_ssh_tunnel("gpu.example", 70000)
+    for bad_key in ("/etc/passwd", "-oProxyCommand=id", f"{key_file}\nfoo"):
+        with pytest.raises(ValueError, match="SSH key path"):
+            cloud_manager.start_ssh_tunnel("gpu.example", 2222, key_path=bad_key)
+
+    cloud_manager.start_ssh_tunnel("gpu.example", 2222, user="ubuntu", key_path=str(key_file))
+    cmd = captured["cmd"]
+    assert cmd[-2:] == ["--", "ubuntu@gpu.example"]
+
+
+def test_probe_and_provision_reject_control_characters_in_api_key(monkeypatch, tmp_path):
+    monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
+    monkeypatch.setattr(
+        cloud_manager.subprocess, "run", lambda *a, **k: pytest.fail("ssh must not start")
+    )
+    for bad_key in ("secret\nurl = http://evil", "secret\r\nheader = x", "secret\x00tail"):
+        with pytest.raises(ValueError, match="control characters"):
+            cloud_manager.probe_vast_server("ssh5.vast.ai", 34567, api_key=bad_key)
+        with pytest.raises(ValueError, match="control characters"):
+            cloud_manager.provision_vast_server(
+                "ssh5.vast.ai",
+                34567,
+                monkeyocr_ref="abc123",
+                adapter_id="paddleocr-vl",
+                server_api_key=bad_key,
+            )
+
+
+def test_setup_script_recognises_sglang_and_native_gateways_when_replacing():
+    script = (
+        Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh"
+    ).read_text(encoding="utf-8")
+    for token in (
+        "sglang.launch_server",
+        "tabularium_teleocr_gateway",
+        "tabularium_glmocr_gateway",
+        "tabularium_mineru_gateway",
+    ):
+        assert token in script, f"Missing {token!r} in setup_cloud_vllm.sh replace logic"
+    # Native gateway ports (e.g. TeleOCR on 8889) must be inspected when replacing.
+    assert "8889" in script
+    assert "RECIPE_NATIVE_REMOTE_PORT" in script
+    replace_block = script[script.index('if [ "$REPLACE_RUNNING_SERVER" = "1" ]') :]
+    replace_block = replace_block[: replace_block.index("GPU_FREE_VRAM_MB=")]
+    assert "sglang.launch_server" in replace_block
+    assert "tabularium_teleocr_gateway" in replace_block
+    assert "8889" in replace_block
+
+
+def test_provision_replaces_running_teleocr_gateway_on_native_port(monkeypatch, tmp_path):
+    monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
+    launched: list[str] = []
+
+    def fake_ssh(cmd, stdin=None, **kwargs):
+        if stdin is not None:
+            stdin.read()
+        remote = cmd[-1]
+        if remote.startswith("curl "):
+            return subprocess.CompletedProcess(cmd, 7, "", "")
+        launched.append(remote)
+        return subprocess.CompletedProcess(cmd, 0, "tabularium-provision-started\n", "")
+
+    monkeypatch.setattr(cloud_manager.subprocess, "run", fake_ssh)
+    monkeypatch.setattr(
+        cloud_manager,
+        "probe_vast_native_gateway",
+        lambda host, port, *, user="root", remote_port: remote_port == 8889,
+    )
+    cloud_manager.provision_vast_server(
+        "ssh5.vast.ai",
+        34567,
+        monkeyocr_ref="",
+        adapter_id="paddleocr-vl",
+        remote_port=8888,
+    )
+    assert launched
+    assert "--replace-running-server" in launched[-1]

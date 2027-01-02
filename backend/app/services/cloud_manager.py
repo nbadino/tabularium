@@ -186,10 +186,32 @@ def start_ssh_tunnel(
     # If a tunnel is already active, stop it first
     stop_ssh_tunnel()
 
-    host = host.strip()
-    if not host:
+    host = str(host or "").strip()
+    user = str(user or "root").strip() or "root"
+    if not _HOSTNAME.fullmatch(host):
         raise ValueError("Invalid SSH host.")
+    if not _SSH_USER.fullmatch(user):
+        raise ValueError("Invalid SSH user.")
     port = int(port)
+    if not (0 < port < 65536):
+        raise ValueError("Invalid SSH port.")
+    validated_key: Path | None = None
+    if key_path is not None and str(key_path).strip():
+        raw_key = str(key_path).strip()
+        if any(ch in raw_key for ch in ("\r", "\n", "\x00")) or raw_key.startswith("-"):
+            raise ValueError("Invalid SSH key path.")
+        resolved_key = Path(raw_key).expanduser().resolve()
+        dedicated_key = ssh_key_path().resolve()
+        user_ssh_dir = (Path.home() / ".ssh").resolve()
+        allowed = (
+            resolved_key == dedicated_key
+            or resolved_key.is_relative_to(dedicated_key.parent)
+            or resolved_key.is_relative_to(user_ssh_dir)
+        )
+        if not allowed:
+            raise ValueError("Invalid SSH key path.")
+        if resolved_key.exists():
+            validated_key = resolved_key
     local_port = int(local_port)
     if local_port == 0:
         # Let the system choose a free port. The frontend uses this mode so as not to fail when
@@ -245,8 +267,8 @@ def start_ssh_tunnel(
     if native_local_port is not None and native_remote_port is not None:
         cmd.extend(["-L", f"{native_local_port}:127.0.0.1:{native_remote_port}"])
 
-    if key_path and Path(key_path).expanduser().exists():
-        cmd.extend(["-i", str(Path(key_path).expanduser())])
+    if validated_key is not None:
+        cmd.extend(["-i", str(validated_key)])
     elif ssh_key_path().exists():
         # Without an explicit key the app's dedicated one is used: it is the one provisioning
         # attaches to the instance. Falling back to the user's personal keys works only if they
@@ -261,7 +283,7 @@ def start_ssh_tunnel(
                 break
 
     target = f"{user}@{host}"
-    cmd.append(target)
+    cmd.extend(["--", target])
 
     try:
         proc = subprocess.Popen(
@@ -2050,6 +2072,13 @@ def ensure_ssh_access(
 CURL_HTTP_ERROR = 22
 
 
+def _validate_api_key_line(api_key: str) -> str:
+    """Reject control characters that could inject lines into `curl -K -` or shell env."""
+    if any(ch in api_key for ch in ("\r", "\n", "\x00")):
+        raise ValueError("Invalid API key: control characters are not allowed.")
+    return api_key
+
+
 def probe_vast_server(
     host: str, port: int, *, user: str = "root", remote_port: int = 8888, api_key: str = ""
 ) -> dict[str, Any]:
@@ -2059,6 +2088,7 @@ def probe_vast_server(
     there too, with `model` empty: the setup has to replace it to take its port.
     """
     remote_port = int(remote_port)
+    _validate_api_key_line(api_key)
     # The key travels on stdin (`curl -K -`): an argument would show in the host's `ps`.
     escaped = api_key.replace("\\", "\\\\").replace('"', '\\"')
     curl_config = f'header = "Authorization: Bearer {escaped}"\n' if api_key else ""
@@ -2352,21 +2382,36 @@ def provision_vast_server(
     # ready", so a refused key would get this far disguised as an instance to prepare. The
     # repeated attempts are here because this is where authentication is measured: after `attach
     # ssh`, Vast.ai takes a few seconds to propagate the key to a container already running.
+    secret = _validate_api_key_line(str(server_api_key or "").strip())
     ensure_ssh_access(host, port, user=user)
     if adapter_id in {"teleocr", "mineru2.5"}:
         native_ready = probe_vast_native_gateway(
             host, port, user=user, remote_port=int(recipe["native_remote_port"])
         )
         legacy_server = probe_vast_server(
-            host, port, user=user, remote_port=remote_port, api_key=server_api_key.strip()
+            host, port, user=user, remote_port=remote_port, api_key=secret
         )
         existing = (
             {"ready": True, "model": recipe["served_model_name"]} if native_ready else legacy_server
         )
     else:
-        existing = probe_vast_server(
-            host, port, user=user, remote_port=remote_port, api_key=server_api_key.strip()
-        )
+        existing = probe_vast_server(host, port, user=user, remote_port=remote_port, api_key=secret)
+        if not existing.get("ready"):
+            # Native-only gateways (e.g. TeleOCR on port 8889) do not listen on `remote_port`.
+            from . import serve_recipes
+
+            native_only_ports = sorted(
+                {
+                    int(other.native_remote_port)
+                    for other in serve_recipes.RECIPES.values()
+                    if other.native_remote_port
+                    and not serve_recipes.serve_argv(other, model_path="", port=remote_port)
+                }
+            )
+            for native_port in native_only_ports:
+                if probe_vast_native_gateway(host, port, user=user, remote_port=native_port):
+                    existing = {"ready": True, "model": ""}
+                    break
     if existing["ready"] and existing["model"] == recipe["served_model_name"]:
         native_ready = (
             native_ready
@@ -2406,7 +2451,6 @@ def provision_vast_server(
     if not script.exists():
         raise RuntimeError(f"Setup script not found: {script}")
 
-    secret = str(server_api_key or "").strip()
     env_prefix = f"TABULARIUM_SERVER_API_KEY={shlex.quote(secret)} " if secret else ""
     # The recipe travels in base64: it contains JSON with quotes and braces (e.g.
     # `--speculative-config`), which on a remote command line would be a quoting minefield.

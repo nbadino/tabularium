@@ -77,14 +77,6 @@ def save_app_settings(updates: dict) -> dict:
     if settings["default_new_user_role"] not in {"editor", "viewer"}:
         settings["default_new_user_role"] = "editor"
 
-    # The client secret never reaches the settings JSON: it goes to the vault, and an
-    # explicit clear deletes it. Writing the whole object without the field keeps it.
-    secret = updates.get("oidc_client_secret")
-    if isinstance(secret, str) and secret.strip():
-        vault.put("oidc", secret.strip())
-    elif updates.get("oidc_client_secret_clear"):
-        vault.delete("oidc")
-
     issuer = str(settings["oidc_issuer"]).strip().rstrip("/")
     if issuer and not is_http_url(issuer):
         raise ValueError(
@@ -141,6 +133,14 @@ def save_app_settings(updates: dict) -> dict:
     settings["oidc_enabled"] = bool(settings["oidc_enabled"])
     if settings["oidc_enabled"] and not (settings["oidc_issuer"] and settings["oidc_client_id"]):
         raise ValueError("enabling OIDC requires an issuer and a client ID")
+
+    # Mutate the vault only after every validation check passes so a 422 never wipes or alters
+    # the stored OIDC secret.
+    secret = updates.get("oidc_client_secret")
+    if isinstance(secret, str) and secret.strip():
+        vault.put("oidc", secret.strip())
+    elif updates.get("oidc_client_secret_clear"):
+        vault.delete("oidc")
 
     settings["oidc_client_secret_set"] = vault.has("vault:oidc")
     # The derived flag is not stored: it is recomputed from the vault on every read.

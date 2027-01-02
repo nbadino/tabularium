@@ -32,8 +32,10 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode, urlparse
 
 import httpx
+import requests
 
 from ..adapters import store
+from ..errors import AppError
 from . import url_security, vault
 from .url_security import (
     is_http_url as _is_http_url,
@@ -41,10 +43,10 @@ from .url_security import (
 from .url_security import (
     is_link_local_or_metadata_url,
     is_loopback_url,
-    resolves_to_link_local_or_metadata,
 )
 
 _ORIG_HTTPX_GET = httpx.get
+_ORIG_HTTPX_POST = httpx.post
 
 _STATE_PREFIX = "oidc_state:"
 _STATE_TTL_SECONDS = 600
@@ -159,38 +161,93 @@ def _validate_issuer(issuer: str) -> str:
     return normalized
 
 
+def _oidc_http_json(
+    method: str,
+    url: str,
+    *,
+    error_code: str,
+    error_label: str,
+    timeout: float,
+    data: dict | None = None,
+    headers: dict[str, str] | None = None,
+    pass_follow_redirects: bool = False,
+) -> dict:
+    """Fetch JSON over HTTP(S) blocking link-local/metadata IPs with DNS pinning.
+
+    When unit tests monkeypatch `httpx.get`/`httpx.post`, preserves the exact call signatures
+    while still running `url_security.resolve_non_metadata_endpoint` if DNS is mocked.
+    """
+    if is_link_local_or_metadata_url(url):
+        raise OidcError(
+            error_code,
+            f"{error_label} cannot target link-local or cloud metadata addresses",
+        )
+    is_get = method.upper() == "GET"
+    http_mocked = (
+        (httpx.get is not _ORIG_HTTPX_GET) if is_get else (httpx.post is not _ORIG_HTTPX_POST)
+    )
+    dns_mocked = url_security.socket.getaddrinfo is not url_security._ORIG_GETADDRINFO
+    response: httpx.Response | requests.Response
+    try:
+        if http_mocked:
+            if dns_mocked:
+                url_security.resolve_non_metadata_endpoint(url, strip_trailing_slash=False)
+            if is_get:
+                if pass_follow_redirects:
+                    response = httpx.get(url, timeout=timeout, follow_redirects=False)
+                else:
+                    response = httpx.get(url, headers=headers, timeout=timeout)
+            else:
+                response = httpx.post(url, data=data, timeout=timeout)
+        else:
+            response = url_security.safe_non_metadata_request(
+                method,
+                url,
+                timeout=timeout,
+                data=data,
+                headers=headers,
+                reject_redirects=True,
+            )
+        status = getattr(response, "status_code", 200)
+        if isinstance(status, int) and 300 <= status < 400:
+            raise OidcError(
+                error_code, f"{error_label} returned unexpected redirect (HTTP {status})"
+            )
+        response.raise_for_status()
+        payload = response.json()
+    except OidcError:
+        raise
+    except AppError as exc:
+        if exc.code == "endpoint_link_local":
+            raise OidcError(
+                error_code,
+                f"{error_label} cannot target link-local or cloud metadata addresses",
+            ) from exc
+        raise OidcError(error_code, f"{error_label} not reachable: {exc.code}") from exc
+    except requests.TooManyRedirects as exc:
+        raise OidcError(error_code, f"{error_label} returned unexpected redirect: {exc}") from exc
+    except (httpx.HTTPError, requests.RequestException, ValueError) as exc:
+        raise OidcError(error_code, f"{error_label} not reachable: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise OidcError(error_code, f"{error_label} response is not an object")
+    return payload
+
+
 def _fetch_discovery_document(issuer: str) -> dict:
     if is_link_local_or_metadata_url(issuer):
         raise OidcError(
             "oidc_discovery",
             "OIDC discovery cannot target link-local or cloud metadata addresses",
         )
-    resolve_dns = (
-        httpx.get is _ORIG_HTTPX_GET
-        or url_security.socket.getaddrinfo is not url_security._ORIG_GETADDRINFO
-    )
-    if resolve_dns and resolves_to_link_local_or_metadata(issuer):
-        raise OidcError(
-            "oidc_discovery",
-            "OIDC discovery cannot target link-local or cloud metadata addresses",
-        )
     url = f"{issuer}/.well-known/openid-configuration"
-    try:
-        response = httpx.get(url, timeout=10.0, follow_redirects=False)
-        status = getattr(response, "status_code", 200)
-        if isinstance(status, int) and 300 <= status < 400:
-            raise OidcError(
-                "oidc_discovery", f"discovery returned unexpected redirect (HTTP {status})"
-            )
-        response.raise_for_status()
-        document = response.json()
-    except OidcError:
-        raise
-    except (httpx.HTTPError, ValueError) as exc:
-        raise OidcError("oidc_discovery", f"discovery not reachable: {exc}") from exc
-    if not isinstance(document, dict):
-        raise OidcError("oidc_discovery", "discovery document is not an object")
-    return document
+    return _oidc_http_json(
+        "GET",
+        url,
+        error_code="oidc_discovery",
+        error_label="discovery",
+        timeout=10.0,
+        pass_follow_redirects=True,
+    )
 
 
 def _discovery(setup: OidcSetup) -> dict:
@@ -199,16 +256,31 @@ def _discovery(setup: OidcSetup) -> dict:
     if cached and cached[0] > time.monotonic():
         return cached[1]
     document = _fetch_discovery_document(issuer)
+    doc_issuer = str(document.get("issuer") or "").strip().rstrip("/")
+    if not doc_issuer or doc_issuer != issuer:
+        raise OidcError("oidc_discovery", "discovery issuer does not match configured issuer")
     for key in ("authorization_endpoint", "token_endpoint"):
         if not document.get(key):
             raise OidcError("oidc_discovery", f"discovery document without {key}")
     if not _is_http_url(str(document["authorization_endpoint"])):
         raise OidcError("oidc_discovery", "invalid authorization_endpoint")
-    if not _is_http_url(str(document["token_endpoint"])):
+    token_endpoint = str(document["token_endpoint"])
+    if not _is_http_url(token_endpoint):
         raise OidcError("oidc_discovery", "invalid token_endpoint")
+    if is_link_local_or_metadata_url(token_endpoint):
+        raise OidcError(
+            "oidc_discovery",
+            "token_endpoint cannot target link-local or cloud metadata addresses",
+        )
     userinfo_endpoint = document.get("userinfo_endpoint")
-    if userinfo_endpoint and not _is_http_url(str(userinfo_endpoint)):
-        raise OidcError("oidc_discovery", "invalid userinfo_endpoint")
+    if userinfo_endpoint:
+        if not _is_http_url(str(userinfo_endpoint)):
+            raise OidcError("oidc_discovery", "invalid userinfo_endpoint")
+        if is_link_local_or_metadata_url(str(userinfo_endpoint)):
+            raise OidcError(
+                "oidc_discovery",
+                "userinfo_endpoint cannot target link-local or cloud metadata addresses",
+            )
     _DISCOVERY[issuer] = (time.monotonic() + _DISCOVERY_TTL_SECONDS, document)
     return document
 
@@ -380,31 +452,28 @@ def exchange_code(setup: OidcSetup, code: str, state: str) -> dict:
     }
     if setup.client_secret:
         data["client_secret"] = setup.client_secret
-    try:
-        token_response = httpx.post(document["token_endpoint"], data=data, timeout=15.0)
-        token_response.raise_for_status()
-        tokens = token_response.json()
-    except (httpx.HTTPError, ValueError) as exc:
-        raise OidcError("oidc_exchange", f"code exchange failed: {exc}") from exc
+    tokens = _oidc_http_json(
+        "POST",
+        str(document["token_endpoint"]),
+        error_code="oidc_exchange",
+        error_label="code exchange",
+        timeout=15.0,
+        data=data,
+    )
     access_token = str(tokens.get("access_token") or "")
     if not access_token:
         raise OidcError("oidc_exchange", "the provider did not return an access token")
     userinfo_endpoint = document.get("userinfo_endpoint")
     if not userinfo_endpoint:
         raise OidcError("oidc_discovery", "discovery document without userinfo_endpoint")
-    try:
-        info_response = httpx.get(
-            userinfo_endpoint,
-            headers={"Authorization": f"Bearer {access_token}"},
-            timeout=10.0,
-        )
-        info_response.raise_for_status()
-        claims = info_response.json()
-    except (httpx.HTTPError, ValueError) as exc:
-        raise OidcError("oidc_userinfo", f"userinfo not readable: {exc}") from exc
-    if not isinstance(claims, dict):
-        raise OidcError("oidc_userinfo", "userinfo is not an object")
-    return claims
+    return _oidc_http_json(
+        "GET",
+        str(userinfo_endpoint),
+        error_code="oidc_userinfo",
+        error_label="userinfo",
+        timeout=10.0,
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
 
 
 def identity_from_claims(claims: dict) -> dict:

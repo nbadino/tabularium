@@ -2210,6 +2210,13 @@ class VllmClient:
             return bool(self._test_google_connection(timeout=timeout or self.timeout)["ok"])
         if getattr(self.adapter.capabilities, "serve_backend", "") == "llamaindex-api":
             return bool(self._test_llamaindex_connection(timeout=timeout or self.timeout)["ok"])
+        if (
+            self.native_url
+            and not self.is_modal
+            and not _recipe_serves_openai(self.adapter.adapter_id)
+        ):
+            t = timeout if timeout is not None else self.timeout
+            return bool(self._test_native_sidecar(timeout=t)["ok"])
         # The default uses the client's timeout, not a fixed cap: the three real callers
         # (prelabel, blocks, evaluate) use it as a pre-flight before a long operation, with the
         # timeout the user configured precisely for the serial cold start (e.g. Modal: up to
@@ -2737,6 +2744,7 @@ def save_inference_config(cfg: dict) -> None:
         if inferred:
             items.append(("inference_adapter_id", inferred))
     identity_changed = any(key in cfg for key in ("url", "model", "adapter_id"))
+    provider = ""
     if identity_changed:
         provider = str(
             cfg.get("provider") or _provider_for_endpoint(str(cfg.get("url") or ""))
@@ -2772,7 +2780,7 @@ def save_inference_config(cfg: dict) -> None:
                 )
                 or profile["model_adapter_id"]
             ),
-            "provider": cfg.get("provider", profile["provider"]),
+            "provider": provider,
             "hardware_profile_json": json.dumps(
                 {"resource_id": str(cfg.get("resource_id") or "").strip()}
             ),

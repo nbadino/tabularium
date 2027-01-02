@@ -68,6 +68,20 @@ Notable changes to Tabularium. The format follows
   again: it says that the GPU must be prepared again. Indra OCR no longer looks failed while it starts.
 - Qwen3-VL-8B warns, before you choose where to run it, that on dense pages it can return the text without the
   position of the blocks, and that those pages are refused.
+- SSH tunnel startup now validates the host, user, port, and key path (restricted to the app's SSH key directory or
+  `~/.ssh`) and passes `--` before `user@host`; Vast.ai server probing and provisioning reject control characters in
+  API keys.
+- OIDC discovery, token exchange, and userinfo requests now pin resolved IPs against DNS rebinding, block link-local
+  and cloud metadata addresses and redirects, verify that the discovery `issuer` matches the configured one, and
+  leave the stored OIDC secret untouched in the vault when a settings update fails validation.
+- Modal's page-service front now rejects path traversal outside `/v1/`, enforces a bounded request body (64 MB by
+  default) and finite upstream timeouts, and requires the `Bearer ` prefix on `/v1/models`.
+- Replacing an installed local model with `--force` or `force=true` backs up the existing directory and restores it
+  if renaming or writing state fails, instead of deleting it first.
+- TeleOCR on Vast.ai checks its native sidecar during `ping()`, switching away from or reconfiguring
+  `Unlimited-OCR-2` (SGLang) or `TeleOCR` on Vast.ai cleanly stops their running server or gateway, and saving an
+  inference config with a non-profile provider such as `opencode` normalises the `legacy-active` profile row to
+  `custom`.
 
 ## [0.10.0] - 2026-12-23
 
